@@ -52,7 +52,7 @@ interface AccountSummary {
  * policy checks `is_account_member(account_id, …)` and every `useCan`
  * gate returns false without a role, so in both the app silently
  * becomes read-only — the whole UI renders, and nothing saves. That is
- * indistinguishable from a bug unless we say so (issue #471).
+ * indistinguishable from a bug unless we say so.
  */
 export type AccountStatus =
   /** Profile row still in flight. */
@@ -211,7 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         // One hiccup here used to lock the session read-only for good:
         // the profile stayed null, so every `useCan` gate answered
-        // false and no page offered a way to recover (issue #471).
+        // false and no page offered a way to recover.
         // Retry, then hand the reason to the UI.
         if (attempt < PROFILE_FETCH_ATTEMPTS) {
           await sleep(PROFILE_FETCH_RETRY_MS);
@@ -229,7 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // accounts.id relationship from its schema cache; a stale cache
         // (common right after a migration adds the FK) makes it fail
         // hard with PGRST200 and blanks the whole profile — the user
-        // then loses account context everywhere (issue #294). A point
+        // then loses account context everywhere. A point
         // lookup by id needs no relationship inference, so the profile
         // (with account_id / account_role) still resolves even if the
         // account name lookup itself can't.

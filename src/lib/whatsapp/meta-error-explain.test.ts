@@ -65,7 +65,7 @@ describe("explainMetaError — wrong object ids", () => {
   const unsupported =
     "Unsupported get request. Object with ID '123' does not exist, cannot be loaded due to missing permissions, or does not support this operation";
 
-  it("blames the Phone Number ID when verify_number hits (#100) Unsupported get request", () => {
+  it("blames the Phone Number ID when verify_number hits Unsupported get request", () => {
     const x = explainMetaError(
       metaErr({ code: 100, subcode: 33, message: unsupported }),
       "verify_number",
@@ -144,7 +144,7 @@ describe("explainMetaError — registration and PIN", () => {
 });
 
 describe("explainMetaError — account state and throttling", () => {
-  it("131031 → account restricted, Meta side, nothing to fix in wacrm", () => {
+  it("131031 → account restricted, Meta side, nothing to fix in Fgito WACRM", () => {
     const x = explainMetaError(metaErr({ code: 131031 }), "verify_number");
     expect(x.field).toBe("meta_account");
     expect(x.side).toBe("meta");

@@ -90,7 +90,7 @@ export async function POST(request: Request) {
       ? conversation.contact[0]
       : conversation.contact;
     // Phone number, or the business-scoped user ID for a contact Meta
-    // never gave us a number for (issue #519).
+    // never gave us a number for.
     const sendTarget = resolveContactSendTarget(contact);
     if (!sendTarget) {
       return NextResponse.json(

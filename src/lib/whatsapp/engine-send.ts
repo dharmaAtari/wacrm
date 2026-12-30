@@ -47,7 +47,7 @@ export async function resolveEngineRecipient(
   // Same for the conversation (GHSA-m4fx-g6pr-hrw8).
   await assertConversationInAccount(db, args.conversationId, args.accountId);
 
-  // Phone number, or the business-scoped user ID if Meta gave none (#519).
+  // Phone number, or the business-scoped user ID if Meta gave none.
   const sendTarget = resolveContactSendTarget(contact);
   if (!sendTarget) {
     throw new Error(

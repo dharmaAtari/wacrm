@@ -112,7 +112,7 @@ describe("isValidE164", () => {
   it("still accepts a national-format digit string — rejecting those is parseInternationalPhone's job", () => {
     // A stored/inbound digit string carries no country-code marker, so
     // "4155551212" is indistinguishable from a Swiss number here. Raw
-    // input must go through parseInternationalPhone (issue #586).
+    // input must go through parseInternationalPhone.
     expect(isValidE164("4155551212")).toBe(true);
   });
 
@@ -123,7 +123,7 @@ describe("isValidE164", () => {
 
   it("rejects too-short and too-long inputs", () => {
     // 7 digits used to be the floor (E.164's theoretical minimum) but it
-    // admitted most national formats; the floor is now 8 (issue #586).
+    // admitted most national formats; the floor is now 8.
     expect(isValidE164("+1234567")).toBe(false); // 7 digits
     expect(isValidE164("+123456")).toBe(false); // 6 digits
     expect(isValidE164("+1234567890123456")).toBe(false); // 16 digits

@@ -22,7 +22,7 @@ const h = vi.hoisted(() => ({
     afterCallbacks: [] as (() => Promise<void> | void)[],
     automationStarted: 0,
     automationCompleted: 0,
-    /** whatsapp_config.mirror_inbound_media for the matched row (#466). */
+    /** whatsapp_config.mirror_inbound_media for the matched row. */
     mirrorInboundMedia: true as boolean | undefined,
     /** Objects the inbound-media mirror pushed into chat-media. */
     storageUploads: [] as {
@@ -32,7 +32,7 @@ const h = vi.hoisted(() => ({
     }[],
     /** Error the next storage upload resolves with, if any. */
     storageUploadError: null as { message: string } | null,
-    /** Row `findContactByWaUserId` resolves for a BSUID lookup (#519). */
+    /** Row `findContactByWaUserId` resolves for a BSUID lookup. */
     contactByWaUserId: null as Record<string, unknown> | null,
     /** Rows inserted into `contacts`. */
     contactInserts: [] as Record<string, unknown>[],
@@ -238,7 +238,7 @@ vi.mock('@supabase/supabase-js', () => ({
       h.state.rpcCalls.push({ name, args })
       return Promise.resolve({ data: null, error: null })
     },
-    // Service-role Storage, used by the inbound-media mirror (#466).
+    // Service-role Storage, used by the inbound-media mirror.
     storage: {
       from(bucket: string) {
         return {
@@ -435,7 +435,7 @@ beforeEach(() => {
   })
 })
 
-describe('inbound webhook: idempotent insert (#367)', () => {
+describe('inbound webhook: idempotent insert', () => {
   it('a genuine first delivery persists once and fans out downstream', async () => {
     await runWebhook()
 
@@ -468,8 +468,8 @@ describe('inbound webhook: idempotent insert (#367)', () => {
   })
 })
 
-describe('inbound webhook: registration inferred from delivery (#775)', () => {
-  it('marks a number registered when Meta delivers its first message and wacrm never registered it', async () => {
+describe('inbound webhook: registration inferred from delivery', () => {
+  it('marks a number registered when Meta delivers its first message and Fgito WACRM never registered it', async () => {
     h.state.configRegisteredAt = null
 
     await runWebhook()
@@ -494,7 +494,7 @@ describe('inbound webhook: registration inferred from delivery (#775)', () => {
   })
 })
 
-describe('inbound webhook: atomic unread bump (#369)', () => {
+describe('inbound webhook: atomic unread bump', () => {
   it('increments unread through the DB-side RPC, not a read-modify-write', async () => {
     await runWebhook()
 
@@ -506,7 +506,7 @@ describe('inbound webhook: atomic unread bump (#369)', () => {
   })
 })
 
-describe('inbound webhook: template quick-reply buttons (#478)', () => {
+describe('inbound webhook: template quick-reply buttons', () => {
   // A customer tapping a QUICK_REPLY button on a broadcast template.
   // `context.id` points at the template message we sent — which the
   // broadcast path never wrote to `messages`, so the parent lookup
@@ -624,7 +624,7 @@ describe('inbound webhook: unsupported messages keep Meta’s reason', () => {
   })
 })
 
-describe('inbound webhook: inbound media is mirrored (#466)', () => {
+describe('inbound webhook: inbound media is mirrored', () => {
   const IMAGE_MESSAGE = {
     id: 'wamid.IMG1',
     from: '15551230000',
@@ -761,7 +761,7 @@ describe('inbound webhook: inbound media is mirrored (#466)', () => {
   })
 })
 
-describe('inbound webhook: after() awaits automations (#368)', () => {
+describe('inbound webhook: after() awaits automations', () => {
   it('every triggered automation settles before the after() callback resolves', async () => {
     await runWebhook()
 
@@ -774,7 +774,7 @@ describe('inbound webhook: after() awaits automations (#368)', () => {
 })
 
 // ============================================================
-// Business-scoped user IDs (issue #519)
+// Business-scoped user IDs
 //
 // Meta stopped sending the phone number for a customer who has adopted
 // a WhatsApp username: `messages[].from` and `contacts[].wa_id` are
@@ -804,7 +804,7 @@ const USERNAME_ONLY_CONTACTS = [
   },
 ]
 
-describe('inbound webhook: business-scoped user IDs (#519)', () => {
+describe('inbound webhook: business-scoped user IDs', () => {
   it('creates ONE contact keyed on the BSUID when Meta sends no phone', async () => {
     // Nothing on file under either key yet.
     h.state.contactByWaUserId = null
@@ -1040,7 +1040,7 @@ describe('inbound webhook: contact name backfill (#519 regression guard)', () =>
   })
 })
 
-describe('inbound webhook: Click-to-WhatsApp referral source (#725)', () => {
+describe('inbound webhook: Click-to-WhatsApp referral source', () => {
   const REFERRAL_MESSAGE = {
     ...TEXT_MESSAGE,
     referral: {
@@ -1087,7 +1087,7 @@ describe('inbound webhook: Click-to-WhatsApp referral source (#725)', () => {
   })
 })
 
-describe('template-lifecycle webhooks: WABA id is threaded to the handler (#534)', () => {
+describe('template-lifecycle webhooks: WABA id is threaded to the handler', () => {
   it('passes entry.id as wabaId so an unknown template can be stubbed for the right account', async () => {
     const value = {
       event: 'APPROVED',
@@ -1121,7 +1121,7 @@ describe('template-lifecycle webhooks: WABA id is threaded to the handler (#534)
   })
 })
 
-describe('status webhook: failed statuses keep Meta\'s reason (#535)', () => {
+describe('status webhook: failed statuses keep Meta\'s reason', () => {
   const FAILED_STATUS = {
     id: 'wamid.OUT1',
     status: 'failed',

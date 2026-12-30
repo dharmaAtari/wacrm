@@ -43,7 +43,7 @@ const t = getT("Api");
 //   1. `NEXT_PUBLIC_SITE_URL` — admin's explicit config. Trumps
 //      everything; if you set this, that's where links point.
 //   2. `X-Forwarded-Host` (+ `X-Forwarded-Proto`) — set by every
-//      reverse proxy in front of the app: Hostinger Managed
+//      reverse proxy in front of the app: a managed host
 //      Node.js, Vercel, Cloudflare, nginx. This is what makes
 //      invite links Just Work in production without forcing the
 //      operator to set an env var.
@@ -58,7 +58,7 @@ const t = getT("Api");
 //
 //   The request-header path (#2 and #3 above) trusts whatever
 //   hostname the client (or proxy) puts in the header. On a
-//   typical proxied deploy (Vercel / Hostinger / Cloudflare) the
+//   typical proxied deploy (Vercel / Cloudflare) the
 //   proxy overwrites these so they're trustworthy. On a bare
 //   deployment exposed to the public internet, an attacker could
 //   POST directly with a crafted `Host: phishing.example` and
@@ -66,12 +66,12 @@ const t = getT("Api");
 //
 //   When `ALLOWED_INVITE_HOSTS` is set (comma-separated hostnames),
 //   we validate the derived host against the list. Anything not
-//   on the list falls through to the wacrm.tech fallback with a
+//   on the list falls through to the fgito.example fallback with a
 //   loud console.warn. Operators who care about this attack
 //   surface should set this to their canonical hostnames; everyone
 //   else gets today's permissive behavior.
 //
-// Previous implementation hard-defaulted to `https://wacrm.tech`
+// Previous implementation hard-defaulted to `https://fgito.example`
 // (the docs/marketing site, a different repo). Forks that didn't
 // set `NEXT_PUBLIC_SITE_URL` got invite links pointing at the
 // marketing site, which 404s on `/join/<token>`. This resolution
@@ -134,7 +134,7 @@ function getBaseUrl(request: Request): string {
       "[POST /api/account/invitations] could not derive base URL from request; falling back to marketing domain",
     );
   }
-  return "https://wacrm.tech";
+  return "https://fgito.example";
 }
 
 const MAX_LABEL_LEN = 80;

@@ -1121,7 +1121,7 @@ function StepRenderer({
   // flow visual stays recognisable — but only at the top level: a
   // branch column is a fraction of its condition's width, so a 320px
   // card inside one overflowed its own column and dragged the editor's
-  // controls out of reach (issue #474). Nested cards fill the column
+  // controls out of reach. Nested cards fill the column
   // they were given instead.
   //
   // A condition is wider than a plain step because it has to hold two

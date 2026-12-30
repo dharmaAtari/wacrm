@@ -63,7 +63,7 @@ interface WhatsAppMessage {
    * Sender's phone number. **Optional since Meta's username rollout** —
    * a sender who has adopted a WhatsApp username and has no recent
    * interaction history with this business arrives with no phone number
-   * at all, identified only by `from_user_id` (issue #519). See
+   * at all, identified only by `from_user_id`. See
    * `@/lib/whatsapp/wa-identity`.
    */
   from?: string
@@ -450,7 +450,7 @@ async function handleStatusUpdate(
   },
   accountId: string | null
 ) {
-  // Meta's reason for a failed send (#535). Only read on `failed`; a
+  // Meta's reason for a failed send. Only read on `failed`; a
   // later non-failed status for the same wamid leaves the error
   // columns alone rather than clearing them, so the reason survives.
   const failure =
@@ -622,7 +622,7 @@ async function processMessage(
   mirrorMedia: boolean
 ) {
   // Phone number OR business-scoped user ID — Meta sends only the
-  // latter for a sender who has adopted a WhatsApp username (#519).
+  // latter for a sender who has adopted a WhatsApp username.
   const identity = resolveInboundIdentity(message, contact)
   if (!hasUsableIdentity(identity)) {
     // Neither key present. Creating a row anyway would mean an
@@ -732,7 +732,7 @@ async function processMessage(
     : message.type === 'sticker'
       ? 'image'         // stickers are images
       : message.type === 'button'
-        ? 'interactive' // template quick-reply tap (issue #478)
+        ? 'interactive' // template quick-reply tap
         : 'text'        // reaction, unknown → text fallback
 
   const receivedAt = new Date(parseInt(message.timestamp) * 1000).toISOString()
@@ -744,7 +744,7 @@ async function processMessage(
   // CONFLICT DO NOTHING, and the `.select()` then returns the inserted row
   // ONLY on a genuine first insert — an empty result means this delivery
   // was a replay. This is the single idempotency boundary that must sit
-  // BEFORE the unread bump and all downstream fan-out below (issue #367).
+  // BEFORE the unread bump and all downstream fan-out below.
   const { data: insertedRows, error: msgError } = await supabaseAdmin()
     .from('messages')
     .upsert(
@@ -788,7 +788,7 @@ async function processMessage(
   // Replayed delivery: the message already exists, so acknowledge it as a
   // no-op. Returning here is what keeps a retry from double-bumping unread,
   // re-advancing flows, re-firing automations, re-invoking AI handling, and
-  // re-dispatching public webhooks (issue #367).
+  // re-dispatching public webhooks.
   if (!insertedRows || insertedRows.length === 0) {
     console.info(
       '[webhook] duplicate inbound message ignored (idempotent replay):',
@@ -808,7 +808,7 @@ async function processMessage(
   // snapshot loaded above: two inbound messages for the same conversation
   // can process concurrently, and computing `snapshot + 1` in the app let
   // both reads see the same value and write the same increment, losing one
-  // (issue #369). The RPC increments in a single UPDATE and refreshes the
+  //. The RPC increments in a single UPDATE and refreshes the
   // last-message summary in the same statement.
   const { error: convError } = await supabaseAdmin().rpc(
     'bump_conversation_on_inbound',
@@ -822,7 +822,7 @@ async function processMessage(
     console.error('Error updating conversation:', convError)
   }
 
-  // A customer writing again re-opens the thread (issue #409). Kept as a
+  // A customer writing again re-opens the thread. Kept as a
   // separate conditional statement rather than a `status` field on the
   // update above so the write can be gated on the row's CURRENT status in
   // SQL — see the helper for why that matters.
@@ -1020,7 +1020,7 @@ async function parseMessageContent(
   // why images showed up as empty bubbles in the inbox.
   //
   // Beyond verifying, this is where inbound media gets COPIED into the
-  // `chat-media` bucket (issue #466). Meta deletes media ~30 days after
+  // `chat-media` bucket. Meta deletes media ~30 days after
   // receipt, so the `/api/whatsapp/media/<id>` proxy URL we used to
   // store is a pointer with an expiry date on it — every inbound
   // attachment silently became "Photo unavailable" a month later.
@@ -1191,7 +1191,7 @@ async function parseMessageContent(
       // the inbox as "[Unsupported message type: button]" with a null
       // interactiveReplyId — which also meant the Flows engine and the
       // `interactive_reply` automation trigger never saw the tap, so
-      // nothing chained off a broadcast reply (issue #478).
+      // nothing chained off a broadcast reply.
       //
       // `payload` is the stable value (the analogue of
       // `button_reply.id`); `text` is the visible label. Prefer the
@@ -1331,7 +1331,7 @@ async function findOrCreateContact(
 
   // Fall back to the phone. The same helper backs the manual contact form
   // and CSV import, so all three paths agree on what "same number"
-  // means (issue #212).
+  // means.
   if (!existingContact && identity.phone) {
     existingContact = await findExistingContact(
       supabaseAdmin(),
@@ -1427,7 +1427,7 @@ async function findOrCreateConversation(
   // existed for a contact (from a race — Meta retries a delivery, or a
   // batch fans out to concurrent runs), every subsequent inbound
   // message errored on the lookup and created yet another conversation,
-  // snowballing into a wall of duplicate chats (issue #363).
+  // snowballing into a wall of duplicate chats.
   //
   // Ordering oldest-first and taking one row makes the lookup resolve to
   // the same canonical survivor the dedup migration (036) keeps, so any

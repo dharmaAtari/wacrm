@@ -10,7 +10,7 @@ import {
  * number) or `recipient` (business-scoped user ID) — never both. A
  * contact who has adopted a WhatsApp username has no phone number for
  * us to put in `to`, so the send helpers have to switch fields based on
- * the identifier they're handed (issue #519).
+ * the identifier they're handed.
  *
  * Docs: https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids/
  */

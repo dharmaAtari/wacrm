@@ -19,7 +19,7 @@
  * done, status updates only land via the manual "Sync from Meta"
  * button (the legacy fallback, intentionally preserved).
  *
- * ─── Unknown templates (issue #534) ───────────────────────────────
+ * ─── Unknown templates ───────────────────────────────
  * A template created directly in Meta Business Manager has no local
  * row until someone presses "Sync from Meta", so its status / quality
  * events used to match 0 rows and be dropped. Both handlers now fall

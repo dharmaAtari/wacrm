@@ -50,7 +50,7 @@ export interface ContactFilters {
 }
 
 /**
- * Whether a conversation passes the contact-based Inbox filters (issue #272).
+ * Whether a conversation passes the contact-based Inbox filters.
  * Empty `tagIds` and null `company` are no-ops, so the default (no filters)
  * always matches. Tags use OR logic, consistent with Broadcast audiences.
  */

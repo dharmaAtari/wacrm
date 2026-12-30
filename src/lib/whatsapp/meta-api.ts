@@ -345,7 +345,7 @@ export interface WabaPhoneNumber {
  * user typed actually belongs to the WABA ID they typed. A mismatch
  * used to save fine and surface days later as "the webhook never
  * fires" — the WABA that got subscribed wasn't the one owning the
- * number (issue #505). Follows `paging.next` a few pages in case a
+ * number. Follows `paging.next` a few pages in case a
  * WABA holds more numbers than one page returns.
  */
 export async function listWabaPhoneNumbers(
@@ -414,7 +414,7 @@ export async function getSubscribedApps(
  *
  * Meta uses two mutually-exclusive fields: `to` (+ `recipient_type`)
  * for a phone number, and `recipient` for a BSUID or parent BSUID
- * (issue #519). Every send helper below routes its `to` argument
+ *. Every send helper below routes its `to` argument
  * through this, so callers hand over whichever identifier they hold and
  * don't have to know which field Meta wants.
  *
@@ -1221,7 +1221,7 @@ export interface GetMediaUrlArgs {
  * plus the MIME type. Step one of the media-proxy flow.
  *
  * `fileSize` is Meta's `file_size` (bytes) and is what lets the
- * inbound mirror (issue #466) reject a file the `chat-media` bucket
+ * inbound mirror reject a file the `chat-media` bucket
  * would refuse WITHOUT downloading it first — a 90 MB document costs
  * nothing to skip here and a full transfer to skip after the fact.
  * Null when Meta omits the field or sends something non-numeric.

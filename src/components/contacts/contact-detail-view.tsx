@@ -210,7 +210,7 @@ export function ContactDetailView({
     }
 
     // Same rule as the create form: a changed number must start with `+`
-    // and a country code (issue #586). Unchanged numbers — including the
+    // and a country code. Unchanged numbers — including the
     // digits-only form the inbound webhook stores — are left alone so a
     // name/email edit is never blocked by the phone field.
     const phoneChanged = editPhone.trim() !== (contact?.phone ?? '');

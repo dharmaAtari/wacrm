@@ -248,7 +248,7 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
   })
 })
 
-describe('dispatchInboundToAiReply — typing indicator (#527)', () => {
+describe('dispatchInboundToAiReply — typing indicator', () => {
   it('shows "typing…" on the inbound wamid before calling the LLM', async () => {
     await dispatchInboundToAiReply(ARGS)
     expect(h.loadAccountMetaCredentials).toHaveBeenCalledWith(

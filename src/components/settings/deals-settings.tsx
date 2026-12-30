@@ -22,7 +22,7 @@ import { SettingsPanelHead } from "./settings-panel-head";
 /**
  * Deals settings — account-wide default currency.
  *
- * One currency per account (issue #218): the chosen code seeds new
+ * One currency per account: the chosen code seeds new
  * deals and formats every aggregated total. Existing deals keep their
  * own saved currency. Writes go straight to `accounts.default_currency`;
  * the `accounts_update` RLS policy (017) already restricts that to

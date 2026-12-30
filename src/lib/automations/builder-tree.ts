@@ -56,7 +56,7 @@ export type StepPath = StepMarker[]
  * Nothing replaced it: the walkers consumed both markers, so an edit
  * addressed the first child of the branch and then looked for the real
  * target inside *that* child's branches — which a `send_buttons` step
- * doesn't have, so the update was dropped (issue #474).
+ * doesn't have, so the update was dropped.
  */
 export function childPath(
   basePath: StepPath,

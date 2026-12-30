@@ -5,7 +5,7 @@
  * `{ phone, name }[]` list, which is a narrower shape than the
  * contacts importer's. Rather than re-parse, this reuses the shared
  * `parseContactCsv` + `dedupeByPhone` so a CSV that imports cleanly on
- * the Contacts page also broadcasts cleanly (issue #512).
+ * the Contacts page also broadcasts cleanly.
  *
  * De-duplication happens HERE, on the normalized number, because the
  * downstream contact upsert inserts against a UNIQUE index on
@@ -42,7 +42,7 @@ export type ParseBroadcastCsvResult =
       duplicates: number;
       /**
        * Rows dropped because the number is blank or lacks a leading `+`
-       * and country code (issue #586). The wizard warns about these so
+       * and country code. The wizard warns about these so
        * a CSV of national-format numbers doesn't silently shrink.
        */
       invalid: number;

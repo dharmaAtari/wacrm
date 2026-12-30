@@ -1,4 +1,4 @@
-name: wacrm
+name: fgito-wacrm
 
 services:
   app:

@@ -33,7 +33,7 @@ export async function middleware(request: NextRequest) {
   // the rotated token never reaches the browser. The next request then
   // replays the old, now-consumed refresh token, the refresh fails, and
   // the session wedges — the user gets a broken reload after idling and
-  // can only recover by manually clearing cookies (issue #288). Copy the
+  // can only recover by manually clearing cookies. Copy the
   // refreshed cookies onto whatever response we hand back to fix that.
   const withRefreshedCookies = <T extends NextResponse>(response: T): T => {
     supabaseResponse.cookies.getAll().forEach((cookie) => {

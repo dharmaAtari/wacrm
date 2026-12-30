@@ -159,7 +159,7 @@ describe('SendMessageError', () => {
 });
 
 // ============================================================
-// Full send path — what actually lands in `messages` (issue #483).
+// Full send path — what actually lands in `messages`.
 // ============================================================
 
 const sendTemplateMessage = vi.fn(async () => ({ messageId: 'wamid.1' }));
@@ -280,7 +280,7 @@ const TEMPLATE_ROW = {
   created_at: '2026-01-01T00:00:00Z',
 };
 
-describe('sendMessageToConversation — template persistence (#483)', () => {
+describe('sendMessageToConversation — template persistence', () => {
   it('stores the substituted body when the caller sends no text', async () => {
     const captured: CapturedWrites = {};
     const result = await sendMessageToConversation(
@@ -385,7 +385,7 @@ describe('sendMessageToConversation — template persistence (#483)', () => {
     expect(captured.conversation?.last_message_text).toBe('[template]');
   });
 
-  it('stores the header image so the Inbox can render it (#655)', async () => {
+  it('stores the header image so the Inbox can render it', async () => {
     const captured: CapturedWrites = {};
     await sendMessageToConversation(
       sendPathDb(
@@ -425,7 +425,7 @@ describe('sendMessageToConversation — template persistence (#483)', () => {
 });
 
 // ============================================================
-// Business-scoped user IDs (issue #519)
+// Business-scoped user IDs
 //
 // Meta withholds the phone number for a customer who has adopted a
 // WhatsApp username, so their contact row carries only `wa_user_id`.
@@ -436,7 +436,7 @@ describe('sendMessageToConversation — template persistence (#483)', () => {
 
 const BSUID = 'US.13491208655302741918';
 
-describe('sendMessageToConversation — BSUID recipients (#519)', () => {
+describe('sendMessageToConversation — BSUID recipients', () => {
   it('sends to the BSUID when the contact has no phone number', async () => {
     const captured: CapturedWrites = {};
     const { sendTextMessage } = await import('@/lib/whatsapp/meta-api');

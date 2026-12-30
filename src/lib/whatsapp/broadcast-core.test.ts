@@ -102,7 +102,7 @@ function makeDb(rpcResult: { data: unknown; error: unknown }) {
   return { db: database, calls };
 }
 
-describe('createBroadcast recipient validation (#586)', () => {
+describe('createBroadcast recipient validation', () => {
   it('counts a recipient without a leading + as rejected instead of sending it abroad', async () => {
     const { db } = makeDb({
       data: [{ broadcast_id: 'b-1', recipient_id: 'r-1', contact_id: 'c1' }],
@@ -158,7 +158,7 @@ describe('createBroadcast recipient validation (#586)', () => {
   });
 });
 
-describe('createBroadcast atomicity (#370)', () => {
+describe('createBroadcast atomicity', () => {
   it('creates parent + recipients through the atomic RPC, never a bare parent insert', async () => {
     const { db, calls } = makeDb({
       data: [{ broadcast_id: 'b-1', recipient_id: 'r-1', contact_id: 'c1' }],
@@ -220,7 +220,7 @@ describe('createBroadcast atomicity (#370)', () => {
 });
 
 // ============================================================
-// Terminal status (#472). Derived from the recipient rows, not from a
+// Terminal status. Derived from the recipient rows, not from a
 // counter local to one delivery pass — a resume only sends the
 // leftovers, so "nothing sent this pass" must not condemn a campaign
 // that already delivered hundreds.

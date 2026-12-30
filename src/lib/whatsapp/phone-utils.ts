@@ -50,7 +50,7 @@ function isTrunkZeroVariant(n1: string, n2: string): boolean {
  * form Meta uses. It cannot tell a national number from an international
  * one ("4155551212" is a US number to the person who typed it and a Swiss
  * one to Meta), which is why numbers entered by a person or an integrator
- * must go through `parseInternationalPhone` instead (issue #586).
+ * must go through `parseInternationalPhone` instead.
  *
  * The floor is 8 digits, not E.164's theoretical 7: a country code plus the
  * shortest national numbering plans in real use is 8+, and 7 admitted most
@@ -72,7 +72,7 @@ export function isValidE164(phone: string): boolean {
  * Without the `+` requirement a national-format number passes `isValidE164`
  * and is delivered to whichever country its leading digits happen to spell:
  * "4155551212" (US, national) is sent as +41 55 555 12 12 (Switzerland),
- * Meta accepts it, and the send looks successful (issue #586). Making the
+ * Meta accepts it, and the send looks successful. Making the
  * `+` load-bearing at every boundary where raw input enters is what the
  * error messages ("E.164 format, e.g. +14155550123") already promised.
  */

@@ -241,7 +241,7 @@ function MessageContent({
       // Templates are almost always outbound, where the bubble fill IS
       // `primary` — so the old `bg-primary/20 text-primary` chip was
       // primary-on-primary and invisible. Paired with a null
-      // content_text (issue #483) that rendered a bubble with nothing
+      // content_text that rendered a bubble with nothing
       // in it at all. Invert on the primary fill, and fall back to the
       // template's name when we have no stored body (legacy rows sent
       // before the fix).

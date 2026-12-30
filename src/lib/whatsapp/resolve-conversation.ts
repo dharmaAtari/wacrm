@@ -47,7 +47,7 @@ export async function resolveConversationByPhone(
 ): Promise<ResolvedConversation> {
   // Raw integrator input: the leading `+` is required so the country
   // code is explicit — "4155551212" would otherwise be delivered to
-  // Switzerland, not the US (issue #586).
+  // Switzerland, not the US.
   const sanitized = parseInternationalPhone(phone);
   if (!sanitized) {
     throw new SendMessageError(
@@ -139,7 +139,7 @@ export async function resolveConversationByPhone(
   // webhook. Order oldest-first and take one row rather than
   // `.maybeSingle()`, which errors on ≥2 rows: if duplicates predate the
   // unique index (migration 036), we resolve to the canonical survivor
-  // instead of falling through and creating yet another (issue #363).
+  // instead of falling through and creating yet another.
   const conversation = await findOrCreateConversationRow(
     db,
     accountId,

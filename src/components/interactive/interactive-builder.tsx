@@ -97,7 +97,7 @@ export function InteractiveBuilder({
     // automation step card, and a step nested in a condition branch is
     // narrower still); keying the split to `md:` meant a desktop
     // viewport forced a 280px preview column into a ~190px card and the
-    // whole editor overflowed (issue #474).
+    // whole editor overflowed.
     <div className="@container">
       <div className="flex flex-col gap-4 @2xl:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-3">

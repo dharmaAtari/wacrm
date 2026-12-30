@@ -51,7 +51,7 @@ function supabaseAdmin() {
  * Shape every failed Meta call into `{ error, meta }` — the actionable
  * text plus the code / subcode / fbtrace_id / step a user can quote to
  * Meta support. Status is 400 when the fix is on the user's side (token,
- * ids, PIN) and 502 when Meta has to change something (issue #505).
+ * ids, PIN) and 502 when Meta has to change something.
  */
 function metaFailure(err: unknown, step: MetaConnectStep, ctx: MetaErrorContext) {
   const explained = explainMetaError(err, step, ctx)
@@ -173,7 +173,7 @@ export async function GET() {
 
     // Credentials work. Also report whether the WABA is subscribed to
     // this app — valid credentials with an unsubscribed WABA is exactly
-    // the "connected but no messages arrive" state (issue #505). Never
+    // the "connected but no messages arrive" state. Never
     // fatal: the token may lack whatsapp_business_management and still
     // be fine for sending.
     let wabaSubscription: {
@@ -281,7 +281,7 @@ export async function POST(request: Request) {
     }
 
     // Reject if another account has already claimed this phone_number_id.
-    // wacrm is single-tenant-per-WhatsApp-number — letting two accounts
+    // Fgito WACRM is single-tenant-per-WhatsApp-number — letting two accounts
     // bind the same number causes the webhook's `.single()` lookup to
     // throw PGRST116 ("multiple rows"), silently dropping every
     // inbound message. See issue #136. Post-multi-user we key on
@@ -414,8 +414,8 @@ export async function POST(request: Request) {
         // No PIN provided. Meta TEST numbers (Developer Console) are
         // pre-registered by Meta and expose no two-step verification
         // PIN to set, so requiring one made them impossible to connect
-        // (issue #242). The /register + PIN step only matters for
-        // production numbers under a shared WABA (issue #136), so treat
+        //. The /register + PIN step only matters for
+        // production numbers under a shared WABA, so treat
         // it as best-effort: skip it, save the (already Meta-verified)
         // credentials as connected, and leave registered_at null. The
         // UI surfaces a separate "Not registered" banner with a path to
@@ -450,7 +450,7 @@ export async function POST(request: Request) {
     // A failure here used to be swallowed with a console.warn, which
     // left the user with a green "connected" banner and a webhook that
     // never fired. Without this subscription Meta delivers nothing, so
-    // treat it as a failed connect and say why (issue #505). Nothing
+    // treat it as a failed connect and say why. Nothing
     // has been written yet, so the user just fixes the cause and saves
     // again.
     let subscribedAppsAt: string | null = null

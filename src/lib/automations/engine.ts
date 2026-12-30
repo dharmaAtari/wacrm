@@ -982,7 +982,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       // Match the account's configured default currency rather than
       // the static `deals.currency` DB default — keeps automation-
       // created deals consistent with the one-currency-per-account
-      // rule (issue #218). Fall back to USD if the row is somehow
+      // rule. Fall back to USD if the row is somehow
       // missing the value (pre-021 forks).
       const { data: acct } = await db
         .from('accounts')

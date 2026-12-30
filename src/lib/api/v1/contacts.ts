@@ -121,7 +121,7 @@ export async function findOrCreateContact(
   // Raw integrator input: the leading `+` is required so the country
   // code is explicit. A national-format number ("4155551212") would
   // otherwise be persisted and then misdelivered on every later send
-  // (issue #586).
+  //.
   const sanitized = parseInternationalPhone(input.phone);
   if (!sanitized) {
     throw new ContactError(

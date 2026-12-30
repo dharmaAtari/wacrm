@@ -75,7 +75,7 @@ interface UseBroadcastSendingReturn {
  * Note this shape when touching `RATE_LIMITS.broadcast`: a campaign is
  * many calls to `/api/whatsapp/broadcast`, not one. A 1 000-recipient
  * send is ~100 calls over several minutes, and a bucket sized for
- * "one call per campaign" throttles most of it away (issue #472).
+ * "one call per campaign" throttles most of it away.
  */
 const SEND_BATCH_SIZE = 10;
 const SEND_BATCH_DELAY_MS = 1000;
@@ -361,7 +361,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       // ── Step 3: Insert recipient rows ─────────────────────────────
       // Custom values are fetched BEFORE the insert so each row can
       // carry its resolved template params. Those params are what makes
-      // the campaign resumable server-side (issue #472): the send loop
+      // the campaign resumable server-side: the send loop
       // below runs in this browser tab, and if the tab goes away the
       // only record of what {{1}} should be for each contact is this
       // column. Resolving once here also means the resume sends exactly

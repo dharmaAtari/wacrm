@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 /**
  * Re-open a closed conversation because the customer wrote again
- * (issue #409).
+ *.
  *
  * Inbound processing bumps `unread_count` but used to leave `status`
  * alone, so a thread an agent closed — or that a `close_conversation`

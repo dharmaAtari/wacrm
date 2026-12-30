@@ -2,7 +2,7 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 
 // ============================================================
 // Fakes for the interpolation tests at the bottom of this file
-// (issue #553). Same shape as dispatch.test.ts: a minimal Supabase
+//. Same shape as dispatch.test.ts: a minimal Supabase
 // query-builder stand-in plus a stubbed meta-send, so we can drive the
 // real `dispatchInboundToFlows` and assert on the payload that would
 // have gone to Meta. vi.mock is hoisted above the imports below, so
@@ -391,7 +391,7 @@ describe("evaluateConditionPredicate", () => {
 });
 
 // ============================================================
-// {{vars.*}} interpolation in send_buttons / send_list (issue #553).
+// {{vars.*}} interpolation in send_buttons / send_list.
 //
 // A send_buttons node placed after a collect_input used to send
 // "Hi {{vars.name}}" literally — only send_message, send_media
@@ -516,7 +516,7 @@ function text(t: string): ParsedInbound {
   return { kind: "text", text: t, meta_message_id: `m-${t}` };
 }
 
-describe("send_buttons / send_list interpolate {{vars.*}} (#553)", () => {
+describe("send_buttons / send_list interpolate {{vars.*}}", () => {
   beforeEach(() => {
     h.state.activeRuns = [{ ...RUN, vars: {} }];
     h.state.flows = [FLOW];

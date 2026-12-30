@@ -77,7 +77,7 @@ describe('parseBroadcastCsv', () => {
   // (Switzerland). Rows without a leading `+` are refused and counted,
   // not silently dropped, so a whole-file export from a spreadsheet that
   // stripped the `+` is visible to the user before anything is sent
-  // (issue #586).
+  //.
   it('rejects rows without a leading + and reports them as invalid', () => {
     const result = parseBroadcastCsv(
       `phone,name

@@ -18,7 +18,7 @@ import crypto from 'node:crypto'
  *   unsafe for a public template: anyone who forgets the env var would
  *   be running a fully spoofable webhook.
  *
- *   It may hold **several** secrets separated by commas (issue #500).
+ *   It may hold **several** secrets separated by commas.
  *   Each Meta App signs with its own secret, so one deployment that
  *   receives webhooks from WABAs living under different Meta Apps needs
  *   to accept any of them. A request is valid when its signature

@@ -148,7 +148,7 @@ export default function ResetPasswordPage() {
                 // Full-page navigation, like /login: the middleware
                 // gating /dashboard must see the session cookies on a
                 // fresh top-level request, which a soft router.push
-                // can race (issue #365).
+                // can race.
                 // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberate full reload so the auth cookies reach the middleware
                 window.location.href = "/dashboard";
               }}

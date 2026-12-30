@@ -318,7 +318,7 @@ describe('handleTemplateWebhookChange — status update', () => {
   });
 });
 
-describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
+describe('handleTemplateWebhookChange — unknown template stub', () => {
   beforeEach(() => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'info').mockImplementation(() => {});

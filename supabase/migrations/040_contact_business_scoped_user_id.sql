@@ -2,7 +2,7 @@
 -- 040_contact_business_scoped_user_id
 --
 -- Give a contact a second identity: WhatsApp's business-scoped user ID
--- (BSUID) and username (issue #519).
+-- (BSUID) and username.
 --
 -- Meta assigns every WhatsApp user a BSUID that is unique within one
 -- business portfolio, and once a user adopts a username the message

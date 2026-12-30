@@ -215,7 +215,7 @@ export function FlowBuilder() {
  * comma (and trailing space) the user types survive until they're done
  * — parsing into the keywords array on every keystroke stripped the
  * trailing comma the instant it was typed, making it impossible to
- * start a second keyword (issue #234). We commit on blur / Enter, then
+ * start a second keyword. We commit on blur / Enter, then
  * re-display the cleaned, rejoined form. Seeded once on mount; the
  * component unmounts/remounts when the trigger type changes, so the
  * seed stays in sync. Mirrors the automations builder's KeywordMatchConfig.

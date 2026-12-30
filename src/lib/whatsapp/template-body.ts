@@ -6,7 +6,7 @@
 //
 //   1. the row (for the send-builder's header/button components), and
 //   2. the rendered body, so `messages.content_text` carries the text
-//      the customer actually received rather than NULL (issue #483).
+//      the customer actually received rather than NULL.
 //
 // Both used to be done ad hoc per caller — the dashboard composer
 // rendered the body client-side and posted it as `content_text`, while

@@ -1,5 +1,5 @@
 // ============================================================
-// Broadcast resume / retry (issue #472).
+// Broadcast resume / retry.
 //
 // The dashboard wizard drives its own send loop from the browser tab
 // that started the campaign, so closing the tab abandons the campaign

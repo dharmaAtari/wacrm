@@ -409,7 +409,7 @@ async function sendButtonsAndSuspend(
 ): Promise<{ outcome: "advanced"; node_key: string }> {
   const cfg = node.config as unknown as SendButtonsNodeConfig;
   // Every customer-visible string is interpolated against run.vars —
-  // same treatment send_message / collect_input already get (#553).
+  // same treatment send_message / collect_input already get.
   // `reply_id` is deliberately NOT interpolated: it is the routing key
   // matchReplyId compares the tapped button against, so it must reach
   // Meta byte-for-byte as authored. Interpolation can push a title past

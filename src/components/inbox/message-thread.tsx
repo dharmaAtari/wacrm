@@ -261,7 +261,7 @@ export function MessageThread({
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
-  // thread (issue #373). Paired with the conversation it belongs to and read
+  // thread. Paired with the conversation it belongs to and read
   // back through that check below, so switching threads closes the viewer
   // without an effect racing the messages refetch.
   const [openMedia, setOpenMedia] = useState<{
@@ -1002,7 +1002,7 @@ export function MessageThread({
 
   return (
     // `min-w-0` is load-bearing: the page already puts min-w-0 on the
-    // thread's flex *wrapper* (issue #165), but this root keeps the
+    // thread's flex *wrapper*, but this root keeps the
     // default `min-width: auto`, so a single wide message (long unbroken
     // URL/word) expands the whole thread past its flex share and the chat
     // paints on top of the contact sidebar at lg+ — outgoing bubbles get

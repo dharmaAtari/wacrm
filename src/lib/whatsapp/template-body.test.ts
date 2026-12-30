@@ -113,7 +113,7 @@ describe('resolveTemplateRow', () => {
     expect(filters).toEqual({ account_id: 'acct-1', name: 'order_update' });
   });
 
-  it("matches a synced 'en' row when the caller asks for 'en_US' (#483)", async () => {
+  it("matches a synced 'en' row when the caller asks for 'en_US'", async () => {
     const resolved = await resolveTemplateRow(
       dbReturning([row({ language: 'en' })]),
       'acct-1',

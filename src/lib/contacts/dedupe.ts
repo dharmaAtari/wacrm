@@ -9,7 +9,7 @@ import {
 /**
  * Contact de-duplication helpers, shared by the WhatsApp webhook, the
  * manual contact form, and CSV import so all paths agree on what
- * "same number" means (issue #212).
+ * "same number" means.
  *
  * The canonical key is `normalizePhone` (digits-only) — the same form
  * the DB stores in the generated `contacts.phone_normalized` column

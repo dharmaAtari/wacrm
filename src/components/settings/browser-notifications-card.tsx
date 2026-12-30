@@ -41,7 +41,7 @@ const serverPermission = (): BrowserNotifyPermission => 'unsupported';
 
 /**
  * "Browser notifications" card — device-scoped opt-in for desktop
- * alerts about new customer messages (issue #516). Persistence is
+ * alerts about new customer messages. Persistence is
  * localStorage; the browser's own permission grant is the real gate,
  * so the switch reads as off whenever that grant is missing.
  */
@@ -89,7 +89,7 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
       new Notification(t('testTitle'), {
         body: t('testBody'),
         icon: '/icon',
-        tag: 'wacrm-test-notification',
+        tag: 'fgito-test-notification',
       });
     } catch {
       toast.error(t('unsupported'));

@@ -5,7 +5,7 @@ import { mediaProxyUrl } from "@/lib/storage/media-ref";
 
 /**
  * Copies inbound WhatsApp media into the `chat-media` bucket so it
- * outlives Meta's retention window (issue #466).
+ * outlives Meta's retention window.
  *
  * Meta deletes media roughly 30 days after receipt. Before this, the
  * webhook stored only a pointer — `/api/whatsapp/media/<mediaId>` — and

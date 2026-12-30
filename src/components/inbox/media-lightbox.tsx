@@ -30,7 +30,7 @@ import { galleryIndexOf, type MediaGalleryItem } from "@/lib/media/gallery";
 
 /**
  * Full-size viewer for the images and videos in the open conversation
- * (issue #373). One instance lives at the thread level rather than one per
+ *. One instance lives at the thread level rather than one per
  * bubble, which is what lets ← / → page through the whole thread's media
  * instead of just re-opening the one that was clicked.
  *

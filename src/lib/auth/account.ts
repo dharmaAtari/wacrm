@@ -147,7 +147,7 @@ export async function getCurrentAccount(): Promise<AccountContext> {
   // common Supabase state right after a migration adds the FK, or when
   // migrations are applied out of band — the embed fails hard with
   // PGRST200 ("could not find a relationship … in the schema cache")
-  // and takes down the entire account context (issue #294). A lookup by
+  // and takes down the entire account context. A lookup by
   // id needs no relationship inference and is gated by the same accounts
   // RLS, so it stays robust against cache staleness and older schemas.
   const { data: account, error: accountErr } = await supabase

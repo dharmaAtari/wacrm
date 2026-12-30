@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // ---------------------------------------------------------------------------
-// Tests for the `contact_id` send path (issue #296): sending an approved
+// Tests for the `contact_id` send path: sending an approved
 // template to a single contact from the Contact detail view. The route must
 // find-or-create the contact's conversation server-side, then run the normal
 // send + persistence path — no inbound message required to bootstrap a thread.

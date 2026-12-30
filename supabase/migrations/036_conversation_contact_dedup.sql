@@ -2,7 +2,7 @@
 -- 036_conversation_contact_dedup
 --
 -- Prevent the same contact from fragmenting into multiple
--- conversations within one account (issue #363).
+-- conversations within one account.
 --
 -- The inbound webhook and the public-API resolver both follow a
 -- "one conversation per (account, contact)" convention, but that

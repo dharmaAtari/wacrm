@@ -57,7 +57,7 @@ describe("verifyMetaWebhookSignature", () => {
     expect(isAccepted("{}", "sha256=tooshort")).toBe(false);
   });
 
-  describe("several comma-separated secrets (issue #500)", () => {
+  describe("several comma-separated secrets", () => {
     const originalSecret = process.env.META_APP_SECRET;
     const SECOND = "second-app-secret";
     const THIRD = "third-app-secret";

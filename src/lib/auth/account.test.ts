@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // getCurrentAccount resolves the caller's account context. The
-// regression this file guards (issue #294): account loading must NOT
+// regression this file guards: account loading must NOT
 // depend on a PostgREST embedded FK join (`accounts!inner`), because a
 // stale schema cache makes that embed fail hard and blanks the whole
 // context. It must instead read the profile and then the account with

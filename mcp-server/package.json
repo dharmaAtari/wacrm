@@ -1,20 +1,14 @@
 {
-  "name": "wacrm-mcp",
+  "name": "fgito-wacrm-mcp",
   "version": "0.1.1",
-  "mcpName": "io.github.ArnasDon/wacrm-mcp",
-  "description": "Model Context Protocol (MCP) server for wacrm — drive your self-hosted WhatsApp CRM from Claude, Cursor, and other MCP clients.",
+  "mcpName": "com.fgito/fgito-wacrm-mcp",
+  "description": "Model Context Protocol (MCP) server for Fgito WACRM — drive your self-hosted WhatsApp CRM from Claude, Cursor, and other MCP clients.",
   "license": "MIT",
-  "author": "Arnas Donauskas",
-  "homepage": "https://github.com/ArnasDon/wacrm",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/ArnasDon/wacrm.git",
-    "directory": "mcp-server"
-  },
+  "author": "Fgito",
   "keywords": [
     "mcp",
     "model-context-protocol",
-    "wacrm",
+    "Fgito WACRM",
     "whatsapp",
     "crm",
     "claude",
@@ -25,7 +19,7 @@
     "node": ">=22.0.0"
   },
   "bin": {
-    "wacrm-mcp": "./dist/index.js"
+    "fgito-wacrm-mcp": "./dist/index.js"
   },
   "files": [
     "dist",

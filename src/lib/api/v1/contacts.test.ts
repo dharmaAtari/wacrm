@@ -106,7 +106,7 @@ describe('findOrCreateContact', () => {
     ).rejects.toBeInstanceOf(ContactError);
   });
 
-  it('rejects a number without a leading + before any DB call (#586)', async () => {
+  it('rejects a number without a leading + before any DB call', async () => {
     // "4155551212" is a US national number to the integrator but Meta
     // would deliver it to +41 (Switzerland); persisting it would repeat
     // that on every later send. Digits with a country code but no `+`
@@ -194,7 +194,7 @@ describe('setContactTags', () => {
     expect(addContactTagAndDispatch).not.toHaveBeenCalled();
   });
 
-  it('only attaches the requested tags and removes unrelated ones (#560)', async () => {
+  it('only attaches the requested tags and removes unrelated ones', async () => {
     // Contact currently has c; account also has a and b; request is ["a"].
     const { db, removed } = fakeContactTagsDb(['tag-c']);
 

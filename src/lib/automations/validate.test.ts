@@ -274,7 +274,7 @@ describe("validateTriggerForActivation", () => {
     ).toEqual([]);
   });
 
-  it("accepts the word match_type (issue #409)", () => {
+  it("accepts the word match_type", () => {
     // Activation validation has to stay in step with the engine and the
     // builder's dropdown — an automation the UI can save must not be
     // rejected on activation.

@@ -7,7 +7,7 @@
  * template will usually deploy.
  *
  * Trade-off: a single Node process holds the Map, so horizontal scale
- * (multiple regions, multiple Hostinger nodes, Vercel serverless fan-
+ * (multiple regions, multiple Node instances, Vercel serverless fan-
  * out) silently defeats the limit. If you scale beyond one instance,
  * swap the `check` implementation for Redis / Upstash / Cloudflare
  * Durable Objects keeping the same return shape. The call sites won't
@@ -157,7 +157,7 @@ export const RATE_LIMITS = {
    *  send is ~100 calls over several minutes. This bucket was 5/min on
    *  the assumption of one call per campaign, which meant everything
    *  past the first ~50 recipients came back 429 and was recorded as a
-   *  failed recipient (issue #472). 60/min per user carries the wizard's
+   *  failed recipient. 60/min per user carries the wizard's
    *  pacing with headroom while still bounding a script in a loop;
    *  Meta's own per-number limits remain the real throughput ceiling. */
   broadcast: { limit: 60, windowMs: 60_000 },

@@ -302,7 +302,7 @@ describe("runAutomationsForTrigger — tenant isolation", () => {
   });
 });
 
-describe("automation_logs — status is seeded pessimistically (issue #409)", () => {
+describe("automation_logs — status is seeded pessimistically", () => {
   it("writes the log row as 'failed' before any step runs", async () => {
     h.state.owned = { id: "c1" };
     h.state.automations = [automationWithUpdateStep()];
@@ -951,7 +951,7 @@ describe("wait_for_reply", () => {
     expect(h.state.pending.map((r) => r.status)).toEqual(["superseded", "awaiting_reply"]);
   });
 
-  it("fails the run instead of parking when there is no contact (issue #642)", async () => {
+  it("fails the run instead of parking when there is no contact", async () => {
     h.state.automations = [menuAutomation({ trigger_type: "time_based" })];
     h.state.steps = userMenu();
 
@@ -971,7 +971,7 @@ describe("wait_for_reply", () => {
     });
   });
 
-  it("fails the run when superseding the older wait errors (issue #642)", async () => {
+  it("fails the run when superseding the older wait errors", async () => {
     h.state.steps = userMenu();
     h.state.pendingUpdateError = { message: "db down" };
 
@@ -1189,7 +1189,7 @@ describe("wait_for_reply", () => {
       );
     });
 
-    it("keeps one pending time wait per contact and step, timed from the latest trigger (issue #772)", async () => {
+    it("keeps one pending time wait per contact and step, timed from the latest trigger", async () => {
       h.state.steps = waitInBranch();
       await trigger("Hii");
       await trigger("Hii");

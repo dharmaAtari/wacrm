@@ -1,24 +1,33 @@
-# Supabase CLI configuration.
-#
-# This file exists for ONE reason: the CI job in
-# `.github/workflows/migrations.yml` needs a project directory the CLI
-# recognises before it can boot a throwaway Postgres and replay
-# `supabase/migrations/` against it.
-#
-# It is NOT a mirror of the hosted project's settings. Auth providers,
-# storage limits, SMTP, rate limits and the rest are configured in the
-# Supabase dashboard and are deliberately left out here rather than
-# duplicated into a second source of truth that would quietly drift.
-# Run `supabase init` if you ever want the CLI's full annotated
-# reference version of this file.
-project_id = "wacrm"
+# Local development and the disposable database in .github/workflows/migrations.yml.
+# Keep the local stack separate from projects on the default Supabase ports.
+# Manage hosted project settings separately in the Supabase dashboard.
+project_id = "fgito-wacrm"
+
+[api]
+port = 45321
 
 [db]
-port = 54322
-shadow_port = 54320
+port = 45322
+shadow_port = 45320
 # Keep this aligned with the hosted project's Postgres version
 # (Dashboard → Settings → Infrastructure). A mismatch means CI can
 # green-light SQL the production database would reject, which is the
 # one failure mode this whole check exists to prevent. 17 is the CLI's
 # current default, not a reading of the live project.
 major_version = 17
+
+[studio]
+port = 45323
+
+[local_smtp]
+port = 45324
+
+[auth]
+site_url = "http://localhost:5600"
+additional_redirect_urls = ["http://localhost:5600/**", "http://127.0.0.1:5600/**"]
+
+[analytics]
+enabled = false
+
+[edge_runtime]
+enabled = false

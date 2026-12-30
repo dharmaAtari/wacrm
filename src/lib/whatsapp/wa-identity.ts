@@ -1,5 +1,5 @@
 /**
- * Sender identity on an inbound WhatsApp webhook (issue #519).
+ * Sender identity on an inbound WhatsApp webhook.
  *
  * Until 2026 a customer was always a phone number: `messages[].from`
  * and `contacts[].wa_id`. With WhatsApp usernames, Meta assigns every
@@ -196,7 +196,7 @@ export interface WaSendTarget {
  * automations, reactions) used to demand a valid phone number and throw
  * otherwise, which made a customer who had adopted a WhatsApp username
  * unanswerable: their messages arrived, and every reply failed
- * (issue #519). Phone stays preferred — it's the only branch the
+ *. Phone stays preferred — it's the only branch the
  * variant retry can help — with the BSUID as the fallback.
  */
 export function resolveContactSendTarget(contact: {

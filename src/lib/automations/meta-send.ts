@@ -170,7 +170,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
   const content_type = input.kind === 'template' ? 'template' : 'text'
   // Templates persist the substituted body, same as the manual and
   // public-API send paths. This was unconditionally null, so every
-  // automation template send rendered as an empty bubble (issue #483).
+  // automation template send rendered as an empty bubble.
   const content_text =
     input.kind === 'text'
       ? input.text

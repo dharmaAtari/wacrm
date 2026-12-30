@@ -54,7 +54,7 @@ describe("childPath", () => {
   })
 })
 
-describe("editing a step nested under a condition (#474)", () => {
+describe("editing a step nested under a condition", () => {
   // condition c1 → yes: [a, b], no: [n]
   const tree = (): Step[] => [
     condition("c1", [step("a"), step("b")], [step("n")]),

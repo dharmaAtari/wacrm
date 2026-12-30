@@ -2,7 +2,7 @@
 -- 022_contact_phone_dedup
 --
 -- Prevent the same phone number from becoming multiple contacts
--- within one account (issue #212).
+-- within one account.
 --
 -- Until now `contacts.phone` had only a non-unique index, phone was
 -- stored un-normalized ("+1 555-123-4567" vs "15551234567" are

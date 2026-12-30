@@ -109,7 +109,7 @@ describe("RATE_LIMITS presets", () => {
     // A campaign is NOT one call: the wizard posts a batch of 10
     // recipients roughly every 1–2 s, so it needs ~45+ calls of headroom
     // per minute. Sized below that, every batch past the cap comes back
-    // 429 and its recipients are written off as failed (issue #472).
+    // 429 and its recipients are written off as failed.
     expect(RATE_LIMITS.broadcast.limit).toBeGreaterThanOrEqual(45);
   });
 });

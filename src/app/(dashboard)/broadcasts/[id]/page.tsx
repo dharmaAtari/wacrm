@@ -237,7 +237,7 @@ export default function BroadcastDetailPage() {
   }
 
   /**
-   * Hand the leftovers to the server (issue #472).
+   * Hand the leftovers to the server.
    *
    * The wizard's send loop lives in the tab that started the campaign,
    * so navigating away strands the rest as 'pending' with the broadcast
@@ -416,7 +416,7 @@ export default function BroadcastDetailPage() {
         )}
       </div>
 
-      {/* Resume / retry (issue #472). Only rendered when there is
+      {/* Resume / retry. Only rendered when there is
           actually something outstanding. */}
       {!deliveryInFlight && (pendingCount > 0 || retryableCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">

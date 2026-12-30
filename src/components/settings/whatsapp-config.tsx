@@ -45,7 +45,7 @@ type ResetReason = 'token_corrupted' | 'meta_api_error' | null;
 const META_ID_RE = /^\d+$/;
 
 // `meta` object the config route attaches to every failed Meta call
-// (issue #505): what a user quotes to Meta support.
+//: what a user quotes to Meta support.
 type MetaErrorMeta = {
   code: number | null;
   subcode: number | null;
@@ -109,7 +109,7 @@ export function WhatsAppConfig() {
   const [verifyEdited, setVerifyEdited] = useState(false);
   const [hasVerifyToken, setHasVerifyToken] = useState(false);
 
-  // Inbound-media mirror (issue #466). Unlike everything else on this
+  // Inbound-media mirror. Unlike everything else on this
   // page it is NOT part of handleSave: that path insists on re-entering
   // the access token so it can re-verify with Meta, which is a silly
   // toll to pay for flipping a boolean. The switch writes straight to
@@ -333,7 +333,7 @@ export function WhatsAppConfig() {
 
       if (!res.ok) {
         // The route names the failing step and which field to check
-        // (issue #505). Keep the details on screen — a toast is too
+        //. Keep the details on screen — a toast is too
         // short-lived to copy a trace id out of.
         setSaveFailure({
           message: data.error || t('saveFailed'),
@@ -511,7 +511,7 @@ export function WhatsAppConfig() {
   const showResetBanner = resetReason === 'token_corrupted';
 
   // Step + code + trace id in small muted text, so a user can quote
-  // them to Meta support (issue #505). The step names are wire values
+  // them to Meta support. The step names are wire values
   // from the route, shown verbatim.
   const renderMetaDetails = (meta: MetaErrorMeta) => (
     <div className="mt-2 space-y-0.5 text-[11px] leading-relaxed text-muted-foreground break-all">

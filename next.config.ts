@@ -92,7 +92,7 @@ const nextConfig: NextConfig = {
    * the host the dev server booted on — `localhost` by default. Tunnels
    * like ngrok serve the app from a public HTTPS host, so without
    * allow-listing that host those dev requests come back 403: HMR stops
-   * working and the dev session degrades over the tunnel (issue #365).
+   * working and the dev session degrades over the tunnel.
    *
    * Wildcards match subdomains only (Next's CSRF matcher), so the
    * randomised tunnel subdomain is covered. Add any other host via
@@ -116,7 +116,7 @@ const nextConfig: NextConfig = {
    * Cache-Control policy.
    *
    * Why this exists:
-   *   Hostinger's CDN was applying `s-maxage=31536000` (1 year) to
+   *   A hosting CDN was applying `s-maxage=31536000` (1 year) to
    *   prerendered HTML pages by default. When a new deploy shipped
    *   fresh Turbopack chunk hashes, the edge kept serving year-old
    *   HTML referencing chunk filenames that no longer existed on

@@ -1,5 +1,5 @@
 // ============================================================
-// POST /api/whatsapp/broadcast/[id]/resume   (issue #472)
+// POST /api/whatsapp/broadcast/[id]/resume  
 //
 // Delivers the recipients of an existing broadcast that still need
 // sending, server-side. Three things use it:

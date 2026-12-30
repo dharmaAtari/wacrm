@@ -123,7 +123,7 @@ describe('resolveConversationByPhone', () => {
     ).rejects.toBeInstanceOf(SendMessageError);
   });
 
-  it('rejects a national-format number (no leading +) before any DB call (#586)', async () => {
+  it('rejects a national-format number (no leading +) before any DB call', async () => {
     const db = {
       from() {
         throw new Error('should not query');
@@ -250,7 +250,7 @@ describe('resolveConversationByPhone', () => {
     // Existing contact, conversation lookup misses first (→ attempt an
     // insert), the insert hits a 23505 from a concurrent create, and the
     // post-race re-lookup returns the winning conversation — no duplicate
-    // conversation is created (issue #363).
+    // conversation is created.
     const db = makeDb({
       config: { user_id: 'owner-1' },
       contactCandidates: [{ id: 'c1', phone: '14155550123' }],

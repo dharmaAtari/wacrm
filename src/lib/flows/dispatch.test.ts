@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // ============================================================
-// Entry-trigger dispatch (issue #490).
+// Entry-trigger dispatch.
 //
 // Drives the real `dispatchInboundToFlows` against a fake Supabase so
 // the assertion is "a run was actually started", not "a helper returned
@@ -202,7 +202,7 @@ describe("entryTriggerTexts", () => {
   });
 });
 
-describe("dispatchInboundToFlows — entry triggers (#490)", () => {
+describe("dispatchInboundToFlows — entry triggers", () => {
   it("starts a keyword flow when the customer taps a matching button", async () => {
     h.state.flows = [KEYWORD_FLOW];
 

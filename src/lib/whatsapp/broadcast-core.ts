@@ -149,7 +149,7 @@ export async function createBroadcast(
   // (counted as rejected) rather than aborting the whole broadcast.
   // `to` is raw integrator input, so the leading `+` is required — a
   // national-format number would otherwise be delivered to whichever
-  // country its leading digits spell (issue #586).
+  // country its leading digits spell.
   const resolved: { contactId: string; phone: string; params: string[] }[] = [];
   let rejected = 0;
   for (const r of recipients) {
@@ -204,7 +204,7 @@ export async function createBroadcast(
   // were two separate inserts: if the recipient insert failed, the parent
   // was already persisted with status 'sending' and no recipients, leaving
   // an orphaned campaign that looked like it was sending but had no
-  // delivery plan (issue #370). The function body is atomic, so a recipient
+  // delivery plan. The function body is atomic, so a recipient
   // failure now rolls the parent back and nothing orphaned survives.
   const { data: createdRows, error: createErr } = await db.rpc(
     'create_broadcast_with_recipients',
@@ -325,7 +325,7 @@ export async function deliverBroadcast(
  * Flip a broadcast out of `sending` once no recipient is left pending.
  *
  * Derived from the recipient rows rather than from a counter local to
- * one delivery pass: a resume (issue #472) delivers only the leftovers,
+ * one delivery pass: a resume delivers only the leftovers,
  * so "nothing sent *this* pass" must not mark a campaign failed when
  * 800 of its 1 000 recipients went out earlier. `failed` means every
  * single recipient failed; anything else that reached Meta is `sent`,

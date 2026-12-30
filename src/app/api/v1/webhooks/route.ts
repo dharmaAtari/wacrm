@@ -3,7 +3,7 @@
 // POST /api/v1/webhooks — register an endpoint    (scope: webhooks:manage)
 //
 // POST returns the signing `secret` in plaintext exactly once — store
-// it to verify the `X-Wacrm-Signature` on deliveries. wacrm keeps only
+// it to verify the `X-Fgito-Signature` on deliveries. Fgito WACRM keeps only
 // an encrypted copy and can never show it again.
 // ============================================================
 

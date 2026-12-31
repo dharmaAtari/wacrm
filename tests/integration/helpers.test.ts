@@ -1,6 +1,11 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { readEnv } from './helpers/env'
-import { assertNoTestLogins, createTestUser, removeTestUsers } from './helpers/users'
+import {
+  assertNoTestLogins,
+  createTestUser,
+  removeEach,
+  removeTestUsers,
+} from './helpers/users'
 
 // The helpers hold the service-role key and delete rows, so their refusals
 // are tested too.
@@ -39,6 +44,20 @@ describe('integration settings', () => {
   })
 })
 
+describe('removing test records', () => {
+  it('tries every id and then reports all the failures', async () => {
+    const tried: string[] = []
+
+    await expect(
+      removeEach(['one', 'two', 'three'], async (id) => {
+        tried.push(id)
+        if (id !== 'two') throw new Error(`no ${id}`)
+      })
+    ).rejects.toThrow('no one; no three')
+    expect(tried).toEqual(['one', 'two', 'three'])
+  })
+})
+
 describe('leftover test logins', () => {
   afterAll(removeTestUsers)
 
@@ -46,6 +65,7 @@ describe('leftover test logins', () => {
     const user = await createTestUser()
 
     await expect(assertNoTestLogins()).rejects.toThrow(user.id)
+    await expect(assertNoTestLogins()).rejects.toThrow(/account before the login/)
 
     await removeTestUsers()
     await expect(assertNoTestLogins()).resolves.toBeUndefined()

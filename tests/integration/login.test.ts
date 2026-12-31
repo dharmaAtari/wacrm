@@ -28,7 +28,7 @@ describe('signing in to the running app', () => {
     const session = await signIn(user.email, `${user.password}-wrong`)
 
     expect(session.error).toBe('invalid_credentials')
-    expect(session.cookie).toBe('')
+    expect(session.cookie.length).toBe(0)
   })
 
   it('answers GET /api/account with 401 when signed out', async () => {

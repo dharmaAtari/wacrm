@@ -39,7 +39,7 @@ export async function assertNoTestLogins(): Promise<void> {
 
   if (found.length > 0) {
     throw new Error(
-      `${TEST_DOMAIN} logins already exist. Remove them by id first: ${found.join(', ')}`
+      `${TEST_DOMAIN} logins already exist. Remove them by id first, the account before the login: ${found.join(', ')}`
     )
   }
 }
@@ -101,6 +101,22 @@ export async function signIn(
   }
 }
 
+/** Runs `remove` for every id, then throws one error listing all failures. */
+export async function removeEach(
+  ids: Iterable<string>,
+  remove: (id: string) => Promise<void>
+): Promise<void> {
+  const failures: string[] = []
+  for (const id of ids) {
+    try {
+      await remove(id)
+    } catch (err) {
+      failures.push(err instanceof Error ? err.message : String(err))
+    }
+  }
+  if (failures.length > 0) throw new Error(failures.join('; '))
+}
+
 /**
  * Removes the logins this file created, and their accounts, by exact id.
  * The account goes first: it holds a restricting link to its owner.
@@ -108,7 +124,7 @@ export async function signIn(
 export async function removeTestUsers(): Promise<void> {
   const client = admin()
 
-  for (const id of created) {
+  await removeEach([...created], async (id) => {
     const accounts = await client.from('accounts').delete().eq('owner_user_id', id)
     if (accounts.error) {
       throw new Error(`Could not remove the account of ${id}: ${accounts.error.message}`)
@@ -116,5 +132,5 @@ export async function removeTestUsers(): Promise<void> {
     const { error } = await client.auth.admin.deleteUser(id)
     if (error) throw new Error(`Could not remove login ${id}: ${error.message}`)
     created.delete(id)
-  }
+  })
 }

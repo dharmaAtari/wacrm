@@ -39,6 +39,8 @@ jobs:
   apply:
     name: Apply to a clean database
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
 

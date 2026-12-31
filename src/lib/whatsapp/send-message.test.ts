@@ -540,3 +540,20 @@ describe('sendMessageToConversation — statuses that beat the insert', () => {
     );
   });
 });
+
+describe('sendMessageToConversation — reply target outside the conversation', () => {
+  it('answers not found, and sends nothing', async () => {
+    const { sendTextMessage } = await import('@/lib/whatsapp/meta-api');
+    vi.mocked(sendTextMessage).mockClear();
+
+    await expect(
+      sendMessageToConversation(sendPathDb([], {}), 'acct-1', {
+        conversationId: 'cv-1',
+        messageType: 'text',
+        contentText: 'hi',
+        replyToMessageId: 'a-message-of-another-conversation',
+      })
+    ).rejects.toMatchObject({ status: 404, code: 'not_found' });
+    expect(vi.mocked(sendTextMessage)).not.toHaveBeenCalled();
+  });
+});

@@ -305,9 +305,9 @@ export async function sendMessageToConversation(
 
     if (parentError || !parent) {
       throw new SendMessageError(
-        'bad_request',
+        'not_found',
         'reply_to_message_id not found in this conversation',
-        400
+        404
       );
     }
     if (!parent.message_id) {

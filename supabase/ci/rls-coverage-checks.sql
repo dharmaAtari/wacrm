@@ -1,0 +1,51 @@
+-- Row-level security coverage (docs/SAAS_ARCHITECTURE.md section 17.1).
+-- Read-only. Raises an error naming the tables, and is silent otherwise.
+DO $$
+DECLARE
+  -- Tables anon may hold a privilege on: {"table_name": "reason"}.
+  approved CONSTANT jsonb := '{}';
+  -- MAINTAIN exists from Postgres 17; asking about it earlier is an error.
+  maintain CONSTANT text :=
+    CASE WHEN current_setting('server_version_num')::int >= 170000 THEN ', MAINTAIN' ELSE '' END;
+  offenders text;
+BEGIN
+  SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO offenders
+  FROM pg_class c
+  WHERE c.relnamespace = 'public'::regnamespace
+    AND c.relkind IN ('r', 'p')
+    AND NOT c.relrowsecurity;
+
+  IF offenders IS NOT NULL THEN
+    RAISE EXCEPTION 'row-level security is off on: %', offenders;
+  END IF;
+
+  SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO offenders
+  FROM pg_class c
+  WHERE c.relnamespace = 'public'::regnamespace
+    AND c.relkind IN ('r', 'p')
+    AND NOT approved ? c.relname::text
+    AND (
+      has_table_privilege('anon', c.oid,
+        'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER' || maintain)
+      OR has_any_column_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
+    );
+
+  IF offenders IS NOT NULL THEN
+    RAISE EXCEPTION 'anon holds a privilege on: %', offenders;
+  END IF;
+
+  -- TRUNCATE ignores row-level security, and members need none of these.
+  SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO offenders
+  FROM pg_class c
+  WHERE c.relnamespace = 'public'::regnamespace
+    AND c.relkind IN ('r', 'p')
+    AND (
+      has_table_privilege('authenticated', c.oid, 'TRUNCATE, REFERENCES, TRIGGER' || maintain)
+      OR has_any_column_privilege('authenticated', c.oid, 'REFERENCES')
+    );
+
+  IF offenders IS NOT NULL THEN
+    RAISE EXCEPTION 'authenticated holds TRUNCATE, REFERENCES, TRIGGER or MAINTAIN on: %', offenders;
+  END IF;
+END
+$$;

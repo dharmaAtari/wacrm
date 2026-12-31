@@ -36,7 +36,7 @@ Two reviews of the earlier draft raised the points below. Each was checked again
 | 2 | A trigger rejecting changes to invoices blocks `ON DELETE SET NULL` when an organization is deleted | Postgres runs `SET NULL` as an `UPDATE` on the child row, which fires that trigger | Confirmed | `invoices`, `payments`, `billing_events`, `platform_audit_log` and `account_deletions` keep the organization ID as a plain `uuid` with **no foreign key**. Section 6.8 gives the delete rule for every billing table. |
 | 3 | Connecting pilots through your Meta app probably needs App Review and Advanced access | Meta "Access levels" page: Standard access permissions "can only be requested from app users who have a role on the requesting app"; "Business Verification is required to get Advanced Access". Tech Provider page: without Advanced access, calls "on accounts not owned by your business return error code 200". | Confirmed | Pilots connect with **each customer's own Meta app** (setup B in `docs/multi-waba.md`). Your app is used for customers only after App Review grants Advanced access (section 13). |
 | 4 | Point-in-time recovery costs about $100 a month and was not budgeted | Supabase backups page: 7-day PITR is about $100 a month; Pro keeps 7 daily backups; "you could still lose a day's worth of data" | Confirmed | Launch uses Supabase's daily backups plus your own dump every 6 hours. The data-loss window is stated in 15.4. PITR has a trigger and a budget line. |
-| 5 | Migration numbers were not in build order | The draft used 078 and 080 in package 6 and 079 in package 7. `supabase db push` refuses a local migration numbered below one already applied unless forced (*unverified wording; behaviour is the CLI's documented default*). | Confirmed | Migrations are numbered 075 to 082 in the order the work packages ship (6 and 18). |
+| 5 | Migration numbers were not in build order | The draft used 079 and 081 in package 6 and 080 in package 7. `supabase db push` refuses a local migration numbered below one already applied unless forced (*unverified wording; behaviour is the CLI's documented default*). | Confirmed | Migrations are numbered 076 to 083 in the order the work packages ship (6 and 18). |
 | 6 | A plan change that creates a second subscription conflicts with "one live subscription", can double charge, and the old subscription's cancel event cancels the organization | Draft 14.8. Razorpay's update API: UPI subscriptions "cannot be updated"; eMandate subscriptions "are immutable post-authentication". | Confirmed | Subscriptions have a **slot** (`current`, `next`, `ended`). Only the `current` one can change the organization. A new price always starts at the next renewal, so nothing is charged twice (12.4). |
 | 7 | Export and delete jobs never run for suspended or cancelled organizations | Draft: "the claim function only hands out jobs whose organization is writable" | Confirmed | Jobs carry `ignores_account_state`. Export, delete, billing and lifecycle jobs set it (11.2). |
 | 8 | Existing accounts became active on the trial plan; the pending clean-up would delete your own account; deleting an organization left the login, so the email could not be reused | Draft 14.4 and 14.6 | Confirmed | Existing accounts get an `internal` plan with no limits and no trial date. Nothing deletes a confirmed login automatically; only never-confirmed sign-ups are cleaned up, and platform admins are excluded (7.3). Deleting an organization also deletes its members' logins, in a recorded, restartable order (9.9). |
@@ -404,18 +404,18 @@ How each path is covered:
 
 | Path | Control | Where |
 | --- | --- | --- |
-| Browser writes to tables | Write policies call `can_write_account` | Migration 075, one `DO` block that rewrites every non-read policy, with a named exception list |
-| Browser changes to `accounts` | Column allow-list (`GRANT UPDATE (…)`) | 075 |
-| Browser-callable functions (RPCs) | `assert_account_writable()` added to `redeem_invitation`, `set_member_role`, `replace_flow_graph`, `replace_flow_nodes`, `acquire_broadcast_delivery_lease`, `renew_broadcast_delivery_lease`. Not added to `remove_account_member`, `leave_account`, `transfer_account_ownership` (safety actions). `dashboard_overview`, `filter_contacts_by_tags`, `match_ai_knowledge_*`, `broadcast_delivery_in_flight` only read and already check membership. | 075 |
-| File uploads, changes, deletes, reads | Storage policies gain `my_account_is_writable()` or `my_account_is_readable()` | 075 |
+| Browser writes to tables | Write policies call `can_write_account` | Migration 076, one `DO` block that rewrites every non-read policy, with a named exception list |
+| Browser changes to `accounts` | Column allow-list (`GRANT UPDATE (…)`) | 076 |
+| Browser-callable functions (RPCs) | `assert_account_writable()` added to `redeem_invitation`, `set_member_role`, `replace_flow_graph`, `replace_flow_nodes`, `acquire_broadcast_delivery_lease`, `renew_broadcast_delivery_lease`. Not added to `remove_account_member`, `leave_account`, `transfer_account_ownership` (safety actions). `dashboard_overview`, `filter_contacts_by_tags`, `match_ai_knowledge_*`, `broadcast_delivery_in_flight` only read and already check membership. | 076 |
+| File uploads, changes, deletes, reads | Storage policies gain `my_account_is_writable()` or `my_account_is_readable()` | 076 |
 | Dashboard routes that change or send | `requireWritable(role)` | `src/lib/auth/account.ts` |
 | Routes that skip `requireRole` | `loadAccountState()` then `assertWritable()`: `config/verify-registration`, and any route found by the test in 17.3 | Work package 2 |
 | Template submit and sync | They use `requireTemplateAdmin()` → `requireRole`; switch that helper to `requireWritable` | `src/lib/whatsapp/template-route-helpers.ts` |
 | Media download route | Checks `state.status !== 'cancelled'` before signing a link | `src/app/api/media/[bucket]/[...path]/route.ts` |
 | Public API | `requireApiKey` | `src/lib/auth/api-context.ts` |
 | Every send | Send gate | Section 10 |
-| Automation waits and flow timeouts | The two "what is due" functions return only writable organizations; waits are expired on suspension | 075 |
-| Jobs | `claim_jobs` skips non-writable organizations unless the job says otherwise | 079 |
+| Automation waits and flow timeouts | The two "what is due" functions return only writable organizations; waits are expired on suspension | 076 |
+| Jobs | `claim_jobs` skips non-writable organizations unless the job says otherwise | 080 |
 | Incoming messages | Inbox processing checks the state | `src/lib/inbound/process.ts` |
 | Live updates | Supabase Realtime applies the same read policies | – |
 
@@ -428,18 +428,19 @@ How each path is covered:
 
 ## 6. Schema changes
 
-Eight migrations, numbered in the order they ship. The existing convention is a three-digit prefix; 050 and 056 were never used, and the next free number is 075.
+Eight planned migrations, numbered in the order they ship. The existing convention is a three-digit prefix; 050 and 056 were never used, and the next free number is 076.
 
 | Migration | Ships in work package | Contents |
 | --- | --- | --- |
-| `075_account_state.sql` | 2 | Status, plans, new `accounts` columns, audit log, state functions, write gate |
-| `076_platform_admin.sql` | 3 | Platform admins, settings, admin functions |
-| `077_plan_limits.sql` | 4 | Usage tables, limit checks |
-| `078_send_gate.sql` | 5 | Opt-out columns, `authorize_send` |
-| `079_jobs_and_inbox.sql` | 6 | Job queue, durable inbox, broadcast changes |
-| `080_billing.sql` | 8 | Subscriptions, payments, invoices, manual payment |
-| `081_account_deletion.sql` | 9 | Export requests, deletion record |
-| `082_whatsapp_embedded_signup.sql` | 11 | Connection method columns |
+| `075_revoke_leftover_table_privileges.sql` | Done (phase 1) | Removes the table privileges `anon` never needed, and `TRUNCATE`, `REFERENCES`, `TRIGGER`, `MAINTAIN` from `authenticated` |
+| `076_account_state.sql` | 2 | Status, plans, new `accounts` columns, audit log, state functions, write gate |
+| `077_platform_admin.sql` | 3 | Platform admins, settings, admin functions |
+| `078_plan_limits.sql` | 4 | Usage tables, limit checks |
+| `079_send_gate.sql` | 5 | Opt-out columns, `authorize_send` |
+| `080_jobs_and_inbox.sql` | 6 | Job queue, durable inbox, broadcast changes |
+| `081_billing.sql` | 8 | Subscriptions, payments, invoices, manual payment |
+| `082_account_deletion.sql` | 9 | Export requests, deletion record |
+| `083_whatsapp_embedded_signup.sql` | 11 | Connection method columns |
 
 Money is stored in **paise** (₹1 = 100 paise) as whole numbers.
 
@@ -551,10 +552,10 @@ erDiagram
 
 `payments`, `invoices`, `webhook_inbox`, `platform_audit_log` and `account_deletions` are shown without relationship lines on purpose: they hold an organization ID but have no foreign key, so they survive the organization.
 
-### 6.1 Migration 075: account state
+### 6.1 Migration 076: account state
 
 ```sql
--- 075_account_state.sql
+-- 076_account_state.sql
 
 -- ---------- status ----------
 CREATE TYPE public.account_status_enum AS ENUM
@@ -891,7 +892,7 @@ Notes on the block above:
 - Some tables have a `FOR ALL` policy next to a separate read policy (for example `contact_tags_modify` and `contact_tags_select`). Rewriting the `FOR ALL` one is safe: Postgres allows a read when **any** policy allows it, and the read policy still does.
 - The CI check in 17.1 lists every non-read policy afterwards and fails if one still calls `is_account_member` outside the exception list. That catches a policy this loop missed and any policy a later migration adds.
 
-The rest of migration 075:
+The rest of migration 076:
 
 ```sql
 -- ---------- storage: six write policies and two read policies ----------
@@ -1109,10 +1110,10 @@ GRANT EXECUTE ON FUNCTION public.claimable_automation_executions(timestamptz, in
 
 `handle_new_user` is left as it is. With the slug trigger above it no longer fails, a new sign-up lands in `pending` on the `trial` plan by the column defaults, and the admin "create organization" function (6.2) checks the result rather than trusting it.
 
-### 6.2 Migration 076: platform admin
+### 6.2 Migration 077: platform admin
 
 ```sql
--- 076_platform_admin.sql
+-- 077_platform_admin.sql
 
 CREATE TABLE public.platform_admins (
   user_id     uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE RESTRICT,
@@ -1377,7 +1378,7 @@ GRANT EXECUTE ON FUNCTION public.admin_update_account(uuid, uuid, jsonb, inet, t
 
 Every other admin action that changes something (`admin_update_plan`, `record_manual_payment` in 6.7, `admin_request_export` and `admin_schedule_deletion` in 6.8) follows the same shape: check the admin, do the change, insert the audit row, all inside one function.
 
-### 6.3 Migration 077: plan limits
+### 6.3 Migration 078: plan limits
 
 Design rules:
 
@@ -1385,7 +1386,7 @@ Design rules:
 - Counters are used only where counting would be slow (contacts, up to 50,000 rows). Seats and automations are small numbers, so they are counted under a lock. A count cannot drift; a counter can, so a nightly job recomputes `contacts_count`.
 
 ```sql
--- 077_plan_limits.sql
+-- 078_plan_limits.sql
 
 -- ---------- one usage row per organization, however the organization arises ----------
 CREATE TABLE public.account_usage (
@@ -1748,10 +1749,10 @@ Behaviour rules:
 - **A downgrade never deletes data.** Existing rows stay; new ones are refused until the organization is under the limit; automations already active keep running until switched off.
 - `limit_overrides` is for one-off deals you agree by hand, for example `{"max_users": 5}`. It is not a product (section 21).
 
-### 6.4 Migration 078: opt-out and the send gate
+### 6.4 Migration 079: opt-out and the send gate
 
 ```sql
--- 078_send_gate.sql
+-- 079_send_gate.sql
 
 ALTER TABLE public.contacts
   ADD COLUMN opted_out_at   timestamptz,
@@ -1843,10 +1844,10 @@ GRANT EXECUTE ON FUNCTION public.authorize_send(uuid, uuid, text, text, text, bo
   TO service_role;
 ```
 
-### 6.5 Migration 079, part 1: job queue
+### 6.5 Migration 080, part 1: job queue
 
 ```sql
--- 079_jobs_and_inbox.sql
+-- 080_jobs_and_inbox.sql
 
 CREATE TABLE public.jobs (
   id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -2039,10 +2040,10 @@ GRANT EXECUTE ON FUNCTION public.complete_job(bigint, text)                TO se
 GRANT EXECUTE ON FUNCTION public.fail_job(bigint, text, text, integer)     TO service_role;
 ```
 
-### 6.6 Migration 079, part 2: durable inbox and broadcast changes
+### 6.6 Migration 080, part 2: durable inbox and broadcast changes
 
 ```sql
--- 079_jobs_and_inbox.sql (continued)
+-- 080_jobs_and_inbox.sql (continued)
 
 -- ---------- every signed webhook delivery is saved before it is answered ----------
 CREATE TABLE public.webhook_inbox (
@@ -2123,10 +2124,10 @@ REVOKE INSERT, UPDATE ON TABLE public.broadcasts           FROM anon, authentica
 REVOKE INSERT, UPDATE ON TABLE public.broadcast_recipients FROM anon, authenticated;
 ```
 
-### 6.7 Migration 080: billing
+### 6.7 Migration 081: billing
 
 ```sql
--- 080_billing.sql
+-- 081_billing.sql
 
 CREATE TABLE public.subscriptions (
   id                       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -2430,10 +2431,10 @@ GRANT EXECUTE ON FUNCTION public.record_manual_payment(uuid, uuid, integer, time
   TO service_role;
 ```
 
-### 6.8 Migrations 081 and 082, and the delete rules
+### 6.8 Migrations 082 and 083, and the delete rules
 
 ```sql
--- 081_account_deletion.sql
+-- 082_account_deletion.sql
 
 CREATE TABLE public.data_exports (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -2474,7 +2475,7 @@ REVOKE ALL ON TABLE public.account_deletions FROM anon, authenticated;
 ```
 
 ```sql
--- 082_whatsapp_embedded_signup.sql
+-- 083_whatsapp_embedded_signup.sql
 ALTER TABLE public.whatsapp_config
   ADD COLUMN connection_method text NOT NULL DEFAULT 'manual'
     CHECK (connection_method IN ('manual', 'embedded_signup')),
@@ -3273,7 +3274,7 @@ flowchart LR
 | `lifecycle.sweep` | Tick, every minute, dedupe key by minute | Trial ended, grace ended, period ended, 30 days suspended, deletion due; reminder emails; stuck `sending` recipients; missing pump jobs; unconfirmed sign-ups | Platform job |
 | `email.send` | Lifecycle and billing code | One email through SMTP; dedupe key stops repeats | Yes |
 | `usage.reconcile` | Tick, nightly | Recount `contacts_count`; sum file sizes per organization into `storage_bytes` | Platform job |
-| `whatsapp.token_check` | Tick, nightly | Calls Meta with each stored token; writes `token_status` (after migration 082; before it, logs only) | Platform job |
+| `whatsapp.token_check` | Tick, nightly | Calls Meta with each stored token; writes `token_status` (after migration 083; before it, logs only) | Platform job |
 | `maintenance.prune` | Tick, nightly | Deletes old jobs, inbox rows, expired exports | Platform job |
 | `account.export` | Admin route (later the owner's button) | Builds a zip of the organization's rows as JSON lines plus a file list; stores it in the private `exports` bucket; link valid 7 days | **Yes** |
 | `account.delete` | Admin route; the sweep when `delete_after` passes | Section 9.9 | **Yes** |
@@ -3693,7 +3694,7 @@ New files in `supabase/ci/`, in the style of the seven that exist:
 | File | Fails when |
 | --- | --- |
 | `rls-coverage-checks.sql` | Any table in `public` has RLS off. Any table not on an approved list grants anything to `anon`. Any of `jobs`, `webhook_inbox`, `worker_heartbeats`, `platform_admins`, `platform_settings`, `platform_audit_log`, `billing_events`, `invoice_sequences`, `account_deletions` grants anything to `authenticated`. |
-| `function-grants-checks.sql` | The set of functions `authenticated` or `anon` may execute differs from an approved list. (At the end of migration 082 that list is the ones granted today, plus `is_account_member_any_state`, `can_write_account`, `my_account_is_writable`, `my_account_is_readable`, `my_account_has_storage_room`, `start_trial_if_created`.) Any `SECURITY DEFINER` function lacks a fixed `search_path`. |
+| `function-grants-checks.sql` | The set of functions `authenticated` or `anon` may execute differs from an approved list. (At the end of migration 083 that list is the ones granted today, plus `is_account_member_any_state`, `can_write_account`, `my_account_is_writable`, `my_account_is_readable`, `my_account_has_storage_room`, `start_trial_if_created`.) Any `SECURITY DEFINER` function lacks a fixed `search_path`. |
 | `write-gate-checks.sql` | Any non-read policy in `public` still calls `is_account_member(` and is not on the exception list. As a suspended organization's owner: reading works; insert, update and delete on every data table fail or affect no rows; revoking an API key works; an upload is refused. As a cancelled organization's owner: every data table reads as empty; the own `accounts` row and invoices are readable. |
 | `account-columns-checks.sql` | An owner can update `status`, `plan_id`, `trial_ends_at`, `limit_overrides`, `features`, `slug` or any lifecycle date. An owner **cannot** update `billing_name`. |
 | `account-creation-checks.sql` | After each of: a sign-up (insert into `auth.users`), `remove_account_member`, `leave_account`, `admin_provision_account`, the new organization lacks a slug, a usage row, or a member. Covers findings 1, E2 and E8. |
@@ -3765,16 +3766,16 @@ Sizes for one developer (*estimates*): S up to 2 days, M 3 to 6 days, L 1 to 3 w
 | --- | --- | --- | --- | --- | --- |
 | 0 | **Paperwork and deadlines** (start today, runs alongside) | – | – | – | Domain bought. Meta business verification submitted. Accountant has answered decisions 7 and 8 in section 20. Privacy policy and terms drafted. **`META_API_VERSION` set on any live server before 21 January 2027.** |
 | 1 | **Safety baseline and CI** | M | New `src/lib/supabase/admin.ts`; the five service-role copies point at it. `src/middleware.ts` → `src/proxy.ts`. `src/lib/whatsapp/meta-version.ts` default `v25.0`. `.env.example`. `.github/workflows/ci.yml` (new `integration` job), `migrations.yml`. New `supabase/ci/rls-coverage-checks.sql`, `function-grants-checks.sql`; extend `tenant-write-checks.sql`. Guard tests in 17.3 (service-role list, route coverage). | None | CI runs the SQL checks and one integration test that logs in against a local Supabase. The two-organization route test passes for every existing route. A send and a template submit work on staging with `v25.0`. |
-| 2 | **Account state and the write gate** | L | New `src/lib/account-state/`. `src/lib/auth/account.ts` (`requireWritable`), `api-context.ts`. Every writing route under `src/app/api/` switched. `template-route-helpers.ts`, `config/verify-registration/route.ts`, `media/[bucket]/[...path]/route.ts`. `src/lib/automations/due-executions.ts` and `src/app/api/flows/cron/route.ts` (no code change needed if the SQL functions keep their names; verify). `dashboard-shell.tsx`, `use-auth.tsx`: banners and the pending, cancelled pages. New `GET /api/account/state`. `src/types/index.ts`. | `075_account_state.sql` | Setting an organization to `suspended` with `account_transition` in SQL makes it read-only in the browser, the dashboard API and the public API, with API-key revoke still working; `cancelled` shows only the reactivate page; setting it back restores everything. `write-gate-checks.sql`, `account-columns-checks.sql` and `account-creation-checks.sql` pass. Existing sign-up, invite, remove and leave flows still pass their tests. |
-| 3 | **Platform admin and organization creation** | L | New `src/lib/auth/platform-admin.ts`, `src/lib/admin/`, pages under `src/app/admin/`, routes under `src/app/api/admin/` (overview, organizations, status, resend-setup, plans, audit, settings). `src/proxy.ts`. Login page: "Send me a new link" on `link_expired`. Supabase "Reset password" template reworded. | `076_platform_admin.sql` | You create a customer in `/admin`; they get the email, set a password, land in a 14-day trial; you can suspend and reactivate them; none of it touches the database by hand. The end-to-end test in 17.4 passes. A non-admin gets 404 on every admin address. |
-| 4 | **Limits** | M | `src/lib/account-state/` (limit errors to messages). `src/components/contacts/` (form and CSV import), `src/app/api/v1/contacts/route.ts`, `src/lib/api/v1/contacts.ts` (`created_via`), the webhook's contact insert (`inbound`), `src/app/api/account/invitations/route.ts`, `src/app/api/invitations/[token]/redeem/route.ts`, `src/app/api/account/api-keys/route.ts`, automations and flows activate routes, new usage panel under `src/components/settings/`. | `077_plan_limits.sql` | Every limit in plan section 6.3 is refused by the server at the limit with its own message; the usage panel is right; `plan-limits-checks.sql` passes, including the two-session races. |
-| 5 | **Send gate and opt-out** | M | New `src/lib/sending/gate.ts`, `opt-out.ts`. `src/lib/whatsapp/send-message.ts`, `broadcast-core.ts`, `src/lib/automations/meta-send.ts`, `src/lib/flows/meta-send.ts`, `src/app/api/whatsapp/react/route.ts`, `src/app/api/whatsapp/broadcast/route.ts`, the webhook (STOP and START), `src/lib/broadcast-audience.ts` (skip opted-out), contact screens (opt-out badge and "mark opted out"). Guard test for the six send functions. | `078_send_gate.sql` | No file outside `src/lib/sending/` can send. A suspended organization sends nothing by any path, including a waiting automation and a flow timeout. An opted-out contact gets no template and nothing automatic. A marketing template over quota is refused on every path. |
-| 6 | **Queue, worker, server-side broadcasts, durable inbox** | L | New `src/lib/jobs/`, `src/lib/inbound/`, `src/app/api/internal/tick/route.ts`, `scripts/ticker.mjs`, `src/app/api/broadcasts/` (create, resume, cancel). Rewrite `src/hooks/use-broadcast-sending.ts`. `src/app/api/v1/broadcasts/route.ts`, `src/lib/whatsapp/broadcast-core.ts`, `broadcast-resume.ts`. `src/app/api/whatsapp/webhook/route.ts` (save first; platform verify token; processing moved out). `src/lib/webhooks/deliver.ts`. `src/app/api/health/route.ts`. `/admin/system` page and API. `Dockerfile`, `docker-compose.yml`. Delete `src/app/api/whatsapp/broadcast/route.ts`. | `079_jobs_and_inbox.sql`. **Release order:** deploy the new app with `features.queue_broadcasts` off; apply the migration; switch the flag on per organization, yours first; then remove the old route. The migration takes `INSERT` on `broadcasts` away from browsers, so the old browser code stops working the moment it is applied: apply it only when the new hook is live. | A 200-recipient broadcast finishes with every browser closed and survives a worker restart without a double send. Automation waits fire with no outside scheduler. Killing the web container mid-delivery loses no incoming message. `/admin/system` shows an empty backlog. The fairness and crash tests in 17.4 pass. |
+| 2 | **Account state and the write gate** | L | New `src/lib/account-state/`. `src/lib/auth/account.ts` (`requireWritable`), `api-context.ts`. Every writing route under `src/app/api/` switched. `template-route-helpers.ts`, `config/verify-registration/route.ts`, `media/[bucket]/[...path]/route.ts`. `src/lib/automations/due-executions.ts` and `src/app/api/flows/cron/route.ts` (no code change needed if the SQL functions keep their names; verify). `dashboard-shell.tsx`, `use-auth.tsx`: banners and the pending, cancelled pages. New `GET /api/account/state`. `src/types/index.ts`. | `076_account_state.sql` | Setting an organization to `suspended` with `account_transition` in SQL makes it read-only in the browser, the dashboard API and the public API, with API-key revoke still working; `cancelled` shows only the reactivate page; setting it back restores everything. `write-gate-checks.sql`, `account-columns-checks.sql` and `account-creation-checks.sql` pass. Existing sign-up, invite, remove and leave flows still pass their tests. |
+| 3 | **Platform admin and organization creation** | L | New `src/lib/auth/platform-admin.ts`, `src/lib/admin/`, pages under `src/app/admin/`, routes under `src/app/api/admin/` (overview, organizations, status, resend-setup, plans, audit, settings). `src/proxy.ts`. Login page: "Send me a new link" on `link_expired`. Supabase "Reset password" template reworded. | `077_platform_admin.sql` | You create a customer in `/admin`; they get the email, set a password, land in a 14-day trial; you can suspend and reactivate them; none of it touches the database by hand. The end-to-end test in 17.4 passes. A non-admin gets 404 on every admin address. |
+| 4 | **Limits** | M | `src/lib/account-state/` (limit errors to messages). `src/components/contacts/` (form and CSV import), `src/app/api/v1/contacts/route.ts`, `src/lib/api/v1/contacts.ts` (`created_via`), the webhook's contact insert (`inbound`), `src/app/api/account/invitations/route.ts`, `src/app/api/invitations/[token]/redeem/route.ts`, `src/app/api/account/api-keys/route.ts`, automations and flows activate routes, new usage panel under `src/components/settings/`. | `078_plan_limits.sql` | Every limit in plan section 6.3 is refused by the server at the limit with its own message; the usage panel is right; `plan-limits-checks.sql` passes, including the two-session races. |
+| 5 | **Send gate and opt-out** | M | New `src/lib/sending/gate.ts`, `opt-out.ts`. `src/lib/whatsapp/send-message.ts`, `broadcast-core.ts`, `src/lib/automations/meta-send.ts`, `src/lib/flows/meta-send.ts`, `src/app/api/whatsapp/react/route.ts`, `src/app/api/whatsapp/broadcast/route.ts`, the webhook (STOP and START), `src/lib/broadcast-audience.ts` (skip opted-out), contact screens (opt-out badge and "mark opted out"). Guard test for the six send functions. | `079_send_gate.sql` | No file outside `src/lib/sending/` can send. A suspended organization sends nothing by any path, including a waiting automation and a flow timeout. An opted-out contact gets no template and nothing automatic. A marketing template over quota is refused on every path. |
+| 6 | **Queue, worker, server-side broadcasts, durable inbox** | L | New `src/lib/jobs/`, `src/lib/inbound/`, `src/app/api/internal/tick/route.ts`, `scripts/ticker.mjs`, `src/app/api/broadcasts/` (create, resume, cancel). Rewrite `src/hooks/use-broadcast-sending.ts`. `src/app/api/v1/broadcasts/route.ts`, `src/lib/whatsapp/broadcast-core.ts`, `broadcast-resume.ts`. `src/app/api/whatsapp/webhook/route.ts` (save first; platform verify token; processing moved out). `src/lib/webhooks/deliver.ts`. `src/app/api/health/route.ts`. `/admin/system` page and API. `Dockerfile`, `docker-compose.yml`. Delete `src/app/api/whatsapp/broadcast/route.ts`. | `080_jobs_and_inbox.sql`. **Release order:** deploy the new app with `features.queue_broadcasts` off; apply the migration; switch the flag on per organization, yours first; then remove the old route. The migration takes `INSERT` on `broadcasts` away from browsers, so the old browser code stops working the moment it is applied: apply it only when the new hook is live. | A 200-recipient broadcast finishes with every browser closed and survives a worker restart without a double send. Automation waits fire with no outside scheduler. Killing the web container mid-delivery loses no incoming message. `/admin/system` shows an empty backlog. The fairness and crash tests in 17.4 pass. |
 | 7 | **Production** | M | `docker-compose.yml`, new `Caddyfile`, `docker-compose.dev.yml`, image build workflow, `scripts/backup.sh`, new `docs/runbook.md` (release, rollback, restore, secrets, the settings in 14.2, pilot WhatsApp connection steps). | None | Images are pulled, not built, on the server. A rollback to the previous tag has been done once on staging. The restore drill has been done with the offline keys and timed. Alerts reach your phone when the app, the worker or the backup stops. Login emails arrive from your domain. |
-| 8 | **Lifecycle, email and manual payment** | L | New `src/lib/email/`, `src/lib/jobs/handlers/lifecycle.ts`, `email.ts`, `usage-reconcile.ts`, `prune.ts`. New `src/lib/billing/invoice.ts`, `manual.ts`. `src/app/api/admin/organizations/[id]/payments/route.ts`, `/api/admin/payments`, `/api/billing/invoices`. Billing section in Settings with the printable invoice. | `080_billing.sql` | With dates moved on staging: a trial reminds at 3 days, suspends at the end, and each email is sent once. Recording a payment issues the next invoice number, sets the period and reactivates. The paid period ending leads to reminders, `past_due`, then suspension after 7 days. `billing-checks.sql` passes. **The pilot can start: 3 to 5 friendly businesses, each on its own Meta app, paying by transfer.** |
-| 9 | **Export and delete, run by you** | M | `src/lib/jobs/handlers/export.ts`, `delete.ts`; admin routes and buttons; private `exports` bucket. | `081_account_deletion.sql` | One click in `/admin` produces an export containing only that organization, also for a suspended or cancelled one. After a deletion no row or file with that ID remains, the logins are gone, the email can sign up again, and the invoice, payment, audit and deletion records remain. |
+| 8 | **Lifecycle, email and manual payment** | L | New `src/lib/email/`, `src/lib/jobs/handlers/lifecycle.ts`, `email.ts`, `usage-reconcile.ts`, `prune.ts`. New `src/lib/billing/invoice.ts`, `manual.ts`. `src/app/api/admin/organizations/[id]/payments/route.ts`, `/api/admin/payments`, `/api/billing/invoices`. Billing section in Settings with the printable invoice. | `081_billing.sql` | With dates moved on staging: a trial reminds at 3 days, suspends at the end, and each email is sent once. Recording a payment issues the next invoice number, sets the period and reactivates. The paid period ending leads to reminders, `past_due`, then suspension after 7 days. `billing-checks.sql` passes. **The pilot can start: 3 to 5 friendly businesses, each on its own Meta app, paying by transfer.** |
+| 9 | **Export and delete, run by you** | M | `src/lib/jobs/handlers/export.ts`, `delete.ts`; admin routes and buttons; private `exports` bucket. | `082_account_deletion.sql` | One click in `/admin` produces an export containing only that organization, also for a suspended or cancelled one. After a deletion no row or file with that ID remains, the logins are gone, the email can sign up again, and the invoice, payment, audit and deletion records remain. |
 | 10 | **Razorpay** (after the pilot) | L | `src/lib/billing/razorpay.ts`, `src/app/api/billing/subscribe`, `change-plan`, `cancel`, `razorpay/webhook`; `src/lib/jobs/handlers/billing-reconcile.ts`; Settings → Billing; owner's export button; `payments.purpose` for the setup fee. | A small migration, next free number, for `payments.purpose` | In Razorpay test mode a stranger subscribes, is charged monthly, fails, recovers, changes plan by card and by UPI without a double charge, and cancels, with no action from you. Bad signatures are refused; repeated and out-of-order events end in the right state. |
-| 11 | **Embedded Signup** (after Meta's approval) | L | `src/app/api/whatsapp/embedded-signup/complete/route.ts`; shared helper pulled out of `src/app/api/whatsapp/config/route.ts`; "Connect WhatsApp" button; Meta's script allowed in `next.config.ts`; `token-check` handler writes `token_status`. | `082_whatsapp_embedded_signup.sql` | A stranger connects a number without your help. A failed code exchange saves nothing. A number connected elsewhere is refused. |
+| 11 | **Embedded Signup** (after Meta's approval) | L | `src/app/api/whatsapp/embedded-signup/complete/route.ts`; shared helper pulled out of `src/app/api/whatsapp/config/route.ts`; "Connect WhatsApp" button; Meta's script allowed in `next.config.ts`; `token-check` handler writes `token_status`. | `083_whatsapp_embedded_signup.sql` | A stranger connects a number without your help. A failed code exchange saves nothing. A number connected elsewhere is refused. |
 | 12 | **Scale** | L | Rate limits to a Postgres function; `media.retention`; enforce the content security policy; load-test scripts. | Next free number | A load test passes at three times current volume. |
 
 What is deliberately **not** a work package: subdomains, customer domains, proration, impersonation, Redis, several numbers per organization.
@@ -3837,7 +3838,7 @@ Questions only you can answer. Each has a recommendation so that work is not blo
 | 19 | Is your food business on the production system? | Yes, as a normal organization on the `internal` plan, using only the public API, so it tests what customers get. |
 | 20 | Who else is a platform admin? | Nobody at first. Later a `support` role (read-only) with their own login and two-factor. |
 | 21 | Do you ever look inside a customer's data? | Only when they invite your support email as a viewer themselves. |
-| 22 | Existing accounts on the current installation when migration 075 runs | All become `active` on `internal`. Review the list in `/admin` the same day and set any that are not yours to the right plan or to `pending`. |
+| 22 | Existing accounts on the current installation when migration 076 runs | All become `active` on `internal`. Review the list in `/admin` the same day and set any that are not yours to the right plan or to `pending`. |
 
 ## 21. Where this differs from SAAS_PLAN.md
 

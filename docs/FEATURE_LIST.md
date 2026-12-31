@@ -2,6 +2,7 @@
 
 WhatsApp CRM on the official WhatsApp Business API: your whole team sells and supports from one number.
 
+- **How the system works** shows each feature as a diagram.
 - **Part A** is what the product has today and can be shown to customers.
 - **Parts B and C** are our internal plan. Do not sell them as available.
 
@@ -61,6 +62,142 @@ WhatsApp CRM on the official WhatsApp Business API: your whole team sells and su
 
 ---
 
+## How the system works
+
+These diagrams describe the product as built today.
+
+### 1. Big picture
+```mermaid
+flowchart LR
+  C["Customer on WhatsApp"] <--> M["Meta WhatsApp Cloud API"]
+  M <--> W["Fgito WACRM"]
+  T["Your team in the browser"] <--> W
+  W <--> DB[("Supabase: database, login, files")]
+  W <--> AI["AI provider (optional)"]
+  S["Other systems"] <--> |"API and webhooks"| W
+```
+
+### 2. When a customer sends a message
+```mermaid
+flowchart TD
+  A["Message arrives from Meta"] --> B{"Signature valid?"}
+  B -- no --> X["Rejected"]
+  B -- yes --> C["Find or create contact and chat"]
+  C --> D{"Already received?"}
+  D -- yes --> Y["Ignored"]
+  D -- no --> E["Save message, reopen chat, show in inbox"]
+  E --> F{"Does a chat flow take it?"}
+  F -- yes --> G["Flow sends the next step"]
+  F -- no --> H{"Is an automation waiting for this reply?"}
+  H -- yes --> I["Automation continues"]
+  H -- no --> J["Start matching message and keyword automations"]
+  J --> K{"Plain text and AI allowed?"}
+  K -- yes --> L["AI replies or hands over"]
+```
+
+New-contact and first-message automations start even when a flow takes the message.
+
+### 3. When your team sends a message
+```mermaid
+sequenceDiagram
+  participant Agent
+  participant CRM as WACRM
+  participant Meta
+  participant Customer
+  Agent->>CRM: Type a reply or pick a template
+  Note over Agent,CRM: After 24 hours of customer silence, only templates are allowed
+  CRM->>Meta: Send using the saved access token
+  Meta->>Customer: WhatsApp message
+  CRM->>CRM: Save as sent and pause any active flow
+  Meta-->>CRM: Delivered, read or failed
+  CRM-->>Agent: Ticks update in the chat
+```
+
+### 4. How contacts are created
+```mermaid
+flowchart LR
+  A["Customer messages you"] --> N["Clean up the phone number"]
+  B["Added by hand"] --> N
+  C["CSV import"] --> N
+  D["API"] --> N
+  N --> Q{"Number already exists?"}
+  Q -- yes --> U["Use the existing contact"]
+  Q -- no --> V["Create a new contact"]
+  U --> P["Tags, custom fields, notes, deals, chats"]
+  V --> P
+```
+
+### 5. How templates are saved and approved
+Create them in **Settings → Templates**. They are stored in your database and reviewed by Meta.
+```mermaid
+stateDiagram-v2
+  [*] --> Draft: submission to Meta fails
+  [*] --> Pending: submitted to Meta
+  Draft --> Pending: fix and submit again
+  Pending --> Approved: Meta accepts
+  Pending --> Rejected: Meta refuses
+  Rejected --> Pending: edit and resubmit
+  Approved --> Paused: poor quality
+  Paused --> Approved: quality recovers
+  Approved --> Disabled: repeated problems
+```
+
+- Status updates arrive from Meta automatically; **Sync from Meta** pulls templates created elsewhere.
+- Only approved templates can be sent.
+- Image, video or document headers need the Meta App ID configured.
+- **Authentication (OTP) templates are not supported** in this screen.
+
+### 6. Broadcast campaigns
+```mermaid
+flowchart LR
+  A["Choose approved template"] --> B["Choose audience"]
+  B --> C["Fill variables"]
+  C --> D{"Send now?"}
+  D -- no --> E["Save draft"]
+  D -- yes --> F["Send in batches, keep the tab open"]
+  F --> G["Track sent, delivered, read, replied, failed"]
+  G --> H["Resume pending or failed"]
+```
+
+### 7. Automations
+```mermaid
+flowchart LR
+  T["Trigger"] --> S["Steps run in order"]
+  S --> C{"Condition"}
+  C -- yes --> A["Send, tag, assign, create deal"]
+  C -- no --> B["Other actions"]
+  A --> W["Wait"]
+  W --> K["Scheduler resumes it later"]
+  S --> L["Run history"]
+```
+
+Waits need an external scheduler to be set up.
+
+### 8. Chat flows (beta)
+```mermaid
+flowchart TD
+  A["Customer starts the flow"] --> B["Menu with buttons"]
+  B -- "Choice 1" --> C["Ask a question, save the answer"]
+  B -- "Choice 2" --> D["Send information"]
+  B -- "Talk to a person" --> E["Hand over to the team"]
+  C --> F["End"]
+  D --> F
+```
+
+This is an example; you draw your own steps.
+
+### 9. AI auto-reply
+```mermaid
+flowchart TD
+  A["Text message not taken by a flow or waiting automation"] --> B{"AI on, chat unassigned, under reply limit,<br/>no active message or keyword automation?"}
+  B -- no --> X["No AI reply"]
+  B -- yes --> C["Read chat and your knowledge base"]
+  C --> D{"Can it answer?"}
+  D -- yes --> E["Send reply"]
+  D -- no --> F["Stop AI, write summary, hand to a person"]
+```
+
+
 ## Part B: existing features to upgrade
 
 | Priority | Upgrade | Why |
@@ -79,12 +216,42 @@ Our platform: home kitchens sell food through our backend, customer app, chef ap
 
 **How they connect:** the backend stays the only source of truth for orders, money and GST. It sends events to WACRM, WACRM sends the WhatsApp message, and button replies go back to the backend to act on.
 
+**Planned, not built yet.**
+
+```mermaid
+flowchart LR
+  CA["Customer app"] --> B["Backend: orders, money, GST"]
+  CH["Chef app"] --> B
+  DP["Delivery app"] --> B
+  AD["Admin panel"] --> B
+  B -- "events" --> W["WACRM"]
+  W -- "button replies" --> B
+  W <--> WA["WhatsApp"]
 ```
-Customer app ─┐
-Chef app ─────┤
-Delivery app ─┼─► Backend ──events──► WACRM ──► WhatsApp
-Admin panel ──┘      ▲                  │
-                     └── button replies ┘
+
+One order, from start to finish:
+
+```mermaid
+sequenceDiagram
+  participant C as Customer
+  participant B as Backend
+  participant W as WACRM
+  participant H as Home kitchen
+  participant D as Delivery partner
+  C->>B: Places order in the app
+  B->>W: Order placed
+  W->>C: Confirmation on WhatsApp
+  W->>H: New order, accept or reject
+  H->>W: Taps Accept
+  W->>B: Signed callback
+  B->>W: Order accepted
+  W->>C: Being cooked
+  B->>W: Food ready, partner assigned
+  W->>D: Pickup details
+  B->>W: Picked up, then delivered
+  W->>C: Status updates, invoice, rating request
+  B->>W: Payout figures
+  W->>H: Payout statement
 ```
 
 ### C1. Connection layer (build first)

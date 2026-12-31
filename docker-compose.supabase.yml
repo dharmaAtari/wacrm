@@ -1,0 +1,19 @@
+# Local development only. See docs/docker.md.
+#   docker compose -f docker-compose.supabase.yml run --rm --build supabase
+name: fgito-wacrm-launcher
+
+services:
+  supabase:
+    build: ./docker/supabase
+    # Log collection and analytics are left out; the app does not use them.
+    command: ['start', '-x', 'vector,logflare']
+    volumes:
+      # Lets the CLI create containers on the host. This gives the launcher
+      # full control of Docker, so only run it from code you trust.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./supabase:/project/supabase
+    environment:
+      # The stack's ports are published on the host, not inside this container.
+      SUPABASE_SERVICES_HOSTNAME: host.docker.internal
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'

@@ -133,3 +133,31 @@ app reads it from a header your proxy sets. Choose that header with
   deployment, sending the shared secret in the `x-cron-secret` header
   (`AUTOMATION_CRON_SECRET`, see `.env.example`). Both return
   503 until that variable is set.
+
+## Local Supabase with Docker only
+
+For development. Needs Docker; no Node.js or Supabase CLI on your machine.
+
+```bash
+# Start the database, login and storage, and apply all migrations
+docker compose -f docker-compose.supabase.yml run --rm --build supabase
+
+# Show the URL and keys to put in .env.local
+docker compose -f docker-compose.supabase.yml run --rm supabase status
+
+# Apply new migrations after pulling changes
+docker compose -f docker-compose.supabase.yml run --rm supabase migration up
+
+# Stop (data is kept)
+docker compose -f docker-compose.supabase.yml run --rm supabase stop
+```
+
+The first run downloads several gigabytes. From `status`, copy `API URL`,
+`anon key` and `service_role key` into `NEXT_PUBLIC_SUPABASE_URL`,
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`.
+Ignore the host name in the printed URLs and use `127.0.0.1`.
+
+The app container cannot reach Supabase at `127.0.0.1`. Run the app with
+`npm run dev -- -p 5600` alongside this local stack.
+
+This setup uses local default keys. Do not use it in production.

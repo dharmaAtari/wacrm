@@ -2,7 +2,7 @@
 paths:
   - "src/app/api/**"
   - "src/lib/{auth,supabase,api,api-keys,whatsapp,webhooks,storage,ai,flows,automations}/**"
-  - "src/middleware.ts"
+  - "src/proxy.ts"
   - "mcp-server/**"
 ---
 

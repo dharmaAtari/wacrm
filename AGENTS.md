@@ -81,7 +81,7 @@ A change to any of these needs a SAFE from `security-reviewer`. This is the only
 
 | Path or code | Why |
 |---|---|
-| `src/app/api/`, `src/middleware.ts`, `next.config.ts` | What the outside world can reach |
+| `src/app/api/`, `src/proxy.ts`, `next.config.ts` | What the outside world can reach |
 | `src/lib/auth/`, `supabase/`, `api/`, `api-keys/` | Who the caller is and what they may do |
 | `src/lib/whatsapp/`, `webhooks/`, `storage/` | Tokens, signatures, outgoing requests, files |
 | `src/lib/ai/`, `flows/`, `automations/` | Run with the service role and send messages |

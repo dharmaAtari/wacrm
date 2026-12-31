@@ -184,7 +184,7 @@ This file turns [SAAS_ARCHITECTURE.md](SAAS_ARCHITECTURE.md) section 18 into tas
 
 Not part of the architecture. The home page design is on [the design canvas](https://claude.ai/artifact/GynbLjTnyfz7LU3uSSGVPx) (private to you) and no app code has changed.
 
-- [ ] **D.1** Approve the design and choose the brand colour.
+- [x] **D.1** Design approved; brand colour is violet (`#7c3aed`). Rules are in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
 - [ ] **D.2** Put colours, radius, type and font into `src/app/globals.css`.
 - [ ] **D.3** Restyle the shared components in `src/components/ui/`.
 - [ ] **D.4** New top bar and single-level sidebar (`src/components/layout/`).

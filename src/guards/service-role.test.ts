@@ -15,9 +15,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 // - importers of a client handed on by someone else: a re-export from an
 //   approved file, or `requireApiKey`, which returns a service-role client
 //   in `ctx.supabase` (so v1 routes are not checked for `account_id`);
-// - an import whose path is computed at run time;
+// - a load through another name for `require`;
 // - a client built without the shared module (`supabase/admin.test.ts`
-//   looks for the key's name, in .ts and .tsx files only).
+//   only looks for the key's name).
 const SESSION = 'Session route: every query filters by the account of the signed-in caller.'
 const SESSION_CONFIG = 'Session route: reads WhatsApp settings for the caller\'s account only.'
 const REEXPORT = 'Re-exports the one client; makes no query.'
@@ -98,9 +98,9 @@ function sourceFiles(): Map<string, string> {
   return files
 }
 
-/** Module names a file loads at run time (type-only imports do not count). */
-function runtimeImports(path: string, source: string): string[] {
-  const names: string[] = []
+/** What a file loads at run time: the path argument of each load (not types). */
+function runtimeImports(path: string, source: string): ts.Node[] {
+  const specifiers: ts.Node[] = []
   const visit = (node: ts.Node) => {
     let specifier: ts.Node | undefined
     if (ts.isExternalModuleReference(node)) {
@@ -116,11 +116,32 @@ function runtimeImports(path: string, source: string): string[] {
     ) {
       specifier = node.arguments[0]
     }
-    if (specifier && ts.isStringLiteralLike(specifier)) names.push(specifier.text)
+    if (specifier) specifiers.push(specifier)
     ts.forEachChild(node, visit)
   }
   visit(ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true))
-  return names
+  return specifiers
+}
+
+// The one computed import allowed, matched on the file and the exact argument.
+// It loads a translation: `locale` there is limited to the four supported
+// values, so it cannot name anything else.
+const ALLOWED_COMPUTED = {
+  file: 'i18n/request.ts',
+  argument: '`../../messages/${locale}.json`',
+}
+
+/** Loads whose path is computed, so the guard cannot tell what they load. */
+function computedImports(files: Map<string, string>): string[] {
+  return [...files].flatMap(([path, source]) =>
+    runtimeImports(path, source)
+      .filter((specifier) => !ts.isStringLiteralLike(specifier))
+      .map((specifier) => specifier.getText())
+      .filter(
+        (argument) => path !== ALLOWED_COMPUTED.file || argument !== ALLOWED_COMPUTED.argument,
+      )
+      .map((argument) => `${path}: ${argument}`),
+  )
 }
 
 /** The module a name points at, as a path from src/ without its extension. */
@@ -138,8 +159,9 @@ function target(from: string, name: string): string | undefined {
 function adminImporters(files: Map<string, string>): string[] {
   return [...files]
     .filter(([path, source]) =>
-      runtimeImports(path, source).some((name) => {
-        const imported = target(path, name)
+      runtimeImports(path, source).some((specifier) => {
+        if (!ts.isStringLiteralLike(specifier)) return false
+        const imported = target(path, specifier.text)
         return imported === ADMIN || imported?.split('/').at(-1) === 'admin-client'
       }),
     )
@@ -197,6 +219,34 @@ describe('service-role guard', () => {
     expect(problems(fixture, []).unapproved).toEqual([...fixture.keys()])
   })
 
+  it('refuses a computed import, all but the translation loader', () => {
+    const messages = '`../../messages/${locale}.json`'
+    const fixture = new Map([
+      [
+        'i18n/request.ts',
+        [
+          `await import(${messages})`,
+          'await import(`../../messages/${other}.json`)',
+          'await import(`../lib/supabase/${locale}`)',
+          'await import(path)',
+        ].join('\n'),
+      ],
+      ['elsewhere.ts', `await import(${messages})`],
+      ['joined.ts', "await import('@/lib/supabase/' + 'admin')"],
+      ['required.cjs', 'require(name)'],
+      ['literal.ts', "await import(`./a`); await import('./b')"],
+    ])
+
+    expect(computedImports(fixture)).toEqual([
+      'i18n/request.ts: `../../messages/${other}.json`',
+      'i18n/request.ts: `../lib/supabase/${locale}`',
+      'i18n/request.ts: path',
+      `elsewhere.ts: ${messages}`,
+      "joined.ts: '@/lib/supabase/' + 'admin'",
+      'required.cjs: name',
+    ])
+  })
+
   it('reports an approved file that is gone or no longer imports the client', () => {
     const fixture = new Map([
       ['uses.ts', "import '@/lib/supabase/admin'"],
@@ -224,6 +274,10 @@ describe('service-role guard', () => {
 
     it('has no importer outside the approved list', () => {
       expect(found.unapproved.sort()).toEqual([])
+    })
+
+    it('has no computed import beyond the one exception', () => {
+      expect(computedImports(files)).toEqual([])
     })
 
     it('has no stale entry on the approved list', () => {

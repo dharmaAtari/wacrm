@@ -97,12 +97,17 @@ const KNOWN_IMPORT = {
 // Reading and parsing all of src/ can pass the 5 s default under load.
 const TREE_TIMEOUT = 30_000
 
-/** Every non-test TypeScript file under src/, keyed by its path from src/. */
+const EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mts', 'cts', 'mjs', 'cjs']
+
+const isSource = (path: string) =>
+  /\.[cm]?[jt]sx?$/.test(path) && !/\.test\.[cm]?[jt]sx?$/.test(path)
+
+/** Every non-test source file under src/, keyed by its path from src/. */
 function sourceFiles(): Map<string, string> {
   const files = new Map<string, string>()
   for (const entry of readdirSync(SRC, { recursive: true, encoding: 'utf8' })) {
     const path = entry.replaceAll('\\', '/')
-    if (!/\.tsx?$/.test(path) || /\.test\.tsx?$/.test(path)) continue
+    if (!isSource(path)) continue
     files.set(path, readFileSync(join(SRC, path), 'utf8'))
   }
   return files
@@ -153,7 +158,7 @@ function resolveImport(
   else if (name.startsWith('.')) {
     base = relative(SRC, resolve(SRC, dirname(from), name)).replaceAll('\\', '/')
   } else return undefined
-  return ['', '.ts', '.tsx', '/index.ts', '/index.tsx']
+  return ['', ...EXTENSIONS.map((e) => `.${e}`), ...EXTENSIONS.map((e) => `/index.${e}`)]
     .map((suffix) => base + suffix)
     .find((candidate) => files.has(candidate))
 }
@@ -229,6 +234,21 @@ describe('service-role source guards', () => {
       'indirect.tsx',
       'lazy.tsx',
     ])
+  })
+
+  it('reads and follows every JavaScript and TypeScript extension', () => {
+    for (const extension of ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts']) {
+      expect(isSource(`a.${extension}`), extension).toBe(true)
+      expect(isSource(`a.test.${extension}`), extension).toBe(false)
+
+      const fixture = new Map([
+        [ADMIN, 'export const supabaseAdmin = () => null'],
+        [`lib/middle.${extension}`, "import '@/lib/supabase/admin'"],
+        [`lib/dir/index.${extension}`, "import '../middle'"],
+        ['page.tsx', "'use client'\nimport './lib/dir'"],
+      ])
+      expect(clientImportersOfAdmin(parseTree(fixture)), extension).toEqual(['page.tsx'])
+    }
   })
 
   it('excepts only the one known import, not everything behind meta-api', () => {

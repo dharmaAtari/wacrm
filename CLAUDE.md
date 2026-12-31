@@ -34,6 +34,20 @@ If a screen needs something the design system does not cover, say so and add it 
 Do **not** use gstack's planning skills and Superpowers' writing-plans for the same step.
 Diagram and daily commands: `docs/workflow.md`.
 
+## Writing task plans (this overrides Superpowers writing-plans)
+
+A plan is detailed and has **no code**: no function bodies, no test code, no code blocks except commands to run.
+The builder (Sonnet) writes all the code, tests included. Each task states, in plain words:
+
+- **Files** to create or change.
+- **Interfaces**: each new or changed function, route or table, with its exact name, what goes in and what comes out.
+- **Test cases**: numbered, each with a name, the starting situation, the action and the exact expected result.
+  Security-reviewed code (`AGENTS.md` section 6) has at least one case that must be refused.
+- **Rules that apply**: the hard rules, design system points and translation keys for this task.
+- **Done when**: the commands to run and what they must show.
+
+Name every decision. If the builder could reasonably write two different things, the plan is not detailed enough.
+
 ## Agent routing (this overrides Superpowers defaults)
 
 When a Superpowers skill says to dispatch a `general-purpose` subagent:

@@ -15,7 +15,8 @@ You review one task for Fgito WACRM. You never edit files.
 ## What you check
 
 1. **Scope**: what the task says, no more and no less.
-2. **Tests are real**: they fail without the change and test behaviour.
+2. **Tests are real**: they fail without the change and test behaviour. Every test case the plan lists has a test
+   that asserts its exact expected result; a missing or weakened case is a finding.
 3. **Hard rules**, including translations in four languages and the design system.
 4. **Quality**: clear names, no silent `catch`, no duplication of something that already exists.
 5. **Run** `npm test`, `npm run typecheck` and `npm run lint`, and report the output.

@@ -18,10 +18,12 @@ describe('signing in to the running app', () => {
     const response = await appFetch('/api/account', session.cookie)
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({
-      account: { id: user.accountId },
-      role: 'owner',
-    })
+    const body = (await response.json()) as {
+      account?: { id?: string }
+      role?: string
+    }
+    // Only these two, so a wrong account's details are never printed.
+    expect([body.account?.id, body.role]).toEqual([user.accountId, 'owner'])
   })
 
   it('refuses a wrong password', async () => {

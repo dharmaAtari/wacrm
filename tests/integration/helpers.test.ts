@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest'
+import { uploadMedia } from './helpers/businesses'
 import { readEnv } from './helpers/env'
 import {
   assertNoTestLogins,
@@ -41,6 +42,20 @@ describe('integration settings', () => {
     expect(() =>
       readEnv({ ...complete, INTEGRATION_APP_URL: 'https://crm.example.com' })
     ).toThrow(/INTEGRATION_APP_URL must be on this machine/)
+  })
+})
+
+describe('seeding stored files', () => {
+  it('records each path before uploading, so a failed upload leaves none unknown', async () => {
+    const recorded: { bucket: string; path: string }[] = []
+    let uploads = 0
+
+    await expect(
+      uploadMedia({ accountId: 'acc', id: 'user' }, recorded, async () => {
+        if (++uploads === 2) throw new Error('second upload failed')
+      })
+    ).rejects.toThrow('second upload failed')
+    expect(recorded.map((file) => file.bucket)).toEqual(['chat-media', 'flow-media'])
   })
 })
 

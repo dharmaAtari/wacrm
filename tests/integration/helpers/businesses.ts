@@ -262,21 +262,36 @@ export async function seedEverything(owner: Login, label: string) {
   }
 }
 
-/** A small stored file in each kind of folder the media route serves. */
+export interface StoredFile {
+  bucket: string
+  path: string
+}
+
+async function store({ bucket, path }: StoredFile): Promise<void> {
+  const { error } = await admin()
+    .storage.from(bucket)
+    .upload(path, Buffer.from('integration'), { contentType: 'image/png' })
+  if (error) throw new Error(`Seeding ${bucket}: ${error.message}`)
+}
+
+/**
+ * A small stored file in each kind of folder the media route serves. Each
+ * path goes into `recorded` before its upload, so clean-up knows it even
+ * when an upload fails.
+ */
 export async function uploadMedia(
-  owner: Login
-): Promise<{ bucket: string; path: string }[]> {
+  owner: { accountId: string; id: string },
+  recorded: StoredFile[],
+  upload: (file: StoredFile) => Promise<void> = store
+): Promise<void> {
   const files = [
     { bucket: 'chat-media', path: `account-${owner.accountId}/integration.png` },
     { bucket: 'flow-media', path: `${owner.id}/integration.png` },
   ]
-  for (const { bucket, path } of files) {
-    const { error } = await admin()
-      .storage.from(bucket)
-      .upload(path, Buffer.from('integration'), { contentType: 'image/png' })
-    if (error) throw new Error(`Seeding ${bucket}: ${error.message}`)
+  for (const file of files) {
+    recorded.push(file)
+    await upload(file)
   }
-  return files
 }
 
 export async function removeMedia(

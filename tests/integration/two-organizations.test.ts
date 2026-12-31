@@ -18,6 +18,7 @@ import {
   uploadMedia,
   type Business,
   type Login,
+  type StoredFile,
 } from './helpers/businesses'
 import { removeTestUsers } from './helpers/users'
 
@@ -35,7 +36,7 @@ let A: Awaited<ReturnType<typeof seedEverything>> & {
 }
 let B: Awaited<ReturnType<typeof seedInbox>> &
   Awaited<ReturnType<typeof seedAutomation>>
-let media: { bucket: string; path: string }[] = []
+const media: StoredFile[] = []
 
 beforeAll(async () => {
   a = await createBusiness()
@@ -52,7 +53,7 @@ beforeAll(async () => {
     ...(await seedInbox(b, 'bravo', 2)),
     ...(await seedAutomation(b, 'bravo')),
   }
-  media = await uploadMedia(a)
+  await uploadMedia(a, media)
 }, 180_000)
 
 afterAll(async () => {
@@ -231,6 +232,28 @@ const CASES: Case[] = [
     route: 'contacts/[id]/tags',
     method: 'DELETE',
     field: 'tag_id',
+    label: "B's contact, A's tag",
+    asB: () => ({
+      path: `/api/contacts/${B.contact}/tags`,
+      body: { tag_id: A.tag },
+    }),
+    record: tagRecord,
+  },
+  {
+    route: 'contacts/[id]/tags',
+    method: 'DELETE',
+    label: "A's contact, B's tag",
+    asB: () => ({
+      path: `/api/contacts/${A.contact}/tags`,
+      body: { tag_id: B.tag },
+    }),
+    record: tagRecord,
+  },
+  {
+    route: 'contacts/[id]/tags',
+    method: 'DELETE',
+    field: 'tag_id',
+    label: "A's contact and tag",
     ...both(() => ({
       path: `/api/contacts/${A.contact}/tags`,
       body: { tag_id: A.tag },
@@ -336,8 +359,9 @@ const CASES: Case[] = [
     record: one('webhook_endpoints', () => A.webhook),
   },
 
-  // ---- broadcasts and templates: A's request would send through Meta
+  // ---- broadcasts and templates
   {
+    // A's request would send through Meta.
     route: 'whatsapp/broadcast/[id]/resume',
     method: 'POST',
     asB: () => ({
@@ -350,6 +374,8 @@ const CASES: Case[] = [
     ],
   },
   {
+    // No control: A's template was never submitted, so A gets 400, and a
+    // submitted one would be edited at Meta.
     route: 'whatsapp/templates/[id]',
     method: 'PATCH',
     asB: () => ({
@@ -364,9 +390,10 @@ const CASES: Case[] = [
     record: one('message_templates', () => A.template),
   },
   {
+    // With no meta_template_id the delete stays in the database.
     route: 'whatsapp/templates/[id]',
     method: 'DELETE',
-    asB: () => ({ path: `/api/whatsapp/templates/${A.template}` }),
+    ...both(() => ({ path: `/api/whatsapp/templates/${A.template}` })),
     record: one('message_templates', () => A.template),
   },
 
@@ -410,18 +437,19 @@ const CASES: Case[] = [
     record: one('ai_knowledge_documents', () => A.document),
   },
   {
-    // No api_key is sent, so nothing can reach the provider either way.
+    // Provider and model are the ones A has saved and no api_key is sent, so
+    // the route neither validates a key with the provider nor embeds anything.
     route: 'ai/config',
     method: 'POST',
     field: 'handoff_agent_id',
-    asB: () => ({
+    ...both(() => ({
       path: '/api/ai/config',
       body: {
         provider: 'openai',
-        model: 'integration',
+        model: 'alpha-secret-model',
         handoff_agent_id: member.id,
       },
-    }),
+    })),
     record: async () => [
       await rows('ai_configs', 'account_id', a.accountId),
       await rows('ai_configs', 'account_id', b.accountId),
@@ -630,6 +658,17 @@ const NO_BODY_IDS: Record<string, string> = {
   'whatsapp/broadcast POST': 'template name and phone numbers',
   'whatsapp/config POST': "Meta's ids and a token, not records of ours",
   'whatsapp/templates/submit POST': 'template content',
+  'account/members/[userId] PATCH': 'role only',
+  'ai/autoreply/[conversationId] POST': 'paused and assign_to_me flags',
+  'ai/knowledge/[id] PATCH': 'title and content',
+  'flows/[id] PUT': 'no record id outside stored config; see STORED_IDS',
+  'flows/[id]/activate POST': 'status only',
+  'quick-replies/[id] PATCH':
+    'title and message; button ids are not records',
+  'v1/contacts/[id] PATCH': 'contact fields and tag names',
+  'v1/webhooks/[id] PATCH': 'url, event names and on/off',
+  'whatsapp/broadcast/[id]/resume POST': 'scope only',
+  'whatsapp/templates/[id] PATCH': 'template content',
 }
 
 /**
@@ -639,8 +678,9 @@ const NO_BODY_IDS: Record<string, string> = {
  * the account filters on tags and custom fields in both engines.
  */
 const STORED_IDS: Record<string, string> = {
-  'automations POST': 'steps[].step_config: tag, agent, pipeline, stage, field',
-  'automations/[id] PATCH': 'steps[].step_config: the same',
+  'automations POST':
+    'trigger_config.tag_id; steps[].step_config: tag, agent, pipeline, stage, field',
+  'automations/[id] PATCH': 'trigger_config and steps[].step_config: the same',
   'flows/[id] PUT': 'nodes[].config: tag_id, subject_key, assign_to',
 }
 
@@ -698,7 +738,8 @@ const NOT_LISTS: Record<string, string> = {
   'v1/me': "The key's own account; checked with the other lists.",
   'whatsapp/config': 'Calls Meta.',
   'whatsapp/config/verify-registration': 'Calls Meta.',
-  'whatsapp/health': "The caller's own number only; calls Meta.",
+  'whatsapp/health':
+    "The caller's own number only, no record ids; calls Meta when connected.",
 }
 
 function send(who: () => Business, auth: 'key' | undefined, method: string) {
@@ -724,13 +765,13 @@ describe("business B's lists", () => {
 
       const forB = await send(() => b, list.auth, 'GET')({ path })
       const bText = await forB.text()
-      expect(forB.status, bText).toBe(200)
+      expect(forB.status).toBe(200)
       expect(aIds().filter((id) => bText.includes(id))).toEqual([])
-      expect(bText).not.toContain('alpha-secret')
+      expect(bText.includes('alpha-secret'), "B was shown A's data").toBe(false)
 
       const forA = await send(() => a, list.auth, 'GET')({ path })
       const aText = await forA.text()
-      expect(forA.status, aText).toBe(200)
+      expect(forA.status).toBe(200)
       const sees =
         list.aSees ?? ((text: string) => aIds().some((id) => text.includes(id)))
       expect(sees(aText), `A's own list is empty: ${path}`).toBe(true)
@@ -741,9 +782,10 @@ describe("business B's lists", () => {
     const response = await send(() => b, 'key', 'GET')({ path: '/api/v1/me' })
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({
-      data: { account: { id: b.accountId } },
-    })
+    const { data } = (await response.json()) as {
+      data: { account: { id: string } }
+    }
+    expect(data.account.id).toBe(b.accountId)
   })
 })
 
@@ -754,18 +796,14 @@ describe("business B asking for business A's records", () => {
     const refused = await send(() => b, c.auth, c.method)(c.asB())
     const answer = await refused.text()
 
-    expect([403, 404], `B got ${refused.status}: ${answer}`).toContain(
-      refused.status
-    )
-    expect(answer).not.toContain('alpha-secret')
+    expect([403, 404], `B got ${refused.status}`).toContain(refused.status)
+    expect(answer.includes('alpha-secret'), "B was shown A's data").toBe(false)
     expect(await c.record()).toEqual(before)
 
     if (!c.asA) return
     const allowed = await send(() => a, c.auth, c.method)(c.asA())
-    const status = allowed.status
-    const detail = status === c.controlStatus ? '' : await allowed.text()
-    if (c.controlStatus) expect(status, detail).toBe(c.controlStatus)
-    else expect(allowed.ok, `A got ${status}: ${detail}`).toBe(true)
+    if (c.controlStatus) expect(allowed.status).toBe(c.controlStatus)
+    else expect(allowed.ok, `A got ${allowed.status}`).toBe(true)
     await c.restore?.()
   })
 })
@@ -822,7 +860,6 @@ describe('route coverage', () => {
     const unknown = methods.filter(
       (m) =>
         m.readsBody &&
-        !m.dynamic &&
         !(m.key in BODY_IDS) &&
         !(m.key in NO_BODY_IDS) &&
         !(m.key in SKIP)

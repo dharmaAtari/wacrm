@@ -15,7 +15,8 @@ export interface TestUser {
 /** Logins made by this test file and not yet removed. */
 const created = new Set<string>()
 
-function admin() {
+/** The service-role client, for seeding and reading the tests' own rows. */
+export function admin() {
   const { supabaseUrl, serviceKey } = readEnv()
   return createClient(supabaseUrl, serviceKey, {
     auth: { autoRefreshToken: false, persistSession: false },

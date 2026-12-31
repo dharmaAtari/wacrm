@@ -1,9 +1,28 @@
 import { readEnv } from './env'
 
-/** GET on the running app. Redirects are returned, not followed. */
-export function appFetch(path: string, cookie?: string): Promise<Response> {
+export interface AppRequest {
+  method?: string
+  /** An API key, sent as a bearer token. */
+  apiKey?: string
+  /** Sent as JSON. */
+  body?: unknown
+}
+
+/** A request to the running app. Redirects are returned, not followed. */
+export function appFetch(
+  path: string,
+  cookie?: string,
+  { method = 'GET', apiKey, body }: AppRequest = {}
+): Promise<Response> {
+  const headers: Record<string, string> = {}
+  if (cookie) headers.cookie = cookie
+  if (apiKey) headers.authorization = `Bearer ${apiKey}`
+  if (body !== undefined) headers['content-type'] = 'application/json'
+
   return fetch(new URL(path, readEnv().appUrl), {
-    headers: cookie ? { cookie } : {},
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
     redirect: 'manual',
   })
 }

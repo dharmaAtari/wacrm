@@ -68,7 +68,7 @@ const APPROVED: Record<string, string> = {
     'Triggers and replies filter by the account passed in; cron sweeps cross accounts, then act as the automation row\'s account.',
   'lib/automations/meta-send.ts': ENGINE_SEND,
   'lib/automations/steps-tree.ts':
-    'Filters by automation id only: every caller first matches the automation to its account.',
+    'Steps are read and written by automation id only: every caller first matches the automation to its account. stepIdsTakenElsewhere reads step ids across accounts and returns only yes or no.',
   'lib/flows/engine.ts': 'Given the account by the webhook; works on that account\'s flows and runs.',
   'lib/flows/meta-send.ts': ENGINE_SEND,
   'lib/storage/media-access.ts':

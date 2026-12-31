@@ -1,3 +1,4 @@
+import { chunk } from '@/lib/supabase/paged-query'
 import { supabaseAdmin } from './admin-client'
 
 // ------------------------------------------------------------
@@ -35,6 +36,21 @@ const uid = () =>
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** Logs a database failure and returns text that does not name it. */
+function failed(error: { message: string }): string {
+  console.error('[automations/steps-tree]', error.message)
+  return 'automation steps: database request failed'
+}
+
+/** The step ids the caller put in the request, at any depth. */
+function suppliedIds(steps: BuilderStepInput[]): string[] {
+  return steps.flatMap((s) => [
+    ...(typeof s.id === 'string' ? [s.id] : []),
+    ...suppliedIds(s.branches?.yes ?? []),
+    ...suppliedIds(s.branches?.no ?? []),
+  ])
+}
+
 /**
  * True when the request names the id of a step that another automation has,
  * whichever account it is in. `automationId` is null for a new automation.
@@ -44,22 +60,23 @@ export async function stepIdsTakenElsewhere(
   input: BuilderStepInput[],
   automationId: string | null,
 ): Promise<boolean> {
-  const ids = flattenSteps(automationId ?? '', input ?? []).map((r) => r.id)
-  if (ids.length === 0) return false
-  const { data, error } = await supabaseAdmin()
-    .from('automation_steps')
-    .select('id, automation_id')
-    .in('id', ids)
-  if (error) throw new Error(failed(error))
-  return ((data ?? []) as { automation_id: string }[]).some(
-    (r) => r.automation_id !== automationId,
-  )
-}
+  // Only ids that would be written as they are. The batches keep the query
+  // URL short enough for any number of steps.
+  const supplied = new Set(suppliedIds(input ?? []))
+  const ids = flattenSteps(automationId ?? '', input ?? [])
+    .map((r) => r.id)
+    .filter((id) => supplied.has(id))
 
-/** Logs a database failure and returns text that does not name it. */
-function failed(error: { message: string }): string {
-  console.error('[automations/steps-tree]', error.message)
-  return 'automation steps: database request failed'
+  for (const batch of chunk(ids)) {
+    const { data, error } = await supabaseAdmin()
+      .from('automation_steps')
+      .select('id, automation_id')
+      .in('id', batch)
+    if (error) throw new Error(failed(error))
+    const rows = (data ?? []) as { automation_id: string }[]
+    if (rows.some((r) => r.automation_id !== automationId)) return true
+  }
+  return false
 }
 
 export async function replaceSteps(

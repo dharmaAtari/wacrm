@@ -18,7 +18,14 @@ vi.mock("./admin-client", () => {
       in: (k: string, v: unknown) => (op.filters.push(["in", k, v]), b),
       then: (onF: (v: unknown) => unknown) => {
         h.calls.push(op);
-        const data = op.type === "select" ? h.existingIds.map((id) => ({ id, automation_id: "auto1" })) : null;
+        // An `in` filter narrows what a select finds, as in the database.
+        const wanted = op.filters.find((f) => f[0] === "in")?.[2] as string[] | undefined;
+        const data =
+          op.type === "select"
+            ? h.existingIds
+                .filter((id) => !wanted || wanted.includes(id))
+                .map((id) => ({ id, automation_id: "auto1" }))
+            : null;
         const error = h.failWith ? { message: h.failWith } : null;
         return Promise.resolve({ data, error }).then(onF);
       },
@@ -145,5 +152,33 @@ describe("a database failure", () => {
       expect(failure).toEqual(expect.any(String));
       expect(failure).not.toContain("secret_table");
     }
+  });
+});
+
+describe("stepIdsTakenElsewhere with many steps", () => {
+  const stepId = (n: number) => `55555555-5555-4555-8555-${String(n).padStart(12, "0")}`;
+  const queried = () =>
+    h.calls.map((c) => (c.filters.find((f) => f[0] === "in")?.[2] as string[]).length);
+
+  it("asks nothing when the caller supplies no id", async () => {
+    const steps = Array.from({ length: 300 }, () => ({
+      step_type: "send_message",
+      step_config: {},
+    }));
+
+    expect(await stepIdsTakenElsewhere(steps, null)).toBe(false);
+    expect(h.calls).toEqual([]);
+  });
+
+  it("asks in batches, and finds one taken in the last of them", async () => {
+    const steps = Array.from({ length: 250 }, (_, n) => ({
+      id: stepId(n),
+      step_type: "send_message",
+      step_config: {},
+    }));
+    h.existingIds = [stepId(249)];
+
+    expect(await stepIdsTakenElsewhere(steps, "auto2")).toBe(true);
+    expect(queried()).toEqual([100, 100, 50]);
   });
 });

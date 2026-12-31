@@ -77,12 +77,20 @@ export async function POST(
     if (!claimed) {
       // The claim also fails for an id this account does not have, which
       // must not read as a campaign of its own that is busy.
-      const { data: own } = await supabase
+      const { data: own, error: ownError } = await supabase
         .from('broadcasts')
         .select('id')
         .eq('id', id)
         .eq('account_id', accountId)
         .maybeSingle();
+      // 22P02: the id is not a uuid, so there is no such broadcast.
+      if (ownError && ownError.code !== '22P02') {
+        console.error('[broadcast-resume] lookup failed:', ownError.message);
+        return NextResponse.json(
+          { error: t('common.internalServerError') },
+          { status: 500 }
+        );
+      }
       if (!own) {
         return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
       }

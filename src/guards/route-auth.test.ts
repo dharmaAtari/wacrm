@@ -1,20 +1,34 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 // Every API method must find out who is calling (AGENTS.md, hard rule 3).
-// This reads the source: it shows that a check is called, not that its
-// result is used correctly. Review still covers that.
+//
+// A check counts when the name is imported from its real module, is not
+// declared again in the file, and the call is awaited or returned.
+//
+// What this does NOT show:
+// - that the result is honoured: a caught error, or a `{ ok: false }` that
+//   nobody reads, passes;
+// - that the check is reached: a call in a branch that never runs passes,
+//   as does one in an inline callback that is never invoked;
+// - that the role or scope asked for is the right one;
+// - that the account is used. `getSessionUser` proves only a login, and
+//   `requireApiKey` hands out a service-role client, so whether the v1
+//   routes filter by `account_id` is NOT checked here or by the
+//   service-role guard;
+// - anything outside the route files of src/app/api/ (src/app/auth/callback,
+//   server actions, pages).
 
-/** Calls that count as checking the caller. */
-const CHECKS = new Set([
-  'requireRole',
-  'requireApiKey',
-  'getSessionUser',
-  'getCurrentAccount',
-  'requireTemplateAdmin',
+/** Calls that count as checking the caller, and where each one comes from. */
+const CHECKS = new Map([
+  ['requireRole', '@/lib/auth/account'],
+  ['getCurrentAccount', '@/lib/auth/account'],
+  ['requireApiKey', '@/lib/auth/api-context'],
+  ['getSessionUser', '@/lib/auth/session-user'],
+  ['requireTemplateAdmin', '@/lib/whatsapp/template-route-helpers'],
 ])
 
 /** Methods anyone may call without a session or API key, and why. */
@@ -63,17 +77,122 @@ function routeFiles(): Map<string, string> {
   const files = new Map<string, string>()
   for (const entry of readdirSync(API, { recursive: true, encoding: 'utf8' })) {
     const path = entry.replaceAll('\\', '/')
-    if (!/(^|\/)route\.tsx?$/.test(path)) continue
+    if (!isRoute(path)) continue
     files.set(path, readFileSync(join(API, path), 'utf8'))
   }
   return files
 }
 
+const isRoute = (path: string) => /(^|\/)route\.[cm]?[jt]sx?$/.test(path)
+
 type Check = 'account' | 'login' | 'none'
+
+/** An `@/` path written any way, as the one way it is written above. */
+function normalise(name: string): string {
+  if (!name.startsWith('@/')) return name
+  const path = posix.normalize(name.slice(2).replace(/^\/+/, ''))
+  return `@/${path.replace(/\.[cm]?[jt]sx?$/, '')}`
+}
+
+/** The checks this file may call by name. */
+function trustedChecks(file: ts.SourceFile): Set<string> {
+  const trusted = new Set<string>()
+  const declared = new Set<string>()
+
+  for (const statement of file.statements) {
+    if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) continue
+    const bindings = statement.importClause?.namedBindings
+    if (!bindings || !ts.isNamedImports(bindings)) continue
+    const from = normalise((statement.moduleSpecifier as ts.StringLiteral).text)
+    for (const { name, propertyName, isTypeOnly } of bindings.elements) {
+      if (!isTypeOnly && !propertyName && CHECKS.get(name.text) === from) trusted.add(name.text)
+    }
+  }
+
+  const visit = (node: ts.Node) => {
+    if (
+      (ts.isVariableDeclaration(node) ||
+        ts.isParameter(node) ||
+        ts.isBindingElement(node) ||
+        ts.isFunctionDeclaration(node) ||
+        ts.isFunctionExpression(node) ||
+        ts.isClassDeclaration(node)) &&
+      node.name &&
+      ts.isIdentifier(node.name)
+    ) {
+      declared.add(node.name.text)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+
+  return new Set([...trusted].filter((name) => !declared.has(name)))
+}
+
+/** Brackets and type assertions, which do not change what a value is. */
+function isWrapper(node: ts.Node) {
+  return (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isTypeAssertionExpression(node)
+  )
+}
+
+function outermost(node: ts.Node): ts.Node {
+  while (isWrapper(node.parent)) node = node.parent
+  return node
+}
+
+function unwrap(node: ts.Node): ts.Node {
+  while (isWrapper(node)) node = (node as ts.ParenthesizedExpression).expression
+  return node
+}
+
+/** Whether a call's result is awaited or returned, not dropped. */
+function isConsumed(call: ts.Node): boolean {
+  const value = outermost(call)
+  const { parent } = value
+  return (
+    ts.isAwaitExpression(parent) ||
+    ts.isReturnStatement(parent) ||
+    (ts.isArrowFunction(parent) && parent.body === value)
+  )
+}
+
+/** A function written where it is run: a callback argument, or an IIFE. */
+function isRunInPlace(fn: ts.Node): boolean {
+  const value = outermost(fn)
+  const { parent } = value
+  if (!ts.isCallExpression(parent) && !ts.isNewExpression(parent)) return false
+  return parent.expression === value ? isConsumed(parent) : true
+}
+
+/** The function or value that `name` means where it is used. */
+function lookUp(name: string, from: ts.Node): ts.Node | undefined {
+  for (let scope = from.parent; scope; scope = scope.parent) {
+    if (ts.isFunctionLike(scope)) {
+      if (scope.parameters.some((p) => p.name.getText() === name)) return undefined
+    }
+    if (ts.isSourceFile(scope) || ts.isBlock(scope) || ts.isCaseOrDefaultClause(scope)) {
+      for (const statement of scope.statements) {
+        if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement
+        if (!ts.isVariableStatement(statement)) continue
+        for (const declaration of statement.declarationList.declarations) {
+          if (declaration.name.getText() !== name) continue
+          return declaration.initializer && unwrap(declaration.initializer)
+        }
+      }
+    }
+  }
+  return undefined
+}
 
 /** What each exported method of one route file checks, by method name. */
 function methodChecks(path: string, source: string): Map<string, Check> {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
+  const trusted = trustedChecks(file)
   const locals = new Map<string, ts.Node>()
   // Exported name -> the name it has in this file, or null if it cannot be read.
   const exported = new Map<string, string | null>()
@@ -90,7 +209,7 @@ function methodChecks(path: string, source: string): Map<string, Check> {
     } else if (ts.isVariableStatement(statement)) {
       for (const { name, initializer } of statement.declarationList.declarations) {
         if (ts.isIdentifier(name)) {
-          if (initializer) locals.set(name.text, initializer)
+          if (initializer) locals.set(name.text, unwrap(initializer))
           if (isExported) exported.set(name.text, name.text)
         } else if (isExported) {
           for (const element of name.elements) {
@@ -109,17 +228,20 @@ function methodChecks(path: string, source: string): Map<string, Check> {
     }
   }
 
-  /** Every call made by a node, and by the functions of this file it calls. */
+  /** The checks a function makes, itself or through functions of this file. */
   const checkOf = (start: ts.Node): Check => {
     let result: Check = 'none'
     const seen = new Set([start])
+    let root = start
     const visit = (node: ts.Node) => {
-      if (ts.isCallExpression(node)) {
+      // A nested function counts only if something runs it.
+      if (node !== root && ts.isFunctionLike(node) && !isRunInPlace(node)) return
+      if (ts.isCallExpression(node) && isConsumed(node)) {
         const callee = node.expression
         if (ts.isIdentifier(callee)) {
-          const local = locals.get(callee.text)
+          const local = lookUp(callee.text, node)
           if (local) seen.add(local)
-          else if (CHECKS.has(callee.text)) result = 'account'
+          else if (trusted.has(callee.text)) result = 'account'
         } else if (result === 'none' && callee.getText().endsWith('.auth.getUser')) {
           result = 'login'
         }
@@ -127,18 +249,23 @@ function methodChecks(path: string, source: string): Map<string, Check> {
       ts.forEachChild(node, visit)
     }
     // A Set also yields what is added while it is being walked.
-    for (const node of seen) visit(node)
+    for (const node of seen) {
+      root = node
+      visit(node)
+    }
     return result
   }
 
-  return new Map(
+  const checks = new Map(
     [...exported]
       .filter(([name]) => name === '*' || METHODS.test(name))
-      .map(([name, local]) => {
+      .map(([name, local]): [string, Check] => {
         const node = local === null ? undefined : locals.get(local)
         return [name, node ? checkOf(node) : 'none']
       }),
   )
+  // A route file with no method this can read is not a route that is fine.
+  return checks.size > 0 ? checks : new Map([['*', 'none']])
 }
 
 function problems(
@@ -163,11 +290,20 @@ function problems(
   }
 }
 
-const check = (source: string) => Object.fromEntries(methodChecks('route.ts', source))
+const IMPORTS = `
+  import { requireRole, getCurrentAccount } from '@/lib/auth/account'
+  import { requireApiKey } from '@/lib/auth/api-context'
+  import { getSessionUser } from '@/lib/auth/session-user'
+  import { requireTemplateAdmin } from '@/lib/whatsapp/template-route-helpers'
+`
+
+const checkAlone = (source: string) => Object.fromEntries(methodChecks('route.ts', source))
+const check = (source: string) => checkAlone(IMPORTS + source)
+const GET = (body: string) => `export async function GET() { ${body} }`
 
 describe('route-auth guard', () => {
   it('counts a call to each of the checks', () => {
-    for (const name of CHECKS) {
+    for (const name of CHECKS.keys()) {
       expect(check(`export async function GET() { await ${name}() }`)).toEqual({ GET: 'account' })
     }
   })
@@ -181,6 +317,98 @@ describe('route-auth guard', () => {
     `
 
     expect(check(source)).toEqual({ GET: 'none', POST: 'none', PUT: 'none' })
+  })
+
+  it('counts a check only when imported from its real module', () => {
+    for (const source of [
+      GET('await requireRole()'),
+      `import { requireRole } from './fake'\n${GET('await requireRole()')}`,
+      `import { pass as requireRole } from '@/lib/auth/account'\n${GET('await requireRole()')}`,
+      `import requireRole from '@/lib/auth/account'\n${GET('await requireRole()')}`,
+      `import type { requireRole } from '@/lib/auth/account'\n${GET('await requireRole()')}`,
+      `import { requireRole } from '@/lib/auth/api-context'\n${GET('await requireRole()')}`,
+    ]) {
+      expect(checkAlone(source), source).toEqual({ GET: 'none' })
+    }
+  })
+
+  it('reads an @/ path by where it points', () => {
+    const from = (module: string) =>
+      checkAlone(`import { requireRole } from '${module}'\n${GET('await requireRole()')}`)
+
+    expect(from('@/lib/./auth//account')).toEqual({ GET: 'account' })
+    expect(from('@/lib/auth/account/../fake')).toEqual({ GET: 'none' })
+  })
+
+  it('refuses a check whose name is declared again in the file', () => {
+    for (const body of [
+      'const requireRole = async () => {}; await requireRole()',
+      'const { requireRole } = fakes; await requireRole()',
+      'async function requireRole() {}; await requireRole()',
+      'await run(async (requireRole) => { await requireRole() })',
+    ]) {
+      expect(check(GET(body)), body).toEqual({ GET: 'none' })
+    }
+  })
+
+  it('counts a nested function only when it is called', () => {
+    for (const body of [
+      'async function later() { await requireRole() }',
+      'const later = async () => { await requireRole() }',
+      'const later = async function () { await requireRole() }',
+      'const later = { run: () => requireRole() }',
+      'class Later { async run() { await requireRole() } }',
+      '(async () => { await requireRole() })()',
+    ]) {
+      expect(check(GET(body)), body).toEqual({ GET: 'none' })
+    }
+    for (const body of [
+      'async function guard() { await requireRole() }; await guard()',
+      'const guard = async () => requireRole(); return guard()',
+      'await withRetry(async () => { await requireRole() })',
+      'await (async () => { await requireRole() })()',
+    ]) {
+      expect(check(GET(body)), body).toEqual({ GET: 'account' })
+    }
+  })
+
+  it('follows the function that is in scope, not another of the same name', () => {
+    const source = `
+      export async function GET() {
+        async function guard() { await requireRole() }
+        await guard()
+      }
+      export async function POST() {
+        async function guard() {}
+        await guard()
+      }
+    `
+
+    expect(check(source)).toEqual({ GET: 'account', POST: 'none' })
+  })
+
+  it('refuses a check whose result is dropped', () => {
+    for (const body of [
+      'requireRole()',
+      'void requireRole()',
+      'const pending = requireRole()',
+      'requireRole().catch(() => null)',
+      'await requireRole().catch(() => null)',
+      'supabase.auth.getUser()',
+      'const guard = async () => { await requireRole() }; guard()',
+    ]) {
+      expect(check(GET(body)), body).toEqual({ GET: 'none' })
+    }
+    for (const body of ['await requireRole()', 'return requireRole()', 'const x = (await requireRole())!']) {
+      expect(check(GET(body)), body).toEqual({ GET: 'account' })
+    }
+  })
+
+  it('reads route files in every extension, and refuses one with no readable method', () => {
+    for (const extension of ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts']) {
+      expect(isRoute(`a/route.${extension}`), extension).toBe(true)
+    }
+    expect(checkAlone('exports.GET = async () => {}')).toEqual({ '*': 'none' })
   })
 
   it('judges each method by itself', () => {
@@ -260,7 +488,8 @@ describe('route-auth guard', () => {
     const fixture = new Map([
       [
         'a/route.ts',
-        `export async function GET() {}
+        `${IMPORTS}
+         export async function GET() {}
          export async function POST() { await requireRole('agent') }
          export async function PUT() { await supabase.auth.getUser() }`,
       ],

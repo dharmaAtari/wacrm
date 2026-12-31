@@ -8,56 +8,75 @@ import { beforeAll, describe, expect, it } from 'vitest'
 // A new file that imports it fails here until it is added to APPROVED, which
 // is the moment to check that every query filters by an `account_id` from a
 // checked session, API key or webhook.
-const APPROVED: string[] = [
-  // The older names for the one client; they only re-export it.
-  'lib/ai/admin-client.ts',
-  'lib/automations/admin-client.ts',
-  'lib/flows/admin-client.ts',
+//
+// What this does NOT show:
+// - that an approved file filters by account: the reasons below were true
+//   when written, and only review keeps them true;
+// - importers of a client handed on by someone else: a re-export from an
+//   approved file, or `requireApiKey`, which returns a service-role client
+//   in `ctx.supabase` (so v1 routes are not checked for `account_id`);
+// - an import whose path is computed at run time;
+// - a client built without the shared module (`supabase/admin.test.ts`
+//   looks for the key's name, in .ts and .tsx files only).
+const SESSION = 'Session route: every query filters by the account of the signed-in caller.'
+const SESSION_CONFIG = 'Session route: reads WhatsApp settings for the caller\'s account only.'
+const REEXPORT = 'Re-exports the one client; makes no query.'
+const ENGINE_SEND = 'Engine send: recipient, settings and message are tied to the account passed in.'
 
-  // Session routes: the account comes from the caller's profile.
-  'app/api/ai/config/route.ts',
-  'app/api/ai/draft/route.ts',
-  'app/api/ai/test/route.ts',
-  'app/api/automations/route.ts',
-  'app/api/automations/[id]/route.ts',
-  'app/api/automations/[id]/duplicate/route.ts',
-  'app/api/flows/route.ts',
-  'app/api/flows/[id]/route.ts',
-  'app/api/flows/[id]/activate/route.ts',
-  'app/api/quick-replies/route.ts',
-  'app/api/quick-replies/[id]/route.ts',
-  'app/api/whatsapp/broadcast/route.ts',
-  'app/api/whatsapp/broadcast/[id]/resume/route.ts',
-  'app/api/whatsapp/config/route.ts',
-  'app/api/whatsapp/config/verify-registration/route.ts',
-  'app/api/whatsapp/health/route.ts',
-  'app/api/whatsapp/media/[mediaId]/route.ts',
-  'app/api/whatsapp/react/route.ts',
-  'app/api/whatsapp/templates/[id]/route.ts',
+const APPROVED: Record<string, string> = {
+  'lib/ai/admin-client.ts': REEXPORT,
+  'lib/automations/admin-client.ts': REEXPORT,
+  'lib/flows/admin-client.ts': REEXPORT,
 
-  // No user: a signed webhook, a cron secret, or a database ping.
-  'app/api/whatsapp/webhook/route.ts',
-  'app/api/flows/cron/route.ts',
-  'app/api/health/route.ts',
+  'app/api/ai/config/route.ts': SESSION,
+  'app/api/ai/draft/route.ts': 'Session route: only writes a usage row for the caller\'s account.',
+  'app/api/ai/test/route.ts': SESSION,
+  'app/api/automations/route.ts': 'Session route: inserts into the account from the caller\'s profile.',
+  'app/api/automations/[id]/route.ts': SESSION,
+  'app/api/automations/[id]/duplicate/route.ts': SESSION,
+  'app/api/flows/route.ts': 'Session route: inserts into the account from the caller\'s profile.',
+  'app/api/flows/[id]/route.ts': 'Session route: filters by account, or by a flow id already matched to it.',
+  'app/api/flows/[id]/activate/route.ts': 'Session route: matches the flow to the account before writing.',
+  'app/api/quick-replies/route.ts': 'Session route: inserts into the caller\'s account.',
+  'app/api/quick-replies/[id]/route.ts': SESSION,
+  'app/api/whatsapp/broadcast/route.ts': SESSION_CONFIG,
+  'app/api/whatsapp/broadcast/[id]/resume/route.ts':
+    'Session route: claims the broadcast by account before delivering it.',
+  'app/api/whatsapp/config/route.ts':
+    'Session route: own settings; one cross-account read refuses a number another account holds.',
+  'app/api/whatsapp/config/verify-registration/route.ts': SESSION_CONFIG,
+  'app/api/whatsapp/health/route.ts': SESSION_CONFIG,
+  'app/api/whatsapp/media/[mediaId]/route.ts': SESSION_CONFIG,
+  'app/api/whatsapp/react/route.ts': SESSION_CONFIG,
+  'app/api/whatsapp/templates/[id]/route.ts': SESSION_CONFIG,
 
-  // API keys: the lookup that establishes the account.
-  'lib/auth/api-context.ts',
-  'lib/api-keys/store.ts',
+  'app/api/whatsapp/webhook/route.ts':
+    'Meta webhook: the account comes from the phone number after the signature check.',
+  'app/api/flows/cron/route.ts':
+    'Cron, secret required: sweeps timed-out flow runs of every account on purpose.',
+  'app/api/health/route.ts': 'Public database ping; returns no data.',
 
-  // Server logic that is given the account by one of the callers above.
-  'lib/ai/auto-reply.ts',
-  'lib/ai/config.ts',
-  'lib/automations/due-executions.ts',
-  'lib/automations/engine.ts',
-  'lib/automations/meta-send.ts',
-  'lib/automations/steps-tree.ts',
-  'lib/flows/engine.ts',
-  'lib/flows/meta-send.ts',
-  'lib/storage/media-access.ts',
-  'lib/whatsapp/broadcast-resume.ts',
-  'lib/whatsapp/send-message.ts',
-  'lib/whatsapp/template-route-helpers.ts',
-]
+  'lib/auth/api-context.ts': 'Hands the client to v1 routes with the account of a verified API key.',
+  'lib/api-keys/store.ts': 'Finds a key by its hash, which is what establishes the account.',
+
+  'lib/ai/auto-reply.ts': 'Called by the webhook with its account; reads that account\'s conversation.',
+  'lib/ai/config.ts': 'Loads AI settings filtered by the account passed in.',
+  'lib/automations/due-executions.ts':
+    'Cron only: takes due waiting runs of every account, rows only the service role can write.',
+  'lib/automations/engine.ts':
+    'Triggers and replies filter by the account passed in; cron sweeps cross accounts, then act as the automation row\'s account.',
+  'lib/automations/meta-send.ts': ENGINE_SEND,
+  'lib/automations/steps-tree.ts':
+    'Filters by automation id only: every caller first matches the automation to its account.',
+  'lib/flows/engine.ts': 'Given the account by the webhook; works on that account\'s flows and runs.',
+  'lib/flows/meta-send.ts': ENGINE_SEND,
+  'lib/storage/media-access.ts':
+    'Looks up which account owns a file; callers sign a URL only after that matches theirs.',
+  'lib/whatsapp/broadcast-resume.ts':
+    'Claims and plans by account; later writes use the broadcast id so claimed.',
+  'lib/whatsapp/send-message.ts': 'Matches the conversation to the account passed in before sending.',
+  'lib/whatsapp/template-route-helpers.ts': 'Loads WhatsApp credentials filtered by the account passed in.',
+}
 
 const SRC = fileURLToPath(new URL('../', import.meta.url))
 const ADMIN = 'lib/supabase/admin'
@@ -65,12 +84,15 @@ const ADMIN = 'lib/supabase/admin'
 // Reading and parsing all of src/ can pass the 5 s default under load.
 const TREE_TIMEOUT = 30_000
 
-/** Every non-test TypeScript file under src/, keyed by its path from src/. */
+const isSource = (path: string) =>
+  /\.[cm]?[jt]sx?$/.test(path) && !/\.test\.[cm]?[jt]sx?$/.test(path)
+
+/** Every non-test source file under src/, keyed by its path from src/. */
 function sourceFiles(): Map<string, string> {
   const files = new Map<string, string>()
   for (const entry of readdirSync(SRC, { recursive: true, encoding: 'utf8' })) {
     const path = entry.replaceAll('\\', '/')
-    if (!/\.tsx?$/.test(path) || /\.test\.tsx?$/.test(path)) continue
+    if (!isSource(path)) continue
     files.set(path, readFileSync(join(SRC, path), 'utf8'))
   }
   return files
@@ -81,7 +103,9 @@ function runtimeImports(path: string, source: string): string[] {
   const names: string[] = []
   const visit = (node: ts.Node) => {
     let specifier: ts.Node | undefined
-    if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) {
+    if (ts.isExternalModuleReference(node)) {
+      specifier = node.expression
+    } else if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) {
       specifier = node.moduleSpecifier
     } else if (ts.isExportDeclaration(node) && !node.isTypeOnly) {
       specifier = node.moduleSpecifier
@@ -101,9 +125,13 @@ function runtimeImports(path: string, source: string): string[] {
 
 /** The module a name points at, as a path from src/ without its extension. */
 function target(from: string, name: string): string | undefined {
-  if (name.startsWith('@/')) return name.slice(2)
-  if (!name.startsWith('.')) return undefined
-  return relative(SRC, resolve(SRC, dirname(from), name)).replaceAll('\\', '/')
+  let path: string
+  if (name.startsWith('@/')) path = resolve(SRC, name.slice(2).replace(/^\/+/, ''))
+  else if (name.startsWith('.')) path = resolve(SRC, dirname(from), name)
+  else return undefined
+  return relative(SRC, path)
+    .replaceAll('\\', '/')
+    .replace(/\.[cm]?[jt]sx?$/, '')
 }
 
 /** Files that import the service-role module or any `admin-client` module. */
@@ -111,7 +139,7 @@ function adminImporters(files: Map<string, string>): string[] {
   return [...files]
     .filter(([path, source]) =>
       runtimeImports(path, source).some((name) => {
-        const imported = target(path, name)?.replace(/\.[jt]sx?$/, '')
+        const imported = target(path, name)
         return imported === ADMIN || imported?.split('/').at(-1) === 'admin-client'
       }),
     )
@@ -152,6 +180,23 @@ describe('service-role guard', () => {
     ])
   })
 
+  it('refuses every extension and every spelling of the path', () => {
+    for (const extension of ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts']) {
+      expect(isSource(`a.${extension}`), extension).toBe(true)
+      expect(isSource(`a.test.${extension}`), extension).toBe(false)
+    }
+    const fixture = new Map([
+      ['dots.ts', "import '@/lib/./supabase/admin'"],
+      ['back.ts', "import '@/lib/x/../supabase//admin'"],
+      ['out.ts', "import '@/../src/lib/supabase/admin'"],
+      ['slash.ts', "import '@//lib/supabase/admin'"],
+      ['suffix.mjs', "import '@/lib/supabase/admin.js'"],
+      ['equals.cts', "import admin = require('@/lib/supabase/admin')"],
+    ])
+
+    expect(problems(fixture, []).unapproved).toEqual([...fixture.keys()])
+  })
+
   it('reports an approved file that is gone or no longer imports the client', () => {
     const fixture = new Map([
       ['uses.ts', "import '@/lib/supabase/admin'"],
@@ -170,7 +215,7 @@ describe('service-role guard', () => {
 
     beforeAll(() => {
       files = sourceFiles()
-      found = problems(files, APPROVED)
+      found = problems(files, Object.keys(APPROVED))
     }, TREE_TIMEOUT)
 
     it('has at least 30 files to check', () => {

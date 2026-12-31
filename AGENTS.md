@@ -97,6 +97,7 @@ A change to any of these needs a SAFE from `security-reviewer`. This is the only
 | `src/lib/rate-limit.ts` | Abuse limits |
 | `supabase/migrations/`, `supabase/ci/` | Row-level security and grants |
 | `mcp-server/` | Acts with an API key |
+| `src/guards/` | Weakening these tests weakens hard rules 2 and 3 |
 | Any other code that reads a secret, uses the service role or sends data out | Same rules, wherever it is |
 
 ## 7. Definition of done

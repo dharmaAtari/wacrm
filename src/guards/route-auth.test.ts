@@ -7,13 +7,15 @@ import { beforeAll, describe, expect, it } from 'vitest'
 // Every API method must find out who is calling (AGENTS.md, hard rule 3).
 //
 // A check counts when the name is imported from its real module, is not
-// declared again in the file, and the call is awaited or returned.
+// declared again in the file as a variable, parameter, function or class, and
+// the call is awaited or returned. Inside a callback, the call that receives
+// the callback must be awaited or returned too.
 //
 // What this does NOT show:
 // - that the result is honoured: a caught error, or a `{ ok: false }` that
 //   nobody reads, passes;
-// - that the check is reached: a call in a branch that never runs passes,
-//   as does one in an inline callback that is never invoked;
+// - that the check is reached: a call in a branch that never runs passes, as
+//   does one in a callback that the awaited call never invokes;
 // - that the role or scope asked for is the right one;
 // - that the account is used. `getSessionUser` proves only a login, and
 //   `requireApiKey` hands out a service-role client, so whether the v1
@@ -21,6 +23,11 @@ import { beforeAll, describe, expect, it } from 'vitest'
 //   service-role guard;
 // - anything outside the route files of src/app/api/ (src/app/auth/callback,
 //   server actions, pages).
+//
+// Ways to fool it that it does not look for:
+// - a helper that is reassigned after it is declared;
+// - an enum with a check's name;
+// - a variable holding a check's result, later called.
 
 /** Calls that count as checking the caller, and where each one comes from. */
 const CHECKS = new Map([
@@ -161,26 +168,46 @@ function isConsumed(call: ts.Node): boolean {
   )
 }
 
-/** A function written where it is run: a callback argument, or an IIFE. */
+/**
+ * A function written where it is run: an IIFE, or a callback handed to a
+ * call, when that call is itself awaited or returned.
+ */
 function isRunInPlace(fn: ts.Node): boolean {
-  const value = outermost(fn)
-  const { parent } = value
-  if (!ts.isCallExpression(parent) && !ts.isNewExpression(parent)) return false
-  return parent.expression === value ? isConsumed(parent) : true
+  const { parent } = outermost(fn)
+  return (ts.isCallExpression(parent) || ts.isNewExpression(parent)) && isConsumed(parent)
+}
+
+/** Whether a declared name, plain or destructured, includes `name`. */
+function binds(binding: ts.BindingName, name: string): boolean {
+  if (ts.isIdentifier(binding)) return binding.text === name
+  return binding.elements.some((e) => ts.isBindingElement(e) && binds(e.name, name))
 }
 
 /** The function or value that `name` means where it is used. */
 function lookUp(name: string, from: ts.Node): ts.Node | undefined {
+  const bindsIn = (list: ts.Node | undefined) =>
+    !!list &&
+    ts.isVariableDeclarationList(list) &&
+    list.declarations.some((d) => binds(d.name, name))
+
   for (let scope = from.parent; scope; scope = scope.parent) {
-    if (ts.isFunctionLike(scope)) {
-      if (scope.parameters.some((p) => p.name.getText() === name)) return undefined
+    // A name bound here to something unreadable hides any helper further out.
+    if (ts.isFunctionLike(scope) && scope.parameters.some((p) => binds(p.name, name))) {
+      return undefined
+    }
+    if (ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope)) {
+      if (bindsIn(scope.initializer)) return undefined
+    }
+    if (ts.isCatchClause(scope) && scope.variableDeclaration) {
+      if (binds(scope.variableDeclaration.name, name)) return undefined
     }
     if (ts.isSourceFile(scope) || ts.isBlock(scope) || ts.isCaseOrDefaultClause(scope)) {
       for (const statement of scope.statements) {
         if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement
         if (!ts.isVariableStatement(statement)) continue
         for (const declaration of statement.declarationList.declarations) {
-          if (declaration.name.getText() !== name) continue
+          if (!binds(declaration.name, name)) continue
+          if (!ts.isIdentifier(declaration.name)) return undefined
           return declaration.initializer && unwrap(declaration.initializer)
         }
       }
@@ -387,6 +414,25 @@ describe('route-auth guard', () => {
     expect(check(source)).toEqual({ GET: 'account', POST: 'none' })
   })
 
+  it('does not follow a helper whose name is bound to something else', () => {
+    const helper = 'async function guard() { await requireRole() }\n'
+    for (const body of [
+      'const { guard } = fakes; await guard()',
+      'const [guard] = fakes; await guard()',
+      'await run(async ({ guard }) => { await guard() })',
+      'await run(async ({ a: [guard] }) => { await guard() })',
+      'for (const guard of fakes) { await guard() }',
+      'for (const guard in fakes) await guard()',
+      'for (let guard = fake; ; ) await guard()',
+      'try {} catch (guard) { await guard() }',
+    ]) {
+      expect(check(helper + GET(body)), body).toEqual({ GET: 'none' })
+    }
+    expect(check(helper + GET('for (const other of fakes) await guard()'))).toEqual({
+      GET: 'account',
+    })
+  })
+
   it('refuses a check whose result is dropped', () => {
     for (const body of [
       'requireRole()',
@@ -396,6 +442,11 @@ describe('route-auth guard', () => {
       'await requireRole().catch(() => null)',
       'supabase.auth.getUser()',
       'const guard = async () => { await requireRole() }; guard()',
+      'after(async () => { await requireRole() })',
+      'run(async () => { await requireRole() })',
+      'setTimeout(async () => { await requireRole() }, 0)',
+      'const pending = run(async () => { await requireRole() })',
+      'new Promise(async () => { await requireRole() })',
     ]) {
       expect(check(GET(body)), body).toEqual({ GET: 'none' })
     }

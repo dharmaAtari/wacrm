@@ -15,7 +15,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 // - importers of a client handed on by someone else: a re-export from an
 //   approved file, or `requireApiKey`, which returns a service-role client
 //   in `ctx.supabase` (so v1 routes are not checked for `account_id`);
-// - a load through another name for `require`;
+// - a load through another name for `require`, such as an alias or
+//   `module['require']`;
 // - a client built without the shared module (`supabase/admin.test.ts`
 //   only looks for the key's name).
 const SESSION = 'Session route: every query filters by the account of the signed-in caller.'
@@ -98,6 +99,13 @@ function sourceFiles(): Map<string, string> {
   return files
 }
 
+/** `require` or `module.require`, with or without brackets around it. */
+function isRequire(callee: ts.Expression): boolean {
+  while (ts.isParenthesizedExpression(callee)) callee = callee.expression
+  if (ts.isIdentifier(callee)) return callee.text === 'require'
+  return ts.isPropertyAccessExpression(callee) && callee.getText() === 'module.require'
+}
+
 /** What a file loads at run time: the path argument of each load (not types). */
 function runtimeImports(path: string, source: string): ts.Node[] {
   const specifiers: ts.Node[] = []
@@ -111,8 +119,7 @@ function runtimeImports(path: string, source: string): ts.Node[] {
       specifier = node.moduleSpecifier
     } else if (
       ts.isCallExpression(node) &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) && node.expression.text === 'require'))
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword || isRequire(node.expression))
     ) {
       specifier = node.arguments[0]
     }
@@ -186,6 +193,8 @@ describe('service-role guard', () => {
       ['reexport.ts', "export * from '@/lib/supabase/admin'"],
       ['lazy.ts', "const load = () => import('@/lib/supabase/admin')"],
       ['required.ts', "const admin = require('@/lib/supabase/admin')"],
+      ['bracketed.cjs', "(require)('@/lib/supabase/admin')"],
+      ['module.cjs', "module.require('@/lib/supabase/admin')"],
       ['types.ts', "import type { X } from '@/lib/supabase/admin'"],
       ['comment.ts', "// import { supabaseAdmin } from '@/lib/supabase/admin'"],
       ['unrelated.ts', "import { x } from '@/lib/supabase/server'\nimport y from './admin'"],
@@ -199,6 +208,8 @@ describe('service-role guard', () => {
       'reexport.ts',
       'lazy.ts',
       'required.ts',
+      'bracketed.cjs',
+      'module.cjs',
     ])
   })
 
@@ -234,6 +245,8 @@ describe('service-role guard', () => {
       ['elsewhere.ts', `await import(${messages})`],
       ['joined.ts', "await import('@/lib/supabase/' + 'admin')"],
       ['required.cjs', 'require(name)'],
+      ['bracketed.cjs', '(require)(name)'],
+      ['module.cjs', 'module.require(name)'],
       ['literal.ts', "await import(`./a`); await import('./b')"],
     ])
 
@@ -244,6 +257,8 @@ describe('service-role guard', () => {
       `elsewhere.ts: ${messages}`,
       "joined.ts: '@/lib/supabase/' + 'admin'",
       'required.cjs: name',
+      'bracketed.cjs: name',
+      'module.cjs: name',
     ])
   })
 

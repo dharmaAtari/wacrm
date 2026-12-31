@@ -8,7 +8,7 @@ import {
   Loader2,
   Maximize2,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/icons";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";

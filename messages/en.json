@@ -816,7 +816,8 @@
         "proposalSent": "Proposal Sent",
         "negotiation": "Negotiation",
         "won": "Won"
-      }
+      },
+      "title": "Pipelines"
     },
     "board": {
       "dropDealHere": "Drop a deal here",
@@ -1660,7 +1661,12 @@
       "fieldsCount": "{count} custom {count, plural, =1 {field} other {fields}}",
       "appearance": "{mode} mode · {theme} accent",
       "yourAccount": "Your account",
-      "loading": "Loading…"
+      "loading": "Loading…",
+      "profileDesc": "Your name and photo",
+      "securityDesc": "Password and signed-in sessions",
+      "quickRepliesDesc": "Saved answers for the inbox",
+      "inboxDesc": "How conversations behave",
+      "apiDesc": "Keys for connecting other systems"
     },
     "members": {
       "title": "Team members",
@@ -2303,7 +2309,8 @@
       "textPlaceholder": "The message text to insert",
       "cancel": "Cancel",
       "save": "Save"
-    }
+    },
+    "back": "Back to settings"
   },
   "SignupPage": {
     "passwordsMismatch": "Passwords do not match",

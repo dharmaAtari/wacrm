@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Check } from 'lucide-react'
+import { Check } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import { buttonVariants } from '@/components/ui/button'

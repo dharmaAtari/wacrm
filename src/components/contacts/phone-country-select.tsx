@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Globe } from 'lucide-react';
+import { Globe } from '@/components/icons';
 import {
   Select,
   SelectContent,
@@ -40,7 +40,7 @@ export function PhoneCountrySelect({
     >
       <SelectTrigger
         aria-label={t('label')}
-        className={cn('border-border text-muted-foreground', className)}
+        className={cn('border-input text-muted-foreground', className)}
       >
         <Globe className="size-4" />
         <SelectValue>{selected ? selected.label : t('allCountries')}</SelectValue>

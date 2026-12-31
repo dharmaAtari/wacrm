@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Loader2, LogOut } from 'lucide-react';
+import { Loader2, LogOut } from '@/components/icons';
 import { useTranslations } from 'next-intl';
 
 import {

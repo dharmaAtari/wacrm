@@ -1,4 +1,4 @@
-import { BarChart3 } from 'lucide-react'
+import { BarChart3 } from '@/components/icons'
 import type { ComponentType } from 'react'
 import { cn } from '@/lib/utils'
 

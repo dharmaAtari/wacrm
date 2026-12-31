@@ -9,7 +9,7 @@ import {
   Radio,
   Zap,
   Inbox,
-} from 'lucide-react'
+} from '@/components/icons'
 import type { ComponentType } from 'react'
 import type { ActivityItem, ActivityKind } from '@/lib/dashboard/types'
 import { cn } from '@/lib/utils'

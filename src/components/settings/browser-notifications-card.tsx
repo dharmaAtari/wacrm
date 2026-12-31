@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import { Bell, BellRing, CircleAlert, Loader2 } from 'lucide-react';
+import { Bell, BellRing, CircleAlert, Loader2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 

@@ -1,16 +1,11 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { Briefcase, ChevronDown, Plus, Radio, UserPlus, Zap } from 'lucide-react'
+import { Briefcase, Radio, UserPlus, Zap } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
-import { buttonVariants } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { CommandBar, PageHeader } from '@/components/layout/page-header'
+import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   OVERVIEW_RANGES,
@@ -68,51 +63,45 @@ export function OverviewHeader({
   }
 
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0">
-        {data ? (
+    <div className="space-y-4">
+      {data ? (
+        <PageHeader
+          title={
+            firstName
+              ? t(`greeting.${partOfDay(new Date(now))}`, { name: firstName })
+              : t(`greetingNoName.${partOfDay(new Date(now))}`)
+          }
+          description={context}
+        />
+      ) : (
+        <div>
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="mt-1 h-4 w-80" />
+        </div>
+      )}
+      <CommandBar
+        filters={
           <>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground">
-              {firstName
-                ? t(`greeting.${partOfDay(new Date(now))}`, { name: firstName })
-                : t(`greetingNoName.${partOfDay(new Date(now))}`)}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">{context}</p>
+            <WhatsAppHealthChip />
+            <Tabs value={String(range)} onValueChange={(v) => onRangeChange(Number(v) as OverviewRange)}>
+              <TabsList aria-label={t('rangeLabel')}>
+                {OVERVIEW_RANGES.map((r) => (
+                  <TabsTrigger key={r} value={String(r)} className="px-2.5 text-xs">
+                    {t(`range.${r}`)}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           </>
-        ) : (
-          <>
-            <Skeleton className="h-6 w-56" />
-            <Skeleton className="mt-2 h-4 w-80" />
-          </>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <WhatsAppHealthChip />
-        <Tabs value={String(range)} onValueChange={(v) => onRangeChange(Number(v) as OverviewRange)}>
-          <TabsList aria-label={t('rangeLabel')}>
-            {OVERVIEW_RANGES.map((r) => (
-              <TabsTrigger key={r} value={String(r)} className="px-2.5 text-xs">
-                {t(`range.${r}`)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <DropdownMenu>
-          <DropdownMenuTrigger className={buttonVariants({ size: 'sm' })}>
-            <Plus aria-hidden />
-            {t('new')}
-            <ChevronDown className="opacity-70" aria-hidden />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            {NEW_ITEMS.map(({ key, href, icon: Icon }) => (
-              <DropdownMenuItem key={key} onClick={() => router.push(href)}>
-                <Icon aria-hidden />
-                {t(key)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+        }
+      >
+        {NEW_ITEMS.map(({ key, href, icon: Icon }) => (
+          <Button key={key} variant="command" onClick={() => router.push(href)}>
+            <Icon className="size-4" aria-hidden />
+            {t(key)}
+          </Button>
+        ))}
+      </CommandBar>
     </div>
   )
 }

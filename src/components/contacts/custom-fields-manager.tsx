@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Loader2, Plus, Trash2 } from '@/components/icons';
 import { useTranslations } from 'next-intl';
 
 interface CustomFieldsManagerProps {
@@ -186,7 +186,7 @@ export function CustomFieldsPanel() {
             }
           }}
           placeholder={t('fieldName')}
-          className="bg-muted text-foreground"
+          className="bg-card text-foreground"
         />
         <Button
           onClick={handleCreate}

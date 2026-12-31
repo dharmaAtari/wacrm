@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronRight, Loader2 } from 'lucide-react';
+import { ChevronRight, Loader2 } from '@/components/icons';
 import { useTranslations } from 'next-intl';
 
 import { createClient } from '@/lib/supabase/client';
@@ -12,7 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
-import { SECTION_META, type SettingsSection } from './settings-sections';
+import { SECTION_META, SETTINGS_SECTIONS, type SettingsSection } from './settings-sections';
 import { SettingsChip, StatusDot } from './settings-chip';
 import { ROLE_META } from './role-meta';
 
@@ -216,6 +216,20 @@ export function SettingsOverview({
       subtitle: t('appearance', { mode: tAppearance(`modes.${mode}`), theme: themeName }),
     },
   ];
+
+  for (const [section, key] of [
+    ['profile', 'profileDesc'],
+    ['security', 'securityDesc'],
+    ['quick-replies', 'quickRepliesDesc'],
+    ['inbox', 'inboxDesc'],
+    ['api', 'apiDesc'],
+  ] as const) {
+    tiles.push({ section, loading: false, subtitle: t(key) });
+  }
+  // Same order as the section list, so related cards sit together.
+  tiles.sort(
+    (a, b) => SETTINGS_SECTIONS.indexOf(a.section) - SETTINGS_SECTIONS.indexOf(b.section),
+  );
 
   return (
     <section className="animate-in fade-in-50 duration-200">

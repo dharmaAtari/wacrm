@@ -26,7 +26,7 @@ import {
   ChevronDown,
   ChevronUp,
   CornerDownRight,
-} from 'lucide-react';
+} from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -252,7 +252,7 @@ function KeywordsInput({
         }
       }}
       placeholder={t('keywordsPlaceholder')}
-      className="bg-muted"
+      className="bg-card"
     />
   );
 }
@@ -291,7 +291,7 @@ function TriggerPanel({
               }))
             }
           >
-            <SelectTrigger className="bg-muted">
+            <SelectTrigger className="bg-card">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -560,7 +560,7 @@ function NodeConfigWithAdvanced({
                 onChange={(e) =>
                   onUpdate({ node_key: slugify(e.target.value, node.node_key) })
                 }
-                className="bg-muted font-mono text-xs"
+                className="bg-card font-mono text-xs"
               />
             </div>
             {hasReplyIds && (

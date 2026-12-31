@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Info, Minus } from 'lucide-react'
+import { ArrowDown, ArrowUp, Info, Minus } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import { Card } from '@/components/ui/card'

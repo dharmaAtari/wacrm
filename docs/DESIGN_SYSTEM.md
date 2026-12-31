@@ -15,7 +15,13 @@ Every screen, component and modal follows this file. If something you need is no
 
 ## Where the code stands
 
-The app has not been restyled yet. `src/app/globals.css` and `src/components/ui/` still use the old values (10px radius, lucide icons, another font). The restyle is Track D in [phase.md](phase.md). Do the token and component steps (D.2, D.3) before building new screens, so new work does not inherit the old look.
+The app uses this design: tokens in `src/app/globals.css`, shared components in `src/components/ui/`, top bar and sidebar in `src/components/layout/`, and every list page starts with `PageHeader` and `CommandBar`.
+
+Still to do (Track D in [phase.md](phase.md)):
+
+- The "At a glance" panel on the dashboard. It needs data the app does not load yet.
+- Detail and builder screens (broadcast detail, automation builder and logs, flow editor and runs) take the new tokens and components but their layouts have not been matched.
+- Screens with real data in them (conversations, deal cards, dashboard numbers) have not been checked by eye.
 
 ## Color
 
@@ -65,7 +71,7 @@ Status is never shown by color alone: the badge or text says it too.
 
 ## Icons
 
-Fluent System Icons, **regular**, 20px (`@fluentui/react-icons`, MIT). 24px for the logo, 48px for empty states. No emoji.
+Fluent System Icons, **regular**, 20px (MIT). Import them from `@/components/icons`; add a new icon to that file from `@fluentui/svg-icons`. 24px for the logo, 48px for empty states. No emoji.
 
 ## Page layout
 
@@ -87,7 +93,9 @@ Fluent System Icons, **regular**, 20px (`@fluentui/react-icons`, MIT). 24px for 
 
 | Component | Rule | Code |
 | --- | --- | --- |
-| Command button | Transparent, brand-colored icon, semibold label, in the page's command bar | `ui/button.tsx` ghost |
+| Page header | 24px title and one line of context | `layout/page-header.tsx` `PageHeader` |
+| Command bar | Actions left, filters right, under the page header | `layout/page-header.tsx` `CommandBar` |
+| Command button | Transparent, brand-colored icon, semibold label, in the page's command bar | `ui/button.tsx` command |
 | Primary button | Brand fill, white text, min width 96. **One per page or modal** | `ui/button.tsx` default |
 | Secondary button | Surface with Stroke 1 border | `ui/button.tsx` outline |
 | Input, select, textarea | Label above (semibold), Stroke 1 border, darker bottom edge, 32px | `ui/input.tsx` etc. |

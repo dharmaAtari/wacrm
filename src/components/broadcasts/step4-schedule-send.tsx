@@ -16,7 +16,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { ArrowLeft, Send, Loader2, Users, Save } from 'lucide-react';
+import { ArrowLeft, Send, Loader2, Users, Save } from '@/components/icons';
 import { useLocale, useTranslations } from 'next-intl';
 
 interface Step4Props {
@@ -94,7 +94,7 @@ export function Step4ScheduleSend({
           value={name}
           onChange={(e) => onNameChange(e.target.value)}
           placeholder={t('scheduleSend.broadcastNamePlaceholder')}
-          className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+          className="border-input bg-card text-foreground placeholder:text-muted-foreground"
         />
       </div>
 

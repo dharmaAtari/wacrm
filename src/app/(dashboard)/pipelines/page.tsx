@@ -1,5 +1,6 @@
 "use client";
 
+import { CommandBar, PageHeader } from '@/components/layout/page-header';
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Pipeline, PipelineStage, Deal } from "@/types";
@@ -24,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { GitBranch, Plus, ChevronDown, Settings } from "lucide-react";
+import { GitBranch, Plus, ChevronDown, Settings } from "@/components/icons";
 import { toast } from "sonner";
 import { useCan } from "@/hooks/use-can";
 import { useAuth } from "@/hooks/use-auth";
@@ -317,14 +318,15 @@ export default function PipelinesPage() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+    <div className="space-y-4">
+      <PageHeader title={t("title")} />
+      <CommandBar
+        filters={
+          <>
           {/* Pipeline selector dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger
-              className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground hover:bg-muted transition-colors data-[popup-open]:bg-muted"
+              className="inline-flex items-center gap-2 h-8 rounded-lg border border-input bg-card px-3 text-sm text-foreground hover:bg-muted transition-colors data-[popup-open]:bg-muted"
             >
               <GitBranch className="h-4 w-4 text-primary" />
               <span className="font-semibold">
@@ -333,7 +335,7 @@ export default function PipelinesPage() {
               <ChevronDown className="h-4 w-4 text-muted-foreground" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
-              align="start"
+              align="end"
               className="w-64 border-border bg-popover text-popover-foreground"
             >
               {pipelines.length === 0 && (
@@ -367,31 +369,29 @@ export default function PipelinesPage() {
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <GatedButton
-            variant="outline"
-            canAct={canEditSettings}
-            gateReason={tGate("reasons.createPipelines")}
-            onClick={() => setNewPipelineOpen(true)}
-            className="border-border bg-card text-foreground hover:bg-muted"
-          >
-            <Plus className="mr-1 h-4 w-4" />
-            {t("addPipeline")}
-          </GatedButton>
-          <GatedButton
-            canAct={canCreateDeals}
-            gateReason={tGate("reasons.createDeals")}
-            disabled={!selectedPipelineId || stages.length === 0}
-            onClick={() => handleAddDeal()}
-            className="bg-primary text-primary-foreground hover:bg-primary/90"
-          >
-            <Plus className="mr-1 h-4 w-4" />
-            {t("addDeal")}
-          </GatedButton>
-        </div>
-      </div>
+          </>
+        }
+      >
+        <GatedButton
+          variant="command"
+          canAct={canCreateDeals}
+          gateReason={tGate("reasons.createDeals")}
+          disabled={!selectedPipelineId || stages.length === 0}
+          onClick={() => handleAddDeal()}
+        >
+          <Plus className="h-4 w-4" />
+          {t("addDeal")}
+        </GatedButton>
+        <GatedButton
+          variant="command"
+          canAct={canEditSettings}
+          gateReason={tGate("reasons.createPipelines")}
+          onClick={() => setNewPipelineOpen(true)}
+        >
+          <Plus className="h-4 w-4" />
+          {t("addPipeline")}
+        </GatedButton>
+      </CommandBar>
 
       {/* Board */}
       {pipelines.length === 0 ? (
@@ -438,7 +438,7 @@ export default function PipelinesPage() {
               value={newPipelineName}
               onChange={(e) => setNewPipelineName(e.target.value)}
               placeholder={t("pipelineNamePlaceholder")}
-              className="mt-2 bg-muted border-border text-foreground"
+              className="mt-2 bg-card border-input text-foreground"
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleCreatePipeline();
               }}

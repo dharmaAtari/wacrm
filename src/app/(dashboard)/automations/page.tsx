@@ -1,5 +1,6 @@
 "use client"
 
+import { CommandBar, PageHeader } from '@/components/layout/page-header';
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -16,7 +17,7 @@ import {
   Users,
   PhoneCall,
   Loader2,
-} from "lucide-react"
+} from "@/components/icons"
 
 import { createClient } from "@/lib/supabase/client"
 import { useCan } from "@/hooks/use-can"
@@ -161,23 +162,18 @@ export default function AutomationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("title")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("subtitle")}
-          </p>
-        </div>
+      <PageHeader title={t("title")} description={t("subtitle")} />
+      <CommandBar>
         <GatedButton
+          variant="command"
           canAct={canCreate}
           gateReason={tGate("reasons.createAutomations")}
           onClick={() => router.push("/automations/new")}
-          className="bg-primary text-primary-foreground hover:bg-primary/90"
         >
           <Plus className="h-4 w-4" />
           {t("create")}
         </GatedButton>
-      </div>
+      </CommandBar>
 
       {showTemplates && (
         <section>

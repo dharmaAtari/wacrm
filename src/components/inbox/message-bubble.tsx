@@ -21,7 +21,7 @@ import {
   Phone,
   Copy,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/icons";
 import { format } from "date-fns";
 import { ReplyQuote } from "./reply-quote";
 import { MessageReactions } from "./message-reactions";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/icons";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -121,7 +121,7 @@ export function InteractiveBuilder({
               maxLength={INTERACTIVE_LIMITS.bodyMaxLength}
               onChange={(e) => setField({ body: e.target.value })}
               placeholder={t("bodyPlaceholder")}
-              className="min-h-20 bg-muted text-foreground"
+              className="min-h-20 bg-card text-foreground"
             />
           </Field>
 
@@ -134,7 +134,7 @@ export function InteractiveBuilder({
                 value={value.header ?? ""}
                 maxLength={INTERACTIVE_LIMITS.headerTextMaxLength}
                 onChange={(e) => setField({ header: e.target.value })}
-                className="bg-muted text-foreground"
+                className="bg-card text-foreground"
               />
             </Field>
             <Field
@@ -145,7 +145,7 @@ export function InteractiveBuilder({
                 value={value.footer ?? ""}
                 maxLength={INTERACTIVE_LIMITS.footerMaxLength}
                 onChange={(e) => setField({ footer: e.target.value })}
-                className="bg-muted text-foreground"
+                className="bg-card text-foreground"
               />
             </Field>
           </div>
@@ -240,7 +240,7 @@ function ButtonsEditor({
                 value={b.id}
                 onChange={(e) => update(i, { id: slugify(e.target.value, `btn_${i + 1}`) })}
                 placeholder={t("idPlaceholder")}
-                className="w-28 bg-muted font-mono text-xs"
+                className="w-28 bg-card font-mono text-xs"
               />
             )}
             <Input
@@ -248,7 +248,7 @@ function ButtonsEditor({
               maxLength={INTERACTIVE_LIMITS.buttonTitleMaxLength}
               onChange={(e) => update(i, { title: e.target.value })}
               placeholder={t("buttonLabelPlaceholder")}
-              className="flex-1 bg-muted"
+              className="flex-1 bg-card"
             />
             <span className="w-10 shrink-0 text-right text-[10px] text-muted-foreground">
               {b.title.length}/{INTERACTIVE_LIMITS.buttonTitleMaxLength}
@@ -346,7 +346,7 @@ function ListEditor({
           value={value.button_label}
           maxLength={INTERACTIVE_LIMITS.buttonTitleMaxLength}
           onChange={(e) => onChange({ ...value, button_label: e.target.value })}
-          className="bg-muted text-foreground"
+          className="bg-card text-foreground"
         />
       </Field>
 
@@ -361,7 +361,7 @@ function ListEditor({
               value={section.title ?? ""}
               onChange={(e) => updateSection(sIdx, { title: e.target.value })}
               placeholder={t("sectionTitlePlaceholder")}
-              className="flex-1 bg-muted text-xs"
+              className="flex-1 bg-card text-xs"
             />
             {sections.length > 1 && (
               <Button
@@ -385,7 +385,7 @@ function ListEditor({
                         updateRow(sIdx, rIdx, { id: slugify(e.target.value, `row_${rIdx + 1}`) })
                       }
                       placeholder={t("idPlaceholder")}
-                      className="w-24 bg-muted font-mono text-xs"
+                      className="w-24 bg-card font-mono text-xs"
                     />
                   )}
                   <Input
@@ -393,7 +393,7 @@ function ListEditor({
                     maxLength={INTERACTIVE_LIMITS.listRowTitleMaxLength}
                     onChange={(e) => updateRow(sIdx, rIdx, { title: e.target.value })}
                     placeholder={t("rowTitlePlaceholder")}
-                    className="flex-1 bg-muted"
+                    className="flex-1 bg-card"
                   />
                   <span className="w-10 shrink-0 text-right text-[10px] text-muted-foreground">
                     {row.title.length}/{INTERACTIVE_LIMITS.listRowTitleMaxLength}
@@ -414,7 +414,7 @@ function ListEditor({
                   maxLength={INTERACTIVE_LIMITS.listRowDescriptionMaxLength}
                   onChange={(e) => updateRow(sIdx, rIdx, { description: e.target.value })}
                   placeholder={t("rowDescriptionPlaceholder")}
-                  className="mt-2 bg-muted text-xs"
+                  className="mt-2 bg-card text-xs"
                 />
               </div>
             ))}

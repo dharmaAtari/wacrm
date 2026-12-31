@@ -200,18 +200,18 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 
 ## Track D: New interface design
 
-Not part of the architecture. The home page design is on [the design canvas](https://claude.ai/artifact/GynbLjTnyfz7LU3uSSGVPx) (private to you) and no app code has changed.
+Not part of the architecture. The home page design is on [the design canvas](https://claude.ai/artifact/GynbLjTnyfz7LU3uSSGVPx) (private to you) and the app now uses it, apart from the items noted below.
 
 - [x] **D.1** Design approved; brand colour is violet (`#7c3aed`). Rules are in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
-- [ ] **D.2** Put colours, radius, type and font into `src/app/globals.css`.
-- [ ] **D.3** Restyle the shared components in `src/components/ui/`.
-- [ ] **D.4** New top bar and single-level sidebar (`src/components/layout/`).
-- [ ] **D.5** New home page (`src/app/(dashboard)/dashboard/page.tsx`, `src/components/dashboard/`).
-- [ ] **D.6** Replace side panels with modals.
-- [ ] **D.7** Apply to the other screens one at a time: inbox, contacts, pipelines, broadcasts, automations, flows, AI agents, settings.
-- [ ] **D.8** Check light, dark and phone width on every screen.
+- [x] **D.2** Put colours, radius, type and font into `src/app/globals.css`.
+- [x] **D.3** Restyle the shared components in `src/components/ui/`.
+- [x] **D.4** New top bar and single-level sidebar (`src/components/layout/`).
+- [ ] **D.5** New home page (`src/app/(dashboard)/dashboard/page.tsx`, `src/components/dashboard/`). Header and command bar done; the "At a glance" panel is not built.
+- [x] **D.6** Replace side panels with modals.
+- [ ] **D.7** Apply to the other screens one at a time: inbox, contacts, pipelines, broadcasts, automations, flows, AI agents, settings. List pages, settings and sign-in are done; detail and builder screens are not.
+- [ ] **D.8** Check light, dark and phone width on every screen. Checked on empty screens only.
 
-D.2 to D.4 are cheapest **before phase 3**, so the new admin and billing screens are built once in the new style.
+D.2 to D.4 are done, so the new admin and billing screens can be built in the new style from the start.
 
 ## Decisions to make
 

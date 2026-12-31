@@ -1,5 +1,6 @@
 "use client";
 
+import { CommandBar, PageHeader } from '@/components/layout/page-header';
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -16,7 +17,7 @@ import {
   HelpCircle,
   UserPlus,
   FileText,
-} from "lucide-react";
+} from "@/components/icons";
 
 import { useTranslations } from "next-intl";
 import { useCan } from "@/hooks/use-can";
@@ -201,20 +202,15 @@ export default function FlowsPage() {
   }
 
   return (
-    <div className="space-y-6 p-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold text-foreground">{t("title")}</h1>
-            <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
-              {t("beta")}
-            </span>
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("description")}
-          </p>
-        </div>
+    <div className="space-y-4">
+      <PageHeader
+        title={t("title")}
+        description={t("description")}
+        badge={<Badge variant="secondary">{t("beta")}</Badge>}
+      />
+      <CommandBar>
         <GatedButton
+          variant="command"
           canAct={canCreate}
           gateReason={tGate("reasons.createFlows")}
           onClick={() => setCreateOpen(true)}
@@ -222,7 +218,7 @@ export default function FlowsPage() {
           <Plus className="h-4 w-4" />
           {t("newFlow")}
         </GatedButton>
-      </header>
+      </CommandBar>
 
       {flows.length === 0 ? (
         <EmptyState
@@ -298,7 +294,7 @@ export default function FlowsPage() {
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder={t("placeholderName")}
-              className="bg-muted"
+              className="bg-card"
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleCreate();
               }}

@@ -25,7 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, AlertTriangle } from 'lucide-react';
+import { Loader2, AlertTriangle } from '@/components/icons';
 import { useTranslations } from 'next-intl';
 
 interface ContactFormProps {
@@ -257,7 +257,7 @@ export function ContactForm({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('namePlaceholder')}
-              className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+              className="bg-card border-input text-foreground placeholder:text-muted-foreground"
             />
           </div>
 
@@ -274,7 +274,7 @@ export function ContactForm({
               }}
               onBlur={checkDuplicate}
               placeholder={t('phonePlaceholder')}
-              className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+              className="bg-card border-input text-foreground placeholder:text-muted-foreground"
             />
             {dupMatch ? (
               <div
@@ -319,7 +319,7 @@ export function ContactForm({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder={t('emailPlaceholder')}
-              className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+              className="bg-card border-input text-foreground placeholder:text-muted-foreground"
             />
           </div>
 
@@ -332,7 +332,7 @@ export function ContactForm({
               value={company}
               onChange={(e) => setCompany(e.target.value)}
               placeholder={t('companyPlaceholder')}
-              className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+              className="bg-card border-input text-foreground placeholder:text-muted-foreground"
             />
           </div>
 

@@ -13,7 +13,7 @@ import {
   Zap,
   AlertTriangle,
   RotateCcw,
-} from 'lucide-react';
+} from '@/components/icons';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslations } from 'next-intl';
@@ -758,7 +758,7 @@ export function WhatsAppConfig() {
                 placeholder={t('phoneNumberIdPlaceholder')}
                 value={phoneNumberId}
                 onChange={(e) => setPhoneNumberId(e.target.value)}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                className="bg-card border-input text-foreground placeholder:text-muted-foreground"
               />
             </div>
 
@@ -768,7 +768,7 @@ export function WhatsAppConfig() {
                 placeholder={t('wabaIdPlaceholder')}
                 value={wabaId}
                 onChange={(e) => setWabaId(e.target.value)}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                className="bg-card border-input text-foreground placeholder:text-muted-foreground"
               />
             </div>
 
@@ -789,7 +789,7 @@ export function WhatsAppConfig() {
                       setTokenEdited(true);
                     }
                   }}
-                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground pr-10"
+                  className="bg-card border-input text-foreground placeholder:text-muted-foreground pr-10"
                 />
                 <button
                   type="button"
@@ -821,7 +821,7 @@ export function WhatsAppConfig() {
                     setVerifyEdited(true);
                   }
                 }}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                className="bg-card border-input text-foreground placeholder:text-muted-foreground"
               />
               <p className="text-xs text-muted-foreground">
                 {hasVerifyToken && !verifyEdited
@@ -844,7 +844,7 @@ export function WhatsAppConfig() {
                 onChange={(e) =>
                   setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
                 }
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground tracking-widest"
+                className="bg-card border-input text-foreground placeholder:text-muted-foreground tracking-widest"
               />
               <p className="text-xs text-muted-foreground leading-relaxed">
                 <span dangerouslySetInnerHTML={{ __html: t('pinHint') }} />
@@ -868,7 +868,7 @@ export function WhatsAppConfig() {
                 <Input
                   readOnly
                   value={webhookUrl}
-                  className="bg-muted border-border text-muted-foreground font-mono text-sm"
+                  className="bg-card border-input text-muted-foreground font-mono text-sm"
                 />
                 <Button
                   variant="outline"

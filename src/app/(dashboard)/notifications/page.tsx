@@ -1,12 +1,13 @@
 "use client";
 
+import { CommandBar, PageHeader } from '@/components/layout/page-header';
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { notificationsAccountFilter } from "@/lib/notifications/unread-count";
 import type { Notification } from "@/types";
-import { Bell, CheckCheck, Loader2, UserPlus } from "lucide-react";
+import { Bell, CheckCheck, Loader2, UserPlus } from "@/components/icons";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -195,16 +196,10 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">{t("title")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("description")}
-          </p>
-        </div>
+      <PageHeader title={t("title")} description={t("description")} />
+      <CommandBar>
         <Button
-          variant="outline"
-          size="sm"
+          variant="command"
           disabled={unreadIds.length === 0 || markingAll}
           onClick={markAllRead}
         >
@@ -215,7 +210,7 @@ export default function NotificationsPage() {
           )}
           {t("markAllRead")}
         </Button>
-      </div>
+      </CommandBar>
 
       {notifications.length === 0 ? (
         <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/40">

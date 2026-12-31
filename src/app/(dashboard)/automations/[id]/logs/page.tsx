@@ -9,7 +9,7 @@ import {
   X,
   ChevronDown,
   ChevronRight,
-} from "lucide-react"
+} from "@/components/icons"
 import { useTranslations } from "next-intl"
 
 import { createClient } from "@/lib/supabase/client"

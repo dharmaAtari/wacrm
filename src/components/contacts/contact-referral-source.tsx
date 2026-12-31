@@ -1,7 +1,7 @@
 'use client';
 
 import { useFormatter, useTranslations } from 'next-intl';
-import { ExternalLink, Megaphone } from 'lucide-react';
+import { ExternalLink, Megaphone } from '@/components/icons';
 import {
   parseReferral,
   safeReferralUrl,

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Loader2, TriangleAlert } from "lucide-react";
+import { Loader2, TriangleAlert } from "@/components/icons";
 
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";

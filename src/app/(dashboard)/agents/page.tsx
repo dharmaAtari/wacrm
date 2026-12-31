@@ -1,8 +1,9 @@
 'use client';
 
+import { PageHeader } from '@/components/layout/page-header';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Bot, Sparkles, Settings2, BarChart3 } from 'lucide-react';
+import { Sparkles, Settings2, BarChart3 } from '@/components/icons';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { AiPlayground } from '@/components/agents/ai-playground';
 import { AiUsageCard } from '@/components/agents/ai-usage';
@@ -40,21 +41,13 @@ export default function AgentsPage() {
 
   return (
     <div>
-      <div className="flex items-center gap-2">
-        <Bot className="h-6 w-6 text-primary" />
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          {t('title')}
-        </h1>
-      </div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {t('description')}
-      </p>
+      <PageHeader title={t('title')} description={t('description')} />
 
       {decided && (
         <Tabs
           value={tab}
           onValueChange={(v) => setTab(v as Tab)}
-          className="mt-6"
+          className="mt-4"
         >
           <TabsList>
             <TabsTrigger value="playground">

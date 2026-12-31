@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { CheckCircle2 } from 'lucide-react'
+import { CheckCircle2 } from '@/components/icons'
 import { useTranslations } from 'next-intl'
 
 import { buttonVariants } from '@/components/ui/button'

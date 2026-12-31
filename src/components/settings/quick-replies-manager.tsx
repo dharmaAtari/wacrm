@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, MessageSquare, Pencil, Plus, Trash2, Zap } from "lucide-react";
+import { Loader2, MessageSquare, Pencil, Plus, Trash2, Zap } from "@/components/icons";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -197,7 +197,7 @@ export function QuickRepliesManager() {
                   value={draft.title}
                   onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                   placeholder={t("namePlaceholder")}
-                  className="bg-muted text-foreground"
+                  className="bg-card text-foreground"
                 />
               </div>
               <div className="flex gap-2">
@@ -217,7 +217,7 @@ export function QuickRepliesManager() {
                   value={draft.content_text}
                   onChange={(e) => setDraft({ ...draft, content_text: e.target.value })}
                   placeholder={t("textPlaceholder")}
-                  className="min-h-28 bg-muted text-foreground"
+                  className="min-h-28 bg-card text-foreground"
                 />
               ) : (
                 <InteractiveBuilder

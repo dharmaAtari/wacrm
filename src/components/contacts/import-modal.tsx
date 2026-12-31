@@ -36,7 +36,7 @@ import {
   XCircle,
   AlertTriangle,
   Tag,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useTranslations } from 'next-intl';
 
 const DEFAULT_TAG_COLOR = '#3b82f6';

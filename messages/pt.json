@@ -816,7 +816,8 @@
         "proposalSent": "Proposta enviada",
         "negotiation": "Negociação",
         "won": "Ganho"
-      }
+      },
+      "title": "Pipelines"
     },
     "board": {
       "dropDealHere": "Solte um negócio aqui",
@@ -1660,7 +1661,12 @@
       "fieldsCount": "{count} {count, plural, =1 {campo personalizado} other {campos personalizados}}",
       "appearance": "modo {mode} · destaque {theme}",
       "yourAccount": "Sua conta",
-      "loading": "Carregando…"
+      "loading": "Carregando…",
+      "profileDesc": "Seu nome e foto",
+      "securityDesc": "Senha e sessões ativas",
+      "quickRepliesDesc": "Respostas salvas para a caixa de entrada",
+      "inboxDesc": "Como as conversas funcionam",
+      "apiDesc": "Chaves para conectar outros sistemas"
     },
     "members": {
       "title": "Membros da equipe",
@@ -2303,7 +2309,8 @@
       "textPlaceholder": "O texto da mensagem a inserir",
       "cancel": "Cancelar",
       "save": "Salvar"
-    }
+    },
+    "back": "Voltar às configurações"
   },
   "SignupPage": {
     "passwordsMismatch": "As senhas não coincidem",

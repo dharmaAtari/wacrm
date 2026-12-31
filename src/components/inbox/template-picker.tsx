@@ -20,7 +20,7 @@ import {
   ChevronRight,
   LayoutTemplate,
   Loader2,
-} from "lucide-react";
+} from "@/components/icons";
 import {
   extractTemplateVariables,
   extractVariableIndices,
@@ -276,7 +276,7 @@ export function TemplatePicker({
                   value={headerText}
                   onChange={(e) => setHeaderText(e.target.value)}
                   placeholder={t("headerValuePlaceholder")}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+                  className="border-input bg-card text-foreground placeholder:text-muted-foreground"
                 />
               </div>
             )}
@@ -291,7 +291,7 @@ export function TemplatePicker({
                     setParams(next);
                   }}
                   placeholder={t("bodyValuePlaceholder", { val: `{{${v}}}` })}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+                  className="border-input bg-card text-foreground placeholder:text-muted-foreground"
                 />
               </div>
             ))}
@@ -309,7 +309,7 @@ export function TemplatePicker({
                     }))
                   }
                   placeholder={t("urlSuffixValuePlaceholder")}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+                  className="border-input bg-card text-foreground placeholder:text-muted-foreground"
                 />
                 <p className="text-[10px] text-muted-foreground break-all">
                   {t("finalUrl", { url: slot.url.replace(/\{\{1\}\}/g, buttonParams[slot.index] || "{{1}}") })}

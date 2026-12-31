@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Upload, Trash2, Mail, CircleAlert } from 'lucide-react';
+import { Loader2, Upload, Trash2, Mail, CircleAlert } from '@/components/icons';
 
 import { createClient } from '@/lib/supabase/client';
 import { mediaProxyUrl } from '@/lib/storage/media-ref';

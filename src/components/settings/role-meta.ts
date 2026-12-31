@@ -4,7 +4,7 @@ import {
   UserCog,
   UserIcon,
   type LucideIcon,
-} from 'lucide-react';
+} from '@/components/icons';
 
 import type { AccountRole } from '@/lib/auth/roles';
 import type { ChipVariant } from './settings-chip';

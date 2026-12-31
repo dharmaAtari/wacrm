@@ -31,7 +31,7 @@ import {
   Plus,
   Trash2,
   UsersRound,
-} from 'lucide-react';
+} from '@/components/icons';
 
 import {
   Avatar,
@@ -426,7 +426,7 @@ export function MembersTab() {
                         }
                       >
                         <SelectTrigger
-                          className="w-32 bg-muted border-border text-foreground"
+                          className="w-32 bg-card border-input text-foreground"
                           disabled={isBusy}
                         >
                           <SelectValue>{tRoles(member.role)}</SelectValue>

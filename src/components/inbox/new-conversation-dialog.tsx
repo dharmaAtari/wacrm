@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { AlertCircle, ChevronRight, Loader2, Search } from "lucide-react";
+import { AlertCircle, ChevronRight, Loader2, Search } from "@/components/icons";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import type { MessageTemplate } from "@/types";
@@ -165,7 +165,7 @@ export function NewConversationDialog({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("searchPlaceholder")}
               aria-label={t("searchPlaceholder")}
-              className="border-border bg-muted pl-9 text-sm text-foreground placeholder:text-muted-foreground"
+              className="border-input bg-card pl-9 text-sm text-foreground placeholder:text-muted-foreground"
             />
           </div>
 

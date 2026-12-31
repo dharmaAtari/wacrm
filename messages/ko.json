@@ -816,7 +816,8 @@
         "proposalSent": "제안서 발송",
         "negotiation": "협상",
         "won": "성사"
-      }
+      },
+      "title": "파이프라인"
     },
     "board": {
       "dropDealHere": "여기에 딜을 놓으세요",
@@ -1660,7 +1661,12 @@
       "fieldsCount": "커스텀 필드 {count}개",
       "appearance": "{mode} 모드 · {theme} 색상",
       "yourAccount": "내 계정",
-      "loading": "불러오는 중…"
+      "loading": "불러오는 중…",
+      "profileDesc": "이름과 사진",
+      "securityDesc": "비밀번호 및 로그인 세션",
+      "quickRepliesDesc": "받은편지함용 저장된 답변",
+      "inboxDesc": "대화 동작 방식",
+      "apiDesc": "다른 시스템 연결용 키"
     },
     "members": {
       "title": "팀원",
@@ -2303,7 +2309,8 @@
       "textPlaceholder": "삽입할 메시지 텍스트",
       "cancel": "취소",
       "save": "저장"
-    }
+    },
+    "back": "설정으로 돌아가기"
   },
   "SignupPage": {
     "passwordsMismatch": "비밀번호가 일치하지 않습니다",

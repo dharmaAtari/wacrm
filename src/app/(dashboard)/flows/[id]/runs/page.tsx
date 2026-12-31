@@ -14,7 +14,7 @@ import {
   PauseCircle,
   ChevronDown,
   ChevronRight,
-} from "lucide-react";
+} from "@/components/icons";
 import { toast } from "sonner";
 import { format, formatDistance } from "date-fns";
 

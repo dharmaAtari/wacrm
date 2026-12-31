@@ -27,7 +27,7 @@ import {
   RefreshCw,
   PanelRightOpen,
   PanelRightClose,
-} from "lucide-react";
+} from "@/components/icons";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";

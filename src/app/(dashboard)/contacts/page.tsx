@@ -1,5 +1,6 @@
 'use client';
 
+import { CommandBar, PageHeader } from '@/components/layout/page-header';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
@@ -49,7 +50,7 @@ import {
   SlidersHorizontal,
   Filter,
   X,
-} from 'lucide-react';
+} from '@/components/icons';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { ImportModal } from '@/components/contacts/import-modal';
@@ -367,47 +368,37 @@ export default function ContactsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {totalCount > 0 ? t('subtitle', { count: totalCount }) : t('subtitleZero')}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {canEditSettings && (
-            <Button
-              variant="outline"
-              onClick={() => setCustomFieldsOpen(true)}
-              className="border-border text-muted-foreground hover:bg-muted"
-            >
-              <SlidersHorizontal className="size-4" />
-              {t('customFieldsBtn')}
-            </Button>
-          )}
-          <GatedButton
-            variant="outline"
-            canAct={canEdit}
-            gateReason={tGate('reasons.addOrImportContacts')}
-            onClick={() => setImportOpen(true)}
-            className="border-border text-muted-foreground hover:bg-muted"
-          >
-            <Upload className="size-4" />
-            {t('importBtn')}
-          </GatedButton>
-          <GatedButton
-            canAct={canEdit}
-            gateReason={tGate('reasons.addOrImportContacts')}
-            onClick={openAddForm}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground"
-          >
-            <Plus className="size-4" />
-            {t('addContactBtn')}
-          </GatedButton>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title={t('title')}
+        description={totalCount > 0 ? t('subtitle', { count: totalCount }) : t('subtitleZero')}
+      />
+      <CommandBar>
+        <GatedButton
+          variant="command"
+          canAct={canEdit}
+          gateReason={tGate('reasons.addOrImportContacts')}
+          onClick={openAddForm}
+        >
+          <Plus className="size-4" />
+          {t('addContactBtn')}
+        </GatedButton>
+        <GatedButton
+          variant="command"
+          canAct={canEdit}
+          gateReason={tGate('reasons.addOrImportContacts')}
+          onClick={() => setImportOpen(true)}
+        >
+          <Upload className="size-4" />
+          {t('importBtn')}
+        </GatedButton>
+        {canEditSettings && (
+          <Button variant="command" onClick={() => setCustomFieldsOpen(true)}>
+            <SlidersHorizontal className="size-4" />
+            {t('customFieldsBtn')}
+          </Button>
+        )}
+      </CommandBar>
 
       {/* Search + tag filter */}
       <div className="space-y-2">
@@ -423,7 +414,7 @@ export default function ContactsPage() {
                 setPage(0);
               }}
               placeholder={t('searchPlaceholder')}
-              className="pl-8 bg-card border-border text-foreground placeholder:text-muted-foreground"
+              className="pl-8 bg-card border-input text-foreground placeholder:text-muted-foreground"
             />
           </div>
 

@@ -10,7 +10,7 @@ import {
   Trophy,
   XCircle,
   Info,
-} from "lucide-react";
+} from "@/components/icons";
 import {
   Tooltip,
   TooltipContent,

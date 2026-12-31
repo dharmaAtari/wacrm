@@ -1,6 +1,6 @@
 'use client';
 
-import { Shield, SlidersHorizontal } from 'lucide-react';
+import { Shield, SlidersHorizontal } from '@/components/icons';
 
 import {
   Card,

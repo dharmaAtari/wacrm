@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, Timer } from "lucide-react";
+import { Loader2, Timer } from "@/components/icons";
 import { useTranslations } from "next-intl";
 
 import { createClient } from "@/lib/supabase/client";

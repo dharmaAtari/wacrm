@@ -152,7 +152,9 @@ docker compose -f docker-compose.supabase.yml run --rm supabase migration up
 docker compose -f docker-compose.supabase.yml run --rm supabase stop
 ```
 
-The first run downloads several gigabytes. From `status`, copy `API URL`,
+The first run downloads several gigabytes and can take 15 minutes or more on
+Windows. If it ends with `container is not ready: unhealthy`, run the start
+command again; a slow first-time setup can exceed the health check. From `status`, copy `API URL`,
 `anon key` and `service_role key` into `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`.
 Ignore the host name in the printed URLs and use `127.0.0.1`.

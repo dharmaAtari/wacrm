@@ -75,7 +75,7 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 
 ## Phase 2: Account states and the write gate (L)
 
-- [ ] **2.1** Write `supabase/migrations/076_account_state.sql` (§6, §7). Existing accounts become `active` on `internal`.
+- [ ] **2.1** Write `supabase/migrations/077_account_state.sql` (§6, §7). Existing accounts become `active` on `internal`.
 - [ ] **2.2** Add `write-gate-checks.sql`, `account-columns-checks.sql` and `account-creation-checks.sql`. *Needs:* 2.1.
 - [ ] **2.3** Create `src/lib/account-state/`: status to "writable" and error code, with unit tests.
 - [ ] **2.4** Add `requireWritable` to `src/lib/auth/account.ts` and `api-context.ts`. *Needs:* 2.3.
@@ -83,13 +83,13 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 - [ ] **2.6** Check that due automations and the flows cron skip suspended organizations.
 - [ ] **2.7** Add `GET /api/account/state`, types in `src/types/index.ts`, and the banners, pending page and cancelled page (`dashboard-shell.tsx`, `use-auth.tsx`).
 - [ ] **2.8** Run the sign-up, invite, remove-member and leave flows again. *Done when:* their tests pass.
-- [ ] **2.9** On the day 076 is applied, review every existing account and fix any that should not be `internal` (decision 22).
+- [ ] **2.9** On the day 077 is applied, review every existing account and fix any that should not be `internal` (decision 22).
 
 **Exit check:** suspending an organization makes it read-only in the browser, dashboard API and public API; cancelled shows only the reactivate page; setting it back restores everything.
 
 ## Phase 3: Admin dashboard and organization creation (L)
 
-- [ ] **3.1** Write `077_platform_admin.sql`.
+- [ ] **3.1** Write `078_platform_admin.sql`.
 - [ ] **3.2** Create `src/lib/auth/platform-admin.ts` with required two-factor login.
 - [ ] **3.3** Protect `/admin`, `/api/admin` and `/api/internal` in `src/proxy.ts`. *Done when:* a non-admin gets 404 on each.
 - [ ] **3.4** Add your own login to `platform_admins` and enrol two-factor.
@@ -103,7 +103,7 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 
 ## Phase 4: Plan limits (M)
 
-- [ ] **4.1** Write `078_plan_limits.sql` and `plan-limits-checks.sql`, including the two-session races.
+- [ ] **4.1** Write `079_plan_limits.sql` and `plan-limits-checks.sql`, including the two-session races.
 - [ ] **4.2** Turn each limit refusal into its own message in `src/lib/account-state/`.
 - [ ] **4.3** Contacts: form, CSV import, `api/v1/contacts`, `lib/api/v1/contacts.ts` (`created_via`), and the webhook's insert marked `inbound` (never refused).
 - [ ] **4.4** Users: invitation create and redeem routes.
@@ -114,7 +114,7 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 
 ## Phase 5: Send gate and opt-out (M)
 
-- [ ] **5.1** Write `079_send_gate.sql` and `send-gate-checks.sql`.
+- [ ] **5.1** Write `080_send_gate.sql` and `send-gate-checks.sql`.
 - [ ] **5.2** Create `src/lib/sending/gate.ts` and `opt-out.ts` with unit tests.
 - [ ] **5.3** Move every send path through the gate: `send-message.ts`, `broadcast-core.ts`, automations and flows `meta-send.ts`, the `react` and `broadcast` routes.
 - [ ] **5.4** Handle STOP and START in the webhook, with one fixed confirmation line (decision 9).
@@ -125,7 +125,7 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 
 ## Phase 6: Queue, worker and broadcasts (L)
 
-- [ ] **6.1** Write `080_jobs_and_inbox.sql` and `jobs-checks.sql`. **Do not apply it yet** (see 6.9).
+- [ ] **6.1** Write `081_jobs_and_inbox.sql` and `jobs-checks.sql`. **Do not apply it yet** (see 6.9).
 - [ ] **6.2** Build `src/lib/jobs/` (claim, heartbeat, retry, time budget) with unit tests.
 - [ ] **6.3** Add `api/internal/tick/route.ts` and `scripts/ticker.mjs`; add the worker to `Dockerfile` and `docker-compose.yml`.
 - [ ] **6.4** Durable inbox: the webhook saves first, processing moves to `src/lib/inbound/`, and the platform verify token is used.
@@ -133,7 +133,7 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 - [ ] **6.6** Add broadcast create, resume and cancel routes; update `api/v1/broadcasts`, `broadcast-core.ts`, `broadcast-resume.ts`.
 - [ ] **6.7** Rewrite `src/hooks/use-broadcast-sending.ts` to use them, behind `features.queue_broadcasts`.
 - [ ] **6.8** Add the `/admin/system` page and the health route.
-- [ ] **6.9** Release in this order: deploy with the flag off, apply 080 **only when the new hook is live**, switch the flag on for your organization, then for others, then delete `api/whatsapp/broadcast/route.ts`.
+- [ ] **6.9** Release in this order: deploy with the flag off, apply 081 **only when the new hook is live**, switch the flag on for your organization, then for others, then delete `api/whatsapp/broadcast/route.ts`.
 - [ ] **6.10** Add the durability, broadcast, fairness and worker-crash tests (§17.4).
 
 **Exit check:** a 200-recipient broadcast finishes with every browser closed and survives a restart without a double send; no incoming message is lost when the web container is killed.
@@ -153,7 +153,7 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 
 ## Phase 8: Lifecycle, email and manual payment (L)
 
-- [ ] **8.1** Write `081_billing.sql` and `billing-checks.sql`.
+- [ ] **8.1** Write `082_billing.sql` and `billing-checks.sql`.
 - [ ] **8.2** Build `src/lib/email/` and the email job handler.
 - [ ] **8.3** Lifecycle, usage-reconcile and prune jobs: reminders, trial end, `past_due`, suspension after 7 days.
 - [ ] **8.4** `lib/billing/invoice.ts` with tax split and financial-year tests. *Needs:* 0.3.
@@ -167,7 +167,7 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 
 ## Phase 9: Export and delete (M)
 
-- [ ] **9.1** Write `082_account_deletion.sql` and create the private `exports` bucket.
+- [ ] **9.1** Write `083_account_deletion.sql` and create the private `exports` bucket.
 - [ ] **9.2** Export job, admin route and button; works for suspended and cancelled organizations.
 - [ ] **9.3** Delete job, admin route and button.
 - [ ] **9.4** Test both. *Done when:* an export holds only that organization; after deletion no row, file or login remains, but invoices, payments and audit records do.
@@ -183,7 +183,7 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 
 ## Phase 11: Embedded Signup, after Meta approves (L)
 
-- [ ] **11.1** Write `083_whatsapp_embedded_signup.sql`.
+- [ ] **11.1** Write `084_whatsapp_embedded_signup.sql`.
 - [ ] **11.2** `api/whatsapp/embedded-signup/complete/route.ts`, sharing a helper with the existing config route.
 - [ ] **11.3** "Connect WhatsApp" button; allow Meta's script in `next.config.ts`.
 - [ ] **11.4** Token-check job that records `token_status`.
@@ -239,4 +239,4 @@ Each has the architecture's recommendation (§20), so work is not blocked while 
 | 19 | Your food business on production? | Yes, on the `internal` plan, through the public API | Phase 8 |
 | 20 | Other platform admins | Nobody at first | Phase 3 |
 | 21 | Looking at customer data | Only when they invite you | 0.4 |
-| 22 | Existing accounts at migration 076 | All `active` on `internal`, review same day | 2.9 |
+| 22 | Existing accounts at migration 077 | All `active` on `internal`, review same day | 2.9 |

@@ -99,6 +99,8 @@ The type is `SupabaseClient`. Where that surfaces type errors in the two routes,
 
 ### Task 5: Function grants check
 
+**Delivered** together with migration `076_close_function_access.sql`, which the owner approved after this check found functions open to browser roles. The check also covers trigger functions, new functions, unused write grants and behaviour as real roles.
+
 **Files:** create `supabase/ci/function-grants-checks.sql`; add its step to the same workflow.
 
 **Test cases**

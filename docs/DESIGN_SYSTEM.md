@@ -2,7 +2,7 @@
 
 Every screen, component and modal follows this file. If something you need is not covered, extend this file first, then build.
 
-- **Visual reference:** the [design canvas](https://claude.ai/artifact/GynbLjTnyfz7LU3uSSGVPx) (private to the owner). Offline copies of the screens are in [design/screens/](design/screens/).
+- **Visual reference:** the [design canvas](https://claude.ai/artifact/GynbLjTnyfz7LU3uSSGVPx) (private to the owner). It holds all 204 screens in light, and the main ones in dark.
 - **Basis:** a Fluent-style business UI. Radius, spacing, type scale, shadows and greys follow Microsoft's open-source Fluent 2 tokens (MIT). The brand color, font and layout choices below are Fgito's own.
 
 ## Never

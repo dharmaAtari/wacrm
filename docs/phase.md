@@ -14,6 +14,7 @@ This file turns [SAAS_ARCHITECTURE.md](SAAS_ARCHITECTURE.md) section 18 into tas
 
 | Phase | What you get | Size | Needs | Milestone |
 | --- | --- | --- | --- | --- |
+| R | Fix the review findings | M | – | |
 | 0 | Domain, Meta verification, legal and tax answers | runs alongside | – | |
 | 1 | Safety baseline and CI | M | – | |
 | 2 | Account states and the write gate | L | 1 | |
@@ -28,6 +29,23 @@ This file turns [SAAS_ARCHITECTURE.md](SAAS_ARCHITECTURE.md) section 18 into tas
 | 11 | Embedded Signup | L | Meta approval | Customers connect by themselves |
 | 12 | Scale | L | real load | |
 | D | New interface design (separate track) | – | your approval | |
+
+---
+
+## Phase R: Fix the review findings (before phase 1)
+
+From [reviews/README.md](reviews/README.md). Each needs a test where one is practical.
+
+- [ ] **R.1** Give the message composer a per-conversation key, so drafts cannot follow to another customer.
+- [ ] **R.2** Correct the "Delete pipeline" warning in all four languages.
+- [ ] **R.3** Stop contact notes and older messages landing on the wrong chat.
+- [ ] **R.4** Stop the embeddings key being deleted when its field is focused.
+- [ ] **R.5** Warn that deleting a contact deletes its chat history.
+- [ ] **R.6** Escape formulas in CSV exports.
+- [ ] **R.7** Keep processing a webhook batch after one bad item; add timeouts to Meta calls.
+- [ ] **R.8** Store a time zone for out-of-office; do not add different currencies together.
+- [ ] **R.9** Make something call the scheduled jobs until the phase 6 worker exists.
+- [ ] **R.10** Go through the remaining medium findings and mark each: fix now, later, or accept.
 
 ---
 

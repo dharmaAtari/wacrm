@@ -119,7 +119,9 @@ export async function POST(request: Request) {
         .eq('account_id', accountId)
         .eq('user_id', rawHandoff)
         .maybeSingle()
-      if (!member) return bad(t('ai.handoffNotMember'))
+      if (!member) {
+        return NextResponse.json({ error: t('ai.handoffNotMember') }, { status: 404 })
+      }
       handoffAgentId = rawHandoff
     }
 

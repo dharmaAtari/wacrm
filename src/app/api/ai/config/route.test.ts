@@ -28,6 +28,10 @@ vi.mock('@/lib/auth/account', () => ({
         select: () => ({
           eq: () => ({
             maybeSingle: async () => ({ data: h.stored, error: null }),
+            // The member lookup filters by account and user: no row.
+            eq: () => ({
+              maybeSingle: async () => ({ data: null, error: null }),
+            }),
           }),
         }),
         update: (patch: Record<string, unknown>) => ({
@@ -152,5 +156,22 @@ describe('POST /api/ai/config stored key reuse', () => {
       { provider: 'openai_compatible', apiKey: 'new-key', baseUrl: 'https://1.1.1.1/v1' },
     ])
     expect(h.updates[0]).toMatchObject({ base_url: 'https://1.1.1.1/v1', api_key: 'enc:new-key' })
+  })
+})
+
+describe('POST /api/ai/config handoff target', () => {
+  it('answers 404 for a user who is not in the account, before any provider call', async () => {
+    h.stored = null
+
+    const response = await post({
+      provider: 'openai',
+      model: 'm',
+      api_key: 'sk-test',
+      handoff_agent_id: 'user-of-another-account',
+    })
+
+    expect(response.status).toBe(404)
+    expect(h.validateCalls).toEqual([])
+    expect(h.updates).toEqual([])
   })
 })

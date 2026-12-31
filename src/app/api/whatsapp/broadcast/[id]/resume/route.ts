@@ -75,6 +75,17 @@ export async function POST(
     // UPDATE, so exactly one caller wins.
     const claimed = await claimBroadcastDelivery(supabase, accountId, id);
     if (!claimed) {
+      // The claim also fails for an id this account does not have, which
+      // must not read as a campaign of its own that is busy.
+      const { data: own } = await supabase
+        .from('broadcasts')
+        .select('id')
+        .eq('id', id)
+        .eq('account_id', accountId)
+        .maybeSingle();
+      if (!own) {
+        return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
+      }
       return NextResponse.json(
         {
           error:

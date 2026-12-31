@@ -55,3 +55,73 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    # A throwaway Supabase on the runner and a built app in front of it.
+    # No repository secrets: the Supabase keys are the local ones the CLI
+    # generates, and the two app secrets are placeholders.
+    env:
+      INTEGRATION_APP_URL: http://localhost:5600
+      ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
+      META_APP_SECRET: 'ci-dummy-meta-secret'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          # Pinned to the version migrations.yml uses.
+          version: 2.113.0
+
+      # stdout lists the keys, so it is dropped; errors still show.
+      - name: Start Supabase
+        run: supabase start > /dev/null
+
+      - name: Reset the throwaway database
+        run: supabase db reset --local --no-seed
+
+      # Before the build: NEXT_PUBLIC_* values are compiled into the app.
+      - name: Pass the local Supabase settings on
+        run: |
+          status=$(supabase status -o env \
+            --override-name api.url=NEXT_PUBLIC_SUPABASE_URL \
+            --override-name auth.anon_key=NEXT_PUBLIC_SUPABASE_ANON_KEY \
+            --override-name auth.service_role_key=SUPABASE_SERVICE_ROLE_KEY)
+          for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY; do
+            value=$(printf '%s\n' "$status" | sed -n "s/^$name=\"\(.*\)\"\$/\1/p")
+            if [ -z "$value" ]; then
+              echo "supabase status gave no $name" >&2
+              exit 1
+            fi
+            case $name in *_KEY) echo "::add-mask::$value" ;; esac
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Build
+        run: npm run build
+
+      - name: Start the app
+        run: |
+          npm run start -- --port 5600 > app.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            curl -fs -o /dev/null "$INTEGRATION_APP_URL/login" && exit 0
+            sleep 2
+          done
+          cat app.log
+          exit 1
+
+      - name: Test
+        run: npm run test:integration

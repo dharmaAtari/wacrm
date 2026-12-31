@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const createClient = vi.hoisted(() => vi.fn())
 vi.mock('@supabase/supabase-js', () => ({ createClient }))
@@ -85,10 +85,17 @@ const SRC = fileURLToPath(new URL('../../', import.meta.url))
 const ADMIN = 'lib/supabase/admin.ts'
 
 // Known since before this guard: browser components import meta-api.ts for
-// its limits and types, and it imports media-access.ts, which uses the
-// service role. No key reaches the browser (the variable is not public),
-// but the code is bundled. Remove this once meta-api.ts is split.
-const KNOWN_PATH = 'lib/whatsapp/meta-api.ts'
+// its limits and types, and meta-api.ts imports media-access.ts, which uses
+// the service role. The import path exists, and keeping the server code out
+// of the browser relies on the bundler removing it. No key can reach the
+// browser (the variable is not public). Remove this once meta-api.ts is split.
+const KNOWN_IMPORT = {
+  from: 'lib/whatsapp/meta-api.ts',
+  to: 'lib/storage/media-access.ts',
+}
+
+// Reading and parsing all of src/ can pass the 5 s default under load.
+const TREE_TIMEOUT = 30_000
 
 /** Every non-test TypeScript file under src/, keyed by its path from src/. */
 function sourceFiles(): Map<string, string> {
@@ -105,8 +112,8 @@ function parse(path: string, source: string) {
   return ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
 }
 
-function isClientFile(path: string, source: string): boolean {
-  for (const statement of parse(path, source).statements) {
+function isClientFile(file: ts.SourceFile): boolean {
+  for (const statement of file.statements) {
     if (!ts.isExpressionStatement(statement)) return false
     if (!ts.isStringLiteral(statement.expression)) return false
     if (statement.expression.text === 'use client') return true
@@ -115,7 +122,7 @@ function isClientFile(path: string, source: string): boolean {
 }
 
 /** Module names a file pulls into its bundle (type-only imports do not). */
-function runtimeImports(path: string, source: string): string[] {
+function runtimeImports(file: ts.SourceFile): string[] {
   const names: string[] = []
   const visit = (node: ts.Node) => {
     let specifier: ts.Node | undefined
@@ -132,7 +139,7 @@ function runtimeImports(path: string, source: string): string[] {
     if (specifier && ts.isStringLiteral(specifier)) names.push(specifier.text)
     ts.forEachChild(node, visit)
   }
-  visit(parse(path, source))
+  visit(file)
   return names
 }
 
@@ -151,36 +158,49 @@ function resolveImport(
     .find((candidate) => files.has(candidate))
 }
 
+type Tree = Map<string, { client: boolean; imports: string[] }>
+
+/** Each file parsed once: whether it is a client file, and what it imports. */
+function parseTree(files: Map<string, string>): Tree {
+  return new Map(
+    [...files].map(([path, source]) => {
+      const file = parse(path, source)
+      const imports = runtimeImports(file)
+        .map((name) => resolveImport(path, name, files))
+        .filter((target) => target !== undefined)
+      return [path, { client: isClientFile(file), imports }]
+    }),
+  )
+}
+
 /** `use client` files that reach the service-role module, directly or not. */
 function clientImportersOfAdmin(
-  files: Map<string, string>,
-  notThrough?: string,
+  tree: Tree,
+  except?: typeof KNOWN_IMPORT,
 ): string[] {
-  // Parsed once: many client files share the same imports.
-  const imports = new Map<string, string[]>()
-  const importsOf = (path: string) => {
-    let names = imports.get(path)
-    if (!names) imports.set(path, (names = runtimeImports(path, files.get(path)!)))
-    return names
-  }
   const reaches = (start: string) => {
     const seen = new Set([start])
     for (const path of seen) {
-      if (path === notThrough) continue
-      for (const name of importsOf(path)) {
-        const target = resolveImport(path, name, files)
-        if (target) seen.add(target)
+      for (const target of tree.get(path)!.imports) {
+        if (path === except?.from && target === except.to) continue
+        seen.add(target)
       }
     }
     return seen.has(ADMIN)
   }
-  return [...files]
-    .filter(([path, source]) => isClientFile(path, source) && reaches(path))
+  return [...tree]
+    .filter(([path, file]) => file.client && reaches(path))
     .map(([path]) => path)
 }
 
 describe('service-role source guards', () => {
-  const files = sourceFiles()
+  let files: Map<string, string>
+  let tree: Tree
+
+  beforeAll(() => {
+    files = sourceFiles()
+    tree = parseTree(files)
+  }, TREE_TIMEOUT)
 
   it('reads the service-role key in one file only', () => {
     expect(existsSync(SRC) && statSync(SRC).isDirectory()).toBe(true)
@@ -191,7 +211,7 @@ describe('service-role source guards', () => {
       .map(([path]) => path)
 
     expect(mentioning).toEqual([ADMIN])
-  })
+  }, TREE_TIMEOUT)
 
   it('catches a client file that imports the module, directly or through another', () => {
     const fixture = new Map([
@@ -204,21 +224,33 @@ describe('service-role source guards', () => {
       ['server.ts', "import { supabaseAdmin } from '@/lib/supabase/admin'"],
     ])
 
-    expect(clientImportersOfAdmin(fixture)).toEqual([
+    expect(clientImportersOfAdmin(parseTree(fixture))).toEqual([
       'direct.tsx',
       'indirect.tsx',
       'lazy.tsx',
     ])
   })
 
+  it('excepts only the one known import, not everything behind meta-api', () => {
+    const fixture = new Map([
+      [ADMIN, 'export const supabaseAdmin = () => null'],
+      ['lib/whatsapp/meta-api.ts', "import '@/lib/storage/media-access'\nimport './other'"],
+      ['lib/storage/media-access.ts', "import '@/lib/supabase/admin'"],
+      ['lib/whatsapp/other.ts', "import '@/lib/supabase/admin'"],
+      ['page.tsx', "'use client'\nimport '@/lib/whatsapp/meta-api'"],
+    ])
+
+    expect(clientImportersOfAdmin(parseTree(fixture), KNOWN_IMPORT)).toEqual(['page.tsx'])
+  })
+
   it('has no client file that imports the module', () => {
-    const clientFiles = [...files].filter(([path, source]) => isClientFile(path, source))
+    const clientFiles = [...tree.values()].filter((file) => file.client)
     expect(clientFiles.length).toBeGreaterThan(30)
 
-    expect(clientImportersOfAdmin(files, KNOWN_PATH)).toEqual([])
-  })
+    expect(clientImportersOfAdmin(tree, KNOWN_IMPORT)).toEqual([])
+  }, TREE_TIMEOUT)
 
-  it('still needs its one known path', () => {
-    expect(clientImportersOfAdmin(files)).not.toEqual([])
-  })
+  it('still needs its one known exception', () => {
+    expect(clientImportersOfAdmin(tree)).not.toEqual([])
+  }, TREE_TIMEOUT)
 })

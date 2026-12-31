@@ -8,6 +8,9 @@ import {
   resumePendingExecution,
 } from '@/lib/automations/engine'
 import type { AutomationContext } from '@/lib/automations/engine'
+import { getT } from '@/lib/i18n/translate'
+
+const t = getT('Api')
 
 /**
  * Drain due `automation_pending_executions` rows. Meant to be hit
@@ -43,7 +46,10 @@ export async function GET(request: Request) {
 
   const { data: due, error } = await loadDueExecutions(new Date().toISOString())
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('[automations-cron]', error.message)
+    return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
+  }
   if (!due || due.length === 0) return NextResponse.json({ processed: 0, expired, requeued })
 
   let processed = 0

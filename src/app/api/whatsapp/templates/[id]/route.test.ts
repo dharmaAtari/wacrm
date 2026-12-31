@@ -221,3 +221,26 @@ describe('PATCH category changes', () => {
     )
   })
 })
+
+describe('an unexpected failure', () => {
+  it.each([
+    ['PATCH', () => patchTemplate()],
+    [
+      'DELETE',
+      () => DELETE(new Request('http://localhost/', { method: 'DELETE' }), { params }),
+    ],
+  ])('%s answers 500 without the error text', async (_, call) => {
+    callerRole = 'admin'
+    templateRow = TEMPLATE
+    __resetRateLimitForTests()
+    const { decrypt } = await import('@/lib/whatsapp/encryption')
+    vi.mocked(decrypt).mockImplementationOnce(() => {
+      throw new Error('internal detail')
+    })
+
+    const response = await call()
+
+    expect(response.status).toBe(500)
+    expect(await response.text()).not.toContain('internal detail')
+  })
+})

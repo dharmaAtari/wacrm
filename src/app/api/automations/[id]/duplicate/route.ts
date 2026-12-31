@@ -37,7 +37,10 @@ export async function POST(
     .eq('id', id)
     .eq('account_id', accountId)
     .maybeSingle()
-  if (origErr) return NextResponse.json({ error: origErr.message }, { status: 500 })
+  if (origErr) {
+    console.error('[POST /api/automations/:id/duplicate]', origErr.message)
+    return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
+  }
   if (!original) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
 
   const { data: copy, error: copyErr } = await admin
@@ -58,7 +61,8 @@ export async function POST(
     .select()
     .single()
   if (copyErr || !copy) {
-    return NextResponse.json({ error: copyErr?.message ?? t('automations.copyFailed') }, { status: 500 })
+    console.error('[POST /api/automations/:id/duplicate]', copyErr?.message)
+    return NextResponse.json({ error: t('automations.copyFailed') }, { status: 500 })
   }
 
   const stepsError = await copySteps(id, copy.id).catch((err: Error) => err.message)

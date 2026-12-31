@@ -219,6 +219,9 @@ interface CapturedWrites {
  * object serves `.single()` lookups and the bare `select().eq().eq()`
  * the template resolver uses.
  */
+/** Set to make saving the sent message fail. */
+let messageSaveError: string | null = null;
+
 function sendPathDb(
   templateRows: unknown[],
   captured: CapturedWrites,
@@ -254,6 +257,9 @@ function sendPathDb(
           }
           if (table === 'whatsapp_config') return { data: config, error: null };
           if (table === 'messages') {
+            if (messageSaveError) {
+              return { data: null, error: { message: messageSaveError } };
+            }
             return { data: { id: 'msg-1' }, error: null };
           }
           return { data: null, error: null };
@@ -555,5 +561,21 @@ describe('sendMessageToConversation — reply target outside the conversation', 
       })
     ).rejects.toMatchObject({ status: 404, code: 'not_found' });
     expect(vi.mocked(sendTextMessage)).not.toHaveBeenCalled();
+  });
+});
+
+describe('sendMessageToConversation — the sent message cannot be saved', () => {
+  it('says so without the database error', async () => {
+    messageSaveError = 'relation secret_table does not exist';
+
+    const error = await sendMessageToConversation(sendPathDb([], {}), 'acct-1', {
+      conversationId: 'cv-1',
+      messageType: 'text',
+      contentText: 'hi',
+    }).catch((err: Error) => err);
+    messageSaveError = null;
+
+    expect((error as Error).message).toContain('failed to save');
+    expect((error as Error).message).not.toContain('secret_table');
   });
 });

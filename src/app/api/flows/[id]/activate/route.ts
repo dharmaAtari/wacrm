@@ -119,7 +119,8 @@ export async function POST(
     .select()
     .maybeSingle()
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error('[POST /api/flows/:id/activate]', error.message)
+    return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
 
   if (status !== 'active') {

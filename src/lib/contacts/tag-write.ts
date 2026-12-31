@@ -76,9 +76,8 @@ export async function addContactTagIfAbsent(
 
   if (error?.code === '23505') return false;
   if (error) {
-    throw new ContactTagWriteError(
-      t('tags.addFailed', { message: error.message })
-    );
+    console.error('[contacts/tag-write] add failed:', error.message);
+    throw new ContactTagWriteError(t('tags.addFailed'));
   }
   return true;
 }
@@ -96,8 +95,7 @@ export async function removeContactTag(
     .eq('tag_id', input.tagId);
 
   if (error) {
-    throw new ContactTagWriteError(
-      t('tags.removeFailed', { message: error.message })
-    );
+    console.error('[contacts/tag-write] remove failed:', error.message);
+    throw new ContactTagWriteError(t('tags.removeFailed'));
   }
 }

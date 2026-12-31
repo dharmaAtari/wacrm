@@ -50,10 +50,16 @@ export async function stepIdsTakenElsewhere(
     .from('automation_steps')
     .select('id, automation_id')
     .in('id', ids)
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(failed(error))
   return ((data ?? []) as { automation_id: string }[]).some(
     (r) => r.automation_id !== automationId,
   )
+}
+
+/** Logs a database failure and returns text that does not name it. */
+function failed(error: { message: string }): string {
+  console.error('[automations/steps-tree]', error.message)
+  return 'automation steps: database request failed'
 }
 
 export async function replaceSteps(
@@ -65,7 +71,7 @@ export async function replaceSteps(
     .from('automation_steps')
     .select('id')
     .eq('automation_id', automationId)
-  if (loadErr) return loadErr.message
+  if (loadErr) return failed(loadErr)
   const existingIds = new Set(((existing ?? []) as { id: string }[]).map((r) => r.id))
 
   const rows = flattenSteps(automationId, input ?? [])
@@ -74,13 +80,13 @@ export async function replaceSteps(
 
   if (added.length > 0) {
     const { error } = await admin.from('automation_steps').insert(added)
-    if (error) return error.message
+    if (error) return failed(error)
   }
   if (kept.length > 0) {
     const { error } = await admin
       .from('automation_steps')
       .upsert(kept, { onConflict: 'id' })
-    if (error) return error.message
+    if (error) return failed(error)
   }
 
   const keptIds = new Set(rows.map((r) => r.id))
@@ -91,7 +97,7 @@ export async function replaceSteps(
       .delete()
       .eq('automation_id', automationId)
       .in('id', removedIds)
-    if (error) return error.message
+    if (error) return failed(error)
   }
   return null
 }
@@ -104,7 +110,7 @@ export async function insertSteps(
   const rows = flattenSteps(automationId, input)
   if (rows.length === 0) return null
   const { error } = await supabaseAdmin().from('automation_steps').insert(rows)
-  return error?.message ?? null
+  return error ? failed(error) : null
 }
 
 function withoutIds(steps: BuilderStepInput[]): BuilderStepInput[] {
@@ -207,7 +213,7 @@ export async function loadStepsTree(automationId: string): Promise<BuilderStepNo
     .eq('automation_id', automationId)
     .order('position', { ascending: true })
 
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(failed(error))
   const rows = (data ?? []) as DbStep[]
 
   const byId = new Map<string, BuilderStepNode>()

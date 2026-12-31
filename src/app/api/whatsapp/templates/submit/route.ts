@@ -239,12 +239,13 @@ export async function POST(request: Request) {
     )
 
     if (saveErr) {
+      console.error('[templates/submit] local save failed:', saveErr.message)
       // The submit succeeded on Meta's side but we failed to persist
       // locally. That's a data-drift state — surface the meta_template_id
       // so the user can recover via "Sync from Meta".
       return NextResponse.json(
         {
-          error: t('templates.submittedSaveFailed', { message: saveErr.message }),
+          error: t('templates.submittedSaveFailed'),
           meta_template_id: metaTemplateId,
         },
         { status: 500 },
@@ -270,8 +271,7 @@ export async function POST(request: Request) {
     console.error('Error submitting template:', error)
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : t('templates.submitFailed'),
+        error: t('templates.submitFailed'),
       },
       { status: 500 },
     )

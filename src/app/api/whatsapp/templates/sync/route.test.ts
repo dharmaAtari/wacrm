@@ -149,3 +149,17 @@ describe('POST /api/whatsapp/templates/sync', () => {
     expect(templateUpdates[0].id).toBe('newest')
   })
 })
+
+describe('an unexpected failure', () => {
+  it('answers 500 without the error text', async () => {
+    const { decrypt } = await import('@/lib/whatsapp/encryption')
+    vi.mocked(decrypt).mockImplementationOnce(() => {
+      throw new Error('internal detail')
+    })
+
+    const response = await POST()
+
+    expect(response.status).toBe(500)
+    expect(await response.text()).not.toContain('internal detail')
+  })
+})

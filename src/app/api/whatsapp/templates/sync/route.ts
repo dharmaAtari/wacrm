@@ -175,6 +175,13 @@ export async function POST() {
       nextUrl = metaBody.paging?.next ?? null
     }
 
+    // Inside the loop `t` is a Meta template, so translate here.
+    const saveFailed = t('common.internalServerError')
+    const failed = (cause: { message: string }) => {
+      console.error('[templates/sync] local save failed:', cause.message)
+      return saveFailed
+    }
+
     let inserted = 0
     let updated = 0
     const errors: { name: string; language: string; message: string }[] = []
@@ -232,7 +239,7 @@ export async function POST() {
         errors.push({
           name: t.name,
           language: t.language,
-          message: lookupErr.message,
+          message: failed(lookupErr),
         })
         continue
       }
@@ -246,7 +253,7 @@ export async function POST() {
           errors.push({
             name: t.name,
             language: t.language,
-            message: updErr.message,
+            message: failed(updErr),
           })
         } else {
           updated++
@@ -259,7 +266,7 @@ export async function POST() {
           errors.push({
             name: t.name,
             language: t.language,
-            message: insErr.message,
+            message: failed(insErr),
           })
         } else {
           inserted++
@@ -287,8 +294,7 @@ export async function POST() {
     console.error('Error syncing WhatsApp templates:', error)
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : t('templates.syncFailed'),
+        error: t('templates.syncFailed'),
       },
       { status: 500 },
     )

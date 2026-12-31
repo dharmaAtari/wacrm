@@ -192,3 +192,18 @@ describe('POST /api/whatsapp/templates/submit', () => {
     expect(writes[0].row).toMatchObject({ status: 'DRAFT', user_id: 'user-1' })
   })
 })
+
+describe('an unexpected failure', () => {
+  it('answers 500 without the error text', async () => {
+    vi.stubEnv('WHATSAPP_TEMPLATES_DRY_RUN', 'false')
+    const { decrypt } = await import('@/lib/whatsapp/encryption')
+    vi.mocked(decrypt).mockImplementationOnce(() => {
+      throw new Error('internal detail')
+    })
+
+    const response = await submit()
+
+    expect(response.status).toBe(500)
+    expect(await response.text()).not.toContain('internal detail')
+  })
+})

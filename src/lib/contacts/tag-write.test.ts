@@ -108,7 +108,20 @@ describe('addContactTagIfAbsent', () => {
       insertError: { code: '42501', message: 'permission denied' },
     });
     await expect(addContactTagIfAbsent(db, input)).rejects.toThrow(
-      'Failed to add contact tag: permission denied'
+      'Failed to add contact tag.'
     );
   });
 });
+
+describe('a failed tag write', () => {
+  it('does not name the database error', async () => {
+    const db = fakeDb({
+      insertData: null,
+      insertError: { code: 'XX000', message: 'relation secret_table does not exist' },
+    })
+
+    const error = await addContactTagIfAbsent(db, input).catch((err: Error) => err)
+
+    expect((error as Error).message).not.toContain('secret_table')
+  })
+})

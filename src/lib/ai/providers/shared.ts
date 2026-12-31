@@ -49,8 +49,8 @@ export function toNetworkError(err: unknown): AiError {
       status: 504,
     })
   }
-  const msg = err instanceof Error ? err.message : String(err)
-  return new AiError(t('ai.unreachable', { message: msg }), {
+  console.error('[ai] provider request failed:', err instanceof Error ? err.message : err)
+  return new AiError(t('ai.unreachable'), {
     code: 'network_error',
     status: 502,
   })

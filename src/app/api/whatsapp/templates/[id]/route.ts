@@ -209,9 +209,10 @@ export async function PATCH(request: Request, context: TemplateIdContext) {
       .single()
 
     if (updErr) {
+      console.error('[templates] local save of an edit failed:', updErr.message)
       return NextResponse.json(
         {
-          error: t('templates.editedSaveFailed', { message: updErr.message }),
+          error: t('templates.editedSaveFailed'),
         },
         { status: 500 },
       )
@@ -229,8 +230,7 @@ export async function PATCH(request: Request, context: TemplateIdContext) {
     console.error('Error editing template:', error)
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : t('templates.editFailed'),
+        error: t('templates.editFailed'),
       },
       { status: 500 },
     )
@@ -289,9 +289,10 @@ export async function DELETE(_request: Request, context: TemplateIdContext) {
       .eq('id', id)
       .eq('account_id', accountId)
     if (delErr) {
+      console.error('[templates] local delete failed:', delErr.message)
       return NextResponse.json(
         {
-          error: t('templates.deletedLocalFailed', { message: delErr.message }),
+          error: t('templates.deletedLocalFailed'),
         },
         { status: 500 },
       )
@@ -305,8 +306,7 @@ export async function DELETE(_request: Request, context: TemplateIdContext) {
     console.error('Error deleting template:', error)
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : t('templates.deleteFailed'),
+        error: t('templates.deleteFailed'),
       },
       { status: 500 },
     )

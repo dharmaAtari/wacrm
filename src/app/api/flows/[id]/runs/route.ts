@@ -56,7 +56,8 @@ export async function GET(
     .order('started_at', { ascending: false })
     .limit(50)
   if (runsErr) {
-    return NextResponse.json({ error: runsErr.message }, { status: 500 })
+    console.error('[GET /api/flows/:id/runs]', runsErr.message)
+    return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
 
   const runIds = (runs ?? []).map((r) => (r as { id: string }).id)

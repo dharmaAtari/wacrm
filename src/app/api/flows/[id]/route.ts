@@ -161,7 +161,8 @@ export async function PUT(
       p_flow: flowPatch,
     })
     if (graphErr) {
-      return NextResponse.json({ error: graphErr.message }, { status: 500 })
+      console.error('[PUT /api/flows/:id]', graphErr.message)
+      return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
     }
   } else {
     const { error: updErr } = await admin
@@ -170,7 +171,8 @@ export async function PUT(
       .eq('id', id)
       .eq('account_id', accountId)
     if (updErr) {
-      return NextResponse.json({ error: updErr.message }, { status: 500 })
+      console.error('[PUT /api/flows/:id]', updErr.message)
+      return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
     }
   }
 
@@ -272,7 +274,8 @@ export async function DELETE(
     .eq('id', id)
     .eq('account_id', accountId)
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    console.error('[DELETE /api/flows/:id]', error.message)
+    return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
   return NextResponse.json({ ok: true })
 }

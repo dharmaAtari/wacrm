@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   existingIds: [] as string[],
+  failWith: null as string | null,
   calls: [] as { type: string; payload?: unknown; filters: [string, string, unknown][] }[],
 }));
 
@@ -18,7 +19,8 @@ vi.mock("./admin-client", () => {
       then: (onF: (v: unknown) => unknown) => {
         h.calls.push(op);
         const data = op.type === "select" ? h.existingIds.map((id) => ({ id, automation_id: "auto1" })) : null;
-        return Promise.resolve({ data, error: null }).then(onF);
+        const error = h.failWith ? { message: h.failWith } : null;
+        return Promise.resolve({ data, error }).then(onF);
       },
     };
     return b;
@@ -26,7 +28,7 @@ vi.mock("./admin-client", () => {
   return { supabaseAdmin: () => ({ from: () => builder() }) };
 });
 
-import { flattenSteps, replaceSteps, stepIdsTakenElsewhere } from "./steps-tree";
+import { flattenSteps, insertSteps, loadStepsTree, replaceSteps, stepIdsTakenElsewhere } from "./steps-tree";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -35,6 +37,7 @@ const FRESH = "44444444-4444-4444-8444-444444444444";
 
 beforeEach(() => {
   h.existingIds = [];
+  h.failWith = null;
   h.calls = [];
 });
 
@@ -121,5 +124,26 @@ describe("stepIdsTakenElsewhere", () => {
     h.existingIds = [];
     expect(await stepIdsTakenElsewhere(steps, null)).toBe(false);
     expect(writes()).toEqual([]);
+  });
+});
+
+describe("a database failure", () => {
+  it("is not named in what the callers get back", async () => {
+    h.failWith = "relation secret_table does not exist";
+    const step = [{ step_type: "send_message", step_config: {} }];
+
+    const failures = [
+      await insertSteps("auto1", step),
+      await replaceSteps("auto1", step),
+      await loadStepsTree("auto1").catch((err: Error) => err.message),
+      await stepIdsTakenElsewhere([{ id: A, ...step[0] }], null).catch(
+        (err: Error) => err.message,
+      ),
+    ];
+
+    for (const failure of failures) {
+      expect(failure).toEqual(expect.any(String));
+      expect(failure).not.toContain("secret_table");
+    }
   });
 });

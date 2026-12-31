@@ -8,7 +8,7 @@ This file turns [SAAS_ARCHITECTURE.md](SAAS_ARCHITECTURE.md) section 18 into tas
 
 ## Urgent: dates that do not wait
 
-- [ ] **Set `META_API_VERSION=v25.0` on every live server before 21 January 2027.** Version 21.0, the current default, stops working that day.
+- [ ] **Set `META_API_VERSION=v25.0` on every live server before 21 January 2027.** Version 21.0, the old default, stops working that day.
 
 ## Overview
 

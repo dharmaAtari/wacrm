@@ -8,7 +8,7 @@ Fgito WACRM is a shared WhatsApp CRM. A Next.js application serves the web inter
 
 **What is actually running here?** This checkout had an empty `.env.local`, no Supabase values in the inspected shell and no linked production configuration. [supabase/config.toml](supabase/config.toml) explicitly describes a disposable CI database. The name `Fgito WACRM`, port 54322 and PostgreSQL 17 in that file identify local test settings. None of these identifies a live server, database, deployment trigger or scheduler for this installation. This is a source and documentation review. No live CRM, database, Meta or AI account was queried or changed.
 
-**Two release decisions need attention.** Existing deployments through 070 must follow the [0.8.2 upgrade order](#upgrading-to-082) before applying the new SQL. The Graph client defaults to `v21.0`, which [Meta lists as expiring on 21 January 2027](https://developers.facebook.com/docs/graph-api/changelog/versions). Test a supported version against the actual app and set `META_API_VERSION` explicitly.
+**Two release decisions need attention.** Existing deployments through 070 must follow the [0.8.2 upgrade order](#upgrading-to-082) before applying the new SQL. The Graph client defaults to `v25.0`, which [Meta lists as available until 29 July 2028](https://developers.facebook.com/docs/graph-api/changelog/versions). It has not yet been tested against a real number. A server that sets `META_API_VERSION` keeps that value, and `v21.0` expires on 21 January 2027.
 
 ## Guide
 
@@ -143,7 +143,7 @@ Start from [.env.example](.env.example). For this checkout fill the existing emp
 | `ALLOWED_DEV_ORIGINS` | Next dev configuration | Additional comma-separated host patterns for dev assets and HMR. [Next config](next.config.ts) already includes common tunnel domains. |
 | `AUTOMATION_CRON_SECRET` | Server runtime and scheduler | One long random shared secret for both cron handlers. Pass in `x-cron-secret`. |
 | `META_APP_ID` | Server runtime | One app ID for resumable template sample uploads and the configuration diagnostic's app-ID comparison. Required to turn a media sample URL into a handle. |
-| `META_API_VERSION` | Server runtime | Graph API version in `vNN.N` form. [Version helper](src/lib/whatsapp/meta-version.ts) falls back to `v21.0` if missing or malformed. Restart the server after changing it. |
+| `META_API_VERSION` | Server runtime | Graph API version in `vNN.N` form. [Version helper](src/lib/whatsapp/meta-version.ts) falls back to `v25.0` if missing or malformed. Restart the server after changing it. |
 | `WHATSAPP_TEMPLATES_DRY_RUN` | Server runtime | `true` or `1` suppresses Meta calls in template submission, edit and deletion paths. Submission uses a synthetic ID. Sync, actual sends, webhooks and broadcasts can still contact live services. Leave disabled in production. |
 | `AI_REQUEST_TIMEOUT_MS` | Server runtime | Provider timeout, default 30000 ms. |
 | `AI_CONTEXT_MESSAGE_LIMIT` | Server runtime | Recent text messages considered, default 20. |

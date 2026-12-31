@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// The service-role client refuses to start without these. Dummy values:
+// `@supabase/supabase-js` is mocked below.
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54321'
+process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+
 let callerRole = 'admin'
 let signedIn = true
 

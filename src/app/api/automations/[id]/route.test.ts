@@ -31,6 +31,8 @@ const h = vi.hoisted(() => ({
     /** Account the mocked `requireRole` / `getCurrentAccount` resolve. */
     callerAccountId: 'acc-new',
     callerUserId: 'user-removed',
+    /** Whether the request names another automation's step id. */
+    foreignStepId: false,
     /** Writes the fake DB accepted, by table + operation. */
     writes: [] as { table: string; op: string; filters: [string, unknown][] }[],
   },
@@ -78,6 +80,7 @@ vi.mock('@/lib/auth/account', () => ({
 }))
 
 vi.mock('@/lib/automations/steps-tree', () => ({
+  stepIdsTakenElsewhere: async () => h.state.foreignStepId,
   loadStepsTree: async () => [],
   replaceSteps: async () => null,
   insertSteps: async () => null,
@@ -155,6 +158,7 @@ const params = Promise.resolve({ id: 'auto-1' })
 beforeEach(() => {
   h.state.writes = []
   h.state.callerAccountId = 'acc-new'
+  h.state.foreignStepId = false
 })
 
 describe('automations/[id] tenancy (GHSA-xvrq-88hg-44q6)', () => {
@@ -240,5 +244,23 @@ describe('automations/[id] tenancy (GHSA-xvrq-88hg-44q6)', () => {
     )
     expect(insert).toBeDefined()
     expect(insert!.filters).toContainEqual(['account_id', 'acc-old'])
+  })
+})
+
+describe('PATCH with another automation\u2019s step id', () => {
+  it('answers 404 before writing anything', async () => {
+    h.state.callerAccountId = 'acc-old'
+    h.state.foreignStepId = true
+
+    const patch = (await PATCH(
+      new Request('http://t/', {
+        method: 'PATCH',
+        body: JSON.stringify({ name: 'renamed', steps: [] }),
+      }),
+      { params },
+    )) as unknown as { status: number }
+
+    expect(patch.status).toBe(404)
+    expect(h.state.writes).toEqual([])
   })
 })

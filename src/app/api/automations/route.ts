@@ -3,7 +3,11 @@ import { createClient } from '@/lib/supabase/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { getTemplate } from '@/lib/automations/templates'
-import { insertSteps, type BuilderStepInput } from '@/lib/automations/steps-tree'
+import {
+  insertSteps,
+  stepIdsTakenElsewhere,
+  type BuilderStepInput,
+} from '@/lib/automations/steps-tree'
 import {
   validateStepsForActivation,
   validateTriggerForActivation,
@@ -105,6 +109,10 @@ export async function POST(request: Request) {
         { status: 400 },
       )
     }
+  }
+
+  if (Array.isArray(effectiveSteps) && (await stepIdsTakenElsewhere(effectiveSteps, null))) {
+    return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
   }
 
   const admin = supabaseAdmin()

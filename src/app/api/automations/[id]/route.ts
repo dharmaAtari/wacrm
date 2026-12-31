@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/automations/admin-client'
 import {
   loadStepsTree,
   replaceSteps,
+  stepIdsTakenElsewhere,
   type BuilderStepInput,
 } from '@/lib/automations/steps-tree'
 import {
@@ -93,6 +94,13 @@ export async function PATCH(
     .eq('account_id', accountId)
     .maybeSingle()
   if (!existing) {
+    return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
+  }
+
+  if (
+    Array.isArray(body.steps) &&
+    (await stepIdsTakenElsewhere(body.steps as BuilderStepInput[], id))
+  ) {
     return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
   }
 

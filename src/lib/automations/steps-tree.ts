@@ -35,6 +35,27 @@ const uid = () =>
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/**
+ * True when the request names the id of a step that another automation has,
+ * whichever account it is in. `automationId` is null for a new automation.
+ * Without this the insert fails on the primary key, after other writes.
+ */
+export async function stepIdsTakenElsewhere(
+  input: BuilderStepInput[],
+  automationId: string | null,
+): Promise<boolean> {
+  const ids = flattenSteps(automationId ?? '', input ?? []).map((r) => r.id)
+  if (ids.length === 0) return false
+  const { data, error } = await supabaseAdmin()
+    .from('automation_steps')
+    .select('id, automation_id')
+    .in('id', ids)
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as { automation_id: string }[]).some(
+    (r) => r.automation_id !== automationId,
+  )
+}
+
 export async function replaceSteps(
   automationId: string,
   input: BuilderStepInput[],

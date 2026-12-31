@@ -17,7 +17,7 @@ vi.mock("./admin-client", () => {
       in: (k: string, v: unknown) => (op.filters.push(["in", k, v]), b),
       then: (onF: (v: unknown) => unknown) => {
         h.calls.push(op);
-        const data = op.type === "select" ? h.existingIds.map((id) => ({ id })) : null;
+        const data = op.type === "select" ? h.existingIds.map((id) => ({ id, automation_id: "auto1" })) : null;
         return Promise.resolve({ data, error: null }).then(onF);
       },
     };
@@ -26,7 +26,7 @@ vi.mock("./admin-client", () => {
   return { supabaseAdmin: () => ({ from: () => builder() }) };
 });
 
-import { flattenSteps, replaceSteps } from "./steps-tree";
+import { flattenSteps, replaceSteps, stepIdsTakenElsewhere } from "./steps-tree";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -95,5 +95,31 @@ describe("flattenSteps", () => {
     expect(rows[1].id).not.toBe(A);
     expect(rows[2].id).not.toBe("not-a-uuid");
     expect(rows.map((r) => r.position)).toEqual([0, 1, 2]);
+  });
+});
+
+describe("stepIdsTakenElsewhere", () => {
+  const steps = [
+    {
+      step_type: "condition",
+      step_config: {},
+      branches: { yes: [{ id: A, step_type: "send_message", step_config: {} }] },
+    },
+  ];
+
+  it("finds a nested step id that belongs to another automation", async () => {
+    h.existingIds = [A];
+
+    expect(await stepIdsTakenElsewhere(steps, "auto2")).toBe(true);
+    expect(await stepIdsTakenElsewhere(steps, null)).toBe(true);
+  });
+
+  it("accepts the automation's own step ids and unused ones", async () => {
+    h.existingIds = [A];
+    expect(await stepIdsTakenElsewhere(steps, "auto1")).toBe(false);
+
+    h.existingIds = [];
+    expect(await stepIdsTakenElsewhere(steps, null)).toBe(false);
+    expect(writes()).toEqual([]);
   });
 });

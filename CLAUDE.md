@@ -1,5 +1,9 @@
 @AGENTS.md
 
+# Claude Code in this repository
+
+Everything in `AGENTS.md` applies. This file adds only how Claude Code works here.
+
 ## Design system (mandatory for all UI work)
 
 Before creating or changing any page, component, modal or style, read `docs/DESIGN_SYSTEM.md` and follow it exactly. It applies to new features too, including admin and billing screens.
@@ -12,3 +16,37 @@ Before creating or changing any page, component, modal or style, read `docs/DESI
 - Reference screens: the design canvas linked in `docs/DESIGN_SYSTEM.md`.
 
 If a screen needs something the design system does not cover, say so and add it to `docs/DESIGN_SYSTEM.md` in the same change.
+
+## Pipeline (one owner per stage)
+
+| Stage | Owner | Model |
+|---|---|---|
+| 1. Brainstorm into a spec | Superpowers brainstorming, main session | Opus |
+| 2. Plan review | gstack `/gstack-autoplan` (or `/gstack-plan-eng-review`), main session | Opus |
+| 3. Architecture check | `architect` agent | Fable |
+| 4. Task plan | Superpowers writing-plans, main session | Opus |
+| 5. Build | Superpowers subagent-driven-development, dispatching `implementer` / `ui-implementer` | Sonnet |
+| 6. Per-task review | `task-reviewer` agent | Opus |
+| 7. Branch review | gstack `/gstack-review`, plus `security-reviewer` when needed | Opus |
+| 8. Test | `qa-tester` agent, and gstack `/gstack-qa` in the browser | Sonnet |
+| 9. Ship | gstack `/gstack-ship` | Opus |
+
+Do **not** use gstack's planning skills and Superpowers' writing-plans for the same step.
+Diagram and daily commands: `docs/workflow.md`.
+
+## Agent routing (this overrides Superpowers defaults)
+
+When a Superpowers skill says to dispatch a `general-purpose` subagent:
+
+- implementation task: use `implementer`; if it is mainly screens or components, use `ui-implementer`
+- task review: use `task-reviewer`
+- anything touching security-reviewed code (`AGENTS.md` section 6): also run `security-reviewer` before the task is marked done
+- before a task that uses a WhatsApp or Meta API in a new way: run `meta-researcher` and pass its findings in the task
+- always state the model on dispatch; never let a subagent inherit the session model by accident
+
+## Model policy
+
+- **Fable**: architecture and plan checks (`architect`).
+- **Opus**: workflow planning, reviews, the main session (`task-reviewer`, `security-reviewer`).
+- **Sonnet**: building, tests, research (`implementer`, `ui-implementer`, `qa-tester`, `meta-researcher`).
+- If `fable` is not available, use `opus` and say so.

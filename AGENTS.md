@@ -51,6 +51,15 @@ npm run build
 
 ## 4. Hard rules
 
+**Security is the top priority.** It comes before speed, features, deadlines and a tidy plan.
+
+- When security and anything else conflict, security wins. Say what it costs.
+- A security fault you notice is reported to the owner at once, in plain words, even if it is outside your task.
+  Do not work around it, hide it in an approved list, or weaken a check to make it pass.
+- Work is not done while a known security fault in it is open.
+- New tables, functions, routes and files start with no access. Grant only what is needed, to the role that needs it,
+  and revoke the defaults the database or framework adds on its own.
+
 1. **One business never sees another's data.** Every table with business data has `account_id` and
    row-level security. Links between rows stay inside one account.
 2. **The service-role client skips row-level security.** Every query made with it (`supabaseAdmin()`)

@@ -209,7 +209,7 @@ Not part of the architecture. The home page design is on [the design canvas](htt
 - [ ] **D.5** New home page (`src/app/(dashboard)/dashboard/page.tsx`, `src/components/dashboard/`). Header and command bar done; the "At a glance" panel is not built.
 - [x] **D.6** Replace side panels with modals.
 - [ ] **D.7** Apply to the other screens one at a time: inbox, contacts, pipelines, broadcasts, automations, flows, AI agents, settings. List pages, settings and sign-in are done; detail and builder screens are not.
-- [ ] **D.8** Check light, dark and phone width on every screen. Checked on empty screens only.
+- [ ] **D.8** Check light, dark and phone width on every screen. Main screens checked with sample data; most modals, loading and error states are not.
 
 D.2 to D.4 are done, so the new admin and billing screens can be built in the new style from the start.
 

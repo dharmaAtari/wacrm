@@ -498,7 +498,7 @@ export default function ContactsPage() {
               return (
                 <span
                   key={id}
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium"
                   style={{
                     backgroundColor: tag.color + '20',
                     color: tag.color,
@@ -645,7 +645,7 @@ export default function ContactsPage() {
                         contact.tags.slice(0, 3).map((tag) => (
                           <span
                             key={tag.id}
-                            className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium"
+                            className="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-medium"
                             style={{
                               backgroundColor: tag.color + '20',
                               color: tag.color,

@@ -21,7 +21,8 @@ Still to do (Track D in [phase.md](phase.md)):
 
 - The "At a glance" panel on the dashboard. It needs data the app does not load yet.
 - Detail and builder screens (broadcast detail, automation builder and logs, flow editor and runs) take the new tokens and components but their layouts have not been matched.
-- Screens with real data in them (conversations, deal cards, dashboard numbers) have not been checked by eye.
+- Dashboard key numbers are separate cards; the design shows one strip.
+- Most modals, loading states and error states have not been checked by eye.
 
 ## Color
 

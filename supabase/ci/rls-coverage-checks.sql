@@ -34,6 +34,19 @@ BEGIN
     RAISE EXCEPTION 'anon holds a privilege on: %', offenders;
   END IF;
 
+  -- Server-only tables: members hold nothing at all.
+  SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO offenders
+  FROM pg_class c
+  WHERE c.oid = ANY (ARRAY['public.platform_audit_log']::regclass[])
+    AND (
+      has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
+      OR has_any_column_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE')
+    );
+
+  IF offenders IS NOT NULL THEN
+    RAISE EXCEPTION 'authenticated holds a privilege on a server-only table: %', offenders;
+  END IF;
+
   -- TRUNCATE ignores row-level security, and members need none of these.
   SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO offenders
   FROM pg_class c

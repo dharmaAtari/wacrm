@@ -45,7 +45,7 @@ export async function assertNoTestLogins(): Promise<void> {
   }
 }
 
-/** A confirmed login. The signup trigger creates its account. */
+/** A confirmed login. The signup trigger creates its account, set active here. */
 export async function createTestUser(): Promise<TestUser> {
   const client = admin()
   const email = `${randomUUID()}${TEST_DOMAIN}`
@@ -68,6 +68,15 @@ export async function createTestUser(): Promise<TestUser> {
     .single()
   if (account.error) {
     throw new Error(`The test login got no account: ${account.error.message}`)
+  }
+
+  // A new sign-up is pending and may not write. This is the test's own account.
+  const activated = await client
+    .from('accounts')
+    .update({ status: 'active' })
+    .eq('id', account.data.id)
+  if (activated.error) {
+    throw new Error(`Could not activate the test account: ${activated.error.message}`)
   }
 
   return { id, email, password, accountId: account.data.id }

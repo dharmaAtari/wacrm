@@ -20,6 +20,10 @@ DECLARE
 
     -- Called by row-level security policies.
     'is_account_member(uuid,account_role_enum) authenticated',
+    'is_account_member_any_state(uuid,account_role_enum) authenticated',
+    'can_write_account(uuid,account_role_enum) authenticated',
+    'my_account_is_writable() authenticated',
+    'my_account_is_readable() authenticated',
     -- Called by the trigger normalize_storage_media_urls, which runs as the user.
     'storage_media_proxy_url(text) authenticated',
 
@@ -36,6 +40,7 @@ DECLARE
     'renew_broadcast_delivery_lease(uuid,timestamp with time zone) authenticated',
     'replace_flow_graph(uuid,jsonb,jsonb) authenticated',
     'set_member_role(uuid,account_role_enum) authenticated',
+    'start_trial_if_created() authenticated',
     'touch_presence(text) authenticated',
     'transfer_account_ownership(uuid) authenticated'
   ];
@@ -138,6 +143,8 @@ INSERT INTO auth.users (id, email) VALUES
 
 SELECT set_config('ci.account_a',
   (SELECT account_id::text FROM public.profiles WHERE user_id = 'a0000000-0000-4000-8000-000000000071'), true);
+
+UPDATE public.accounts SET status = 'active' WHERE id = current_setting('ci.account_a')::uuid;
 
 SELECT set_config('request.jwt.claims', '{"sub":"a0000000-0000-4000-8000-000000000071","role":"authenticated"}', true);
 SET LOCAL ROLE authenticated;

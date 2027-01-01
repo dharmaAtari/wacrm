@@ -16,6 +16,7 @@ BEGIN
   END IF;
   PERFORM set_config('ci.account_a', v_a::text, true);
   PERFORM set_config('ci.account_b', v_b::text, true);
+  UPDATE accounts SET status = 'active' WHERE id IN (v_a, v_b);
 
   INSERT INTO contacts (id, user_id, account_id, phone)
   VALUES ('c0000000-0000-4000-8000-00000000000a', 'a0000000-0000-4000-8000-000000000001', v_a, '15550000001'),
@@ -153,6 +154,9 @@ DECLARE
 BEGIN
   SELECT account_id INTO STRICT v_a FROM profiles WHERE user_id = v_user;
   PERFORM set_config('ci.account_a', v_a::text, true);
+  -- Both writable, so only the business boundary can refuse B.
+  UPDATE accounts SET status = 'active'
+  WHERE owner_user_id IN (v_user, 'b0000000-0000-4000-8000-000000000066');
 
   INSERT INTO account_invitations (id, account_id, token_hash, role, created_by_user_id, expires_at)
   VALUES ('66000000-0000-4000-8000-000000000001', v_a, 'ci-tables-invite', 'agent', v_user, now() + interval '1 day');
@@ -291,7 +295,10 @@ WHERE name = 'profiles';
 DO $$
 DECLARE
   -- Tables with no business data: {"table_name": "reason"}.
-  skipped CONSTANT jsonb := '{}';
+  skipped CONSTANT jsonb := '{
+    "plans": "the price list, the same for every business",
+    "platform_audit_log": "server only; account-columns-checks.sql proves browsers hold nothing on it"
+  }';
   v_a_user CONSTANT text := 'a0000000-0000-4000-8000-000000000066';
   v_b_user CONSTANT text := 'b0000000-0000-4000-8000-000000000066';
   v_as_a CONSTANT text := '{"sub":"a0000000-0000-4000-8000-000000000066","role":"authenticated"}';

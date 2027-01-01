@@ -9,6 +9,9 @@ SELECT set_config('ci.acct_a',
 SELECT set_config('ci.acct_b',
   (SELECT account_id::TEXT FROM public.profiles WHERE user_id = 'c0000000-0000-4000-8000-000000000042'), true);
 
+UPDATE public.accounts SET status = 'active'
+WHERE id IN (current_setting('ci.acct_a')::UUID, current_setting('ci.acct_b')::UUID);
+
 INSERT INTO public.automations (id, account_id, user_id, name, trigger_type, is_active) VALUES
   ('a1000000-0000-4000-8000-000000000001', current_setting('ci.acct_a')::UUID, 'c0000000-0000-4000-8000-000000000041', 'A1', 'new_message_received', true),
   ('a1000000-0000-4000-8000-000000000002', current_setting('ci.acct_a')::UUID, 'c0000000-0000-4000-8000-000000000041', 'A2', 'new_message_received', true);

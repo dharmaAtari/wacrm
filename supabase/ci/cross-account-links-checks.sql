@@ -7,6 +7,9 @@ INSERT INTO auth.users (id, email) VALUES
 SELECT set_config('ci.account_a', (SELECT account_id::TEXT FROM public.profiles WHERE user_id = 'a0000000-0000-4000-8000-000000000051'), true),
        set_config('ci.account_b', (SELECT account_id::TEXT FROM public.profiles WHERE user_id = 'b0000000-0000-4000-8000-000000000052'), true);
 
+UPDATE public.accounts SET status = 'active'
+WHERE id IN (current_setting('ci.account_a')::UUID, current_setting('ci.account_b')::UUID);
+
 INSERT INTO public.contacts (id, user_id, account_id, phone) VALUES
   ('c1000000-0000-4000-8000-0000000000a1', 'a0000000-0000-4000-8000-000000000051', current_setting('ci.account_a')::UUID, '+100000000001'),
   ('c1000000-0000-4000-8000-0000000000b1', 'b0000000-0000-4000-8000-000000000052', current_setting('ci.account_b')::UUID, '+100000000002');

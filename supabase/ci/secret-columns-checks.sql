@@ -53,6 +53,8 @@ SELECT set_config(
   true
 );
 
+UPDATE public.accounts SET status = 'active' WHERE id = current_setting('ci.account')::UUID;
+
 INSERT INTO public.whatsapp_config (account_id, user_id, phone_number_id, waba_id, access_token, verify_token, status)
 VALUES (
   current_setting('ci.account')::UUID,

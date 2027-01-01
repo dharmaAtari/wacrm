@@ -114,3 +114,42 @@ jobs:
         run: |
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
           docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/secret-columns-checks.sql
+
+      - name: Check that an account that is not writable cannot write
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/write-gate-checks.sql
+
+      - name: Check the account columns a browser may read and change
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/account-columns-checks.sql
+
+      - name: Check new accounts, status changes and trials
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/account-creation-checks.sql
+
+      # Running 077 again must not set a suspended account back to active.
+      - name: Check that the account state migration can run twice
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          {
+            cat <<'SQL'
+          BEGIN;
+          INSERT INTO auth.users (id, email) VALUES ('a0000000-0000-4000-8000-000000000080', 'rerun@ci.test');
+          UPDATE public.accounts SET status = 'suspended' WHERE owner_user_id = 'a0000000-0000-4000-8000-000000000080';
+          SQL
+            cat supabase/migrations/077_account_state.sql
+            cat <<'SQL'
+          DO $$
+          BEGIN
+            IF (SELECT status FROM public.accounts WHERE owner_user_id = 'a0000000-0000-4000-8000-000000000080') IS DISTINCT FROM 'suspended' THEN
+              RAISE EXCEPTION 'a second run of 077 changed a suspended account';
+            END IF;
+            RAISE NOTICE 'second run check passed';
+          END
+          $$;
+          ROLLBACK;
+          SQL
+          } | docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1

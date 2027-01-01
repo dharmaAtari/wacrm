@@ -247,6 +247,38 @@ BEGIN
     RAISE EXCEPTION 'normalize_storage_media_urls triggers are missing — migration 069 did not apply';
   END IF;
 
+  IF (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'accounts'
+      AND column_name IN ('slug', 'status', 'plan_id', 'trial_days', 'trial_ends_at',
+        'current_period_end', 'grace_ends_at', 'suspended_at', 'suspended_reason',
+        'cancelled_at', 'delete_after', 'limit_overrides', 'features', 'billing_name',
+        'billing_gstin', 'billing_address', 'billing_state_code', 'billing_email',
+        'created_by_admin')
+  ) <> 19 THEN
+    RAISE EXCEPTION 'the accounts state columns are missing — migration 077 did not apply';
+  END IF;
+  IF to_regclass('public.plans') IS NULL OR to_regclass('public.platform_audit_log') IS NULL THEN
+    RAISE EXCEPTION 'plans or platform_audit_log is missing — migration 077 did not apply';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'accounts_fill_slug')
+     OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'platform_audit_log_no_change') THEN
+    RAISE EXCEPTION 'the slug or audit log triggers are missing — migration 077 did not apply';
+  END IF;
+  IF to_regprocedure('public.account_transition(uuid,public.account_status_enum,text,text,uuid,jsonb)') IS NULL
+     OR to_regprocedure('public.start_trial_if_created()') IS NULL
+     OR to_regprocedure('public.can_write_account(uuid,public.account_role_enum)') IS NULL
+     OR to_regprocedure('public.assert_account_writable(uuid)') IS NULL THEN
+    RAISE EXCEPTION 'the account state functions are missing — migration 077 did not apply';
+  END IF;
+  IF (
+    SELECT COUNT(*) FROM pg_policies
+    WHERE schemaname = 'storage' AND tablename = 'objects'
+      AND (coalesce(qual, '') || coalesce(with_check, '')) ~ 'my_account_is_(writable|readable)'
+  ) <> 10 THEN
+    RAISE EXCEPTION 'the storage policies do not ask for the account state — migration 077 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

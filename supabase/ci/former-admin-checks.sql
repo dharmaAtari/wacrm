@@ -27,6 +27,8 @@ INSERT INTO auth.users (id, email) VALUES
 SELECT set_config('ci.account',
   (SELECT account_id::TEXT FROM public.profiles WHERE user_id = 'a0000000-0000-4000-8000-000000000061'), true);
 
+UPDATE public.accounts SET status = 'active' WHERE id = current_setting('ci.account')::UUID;
+
 SELECT set_config('request.jwt.claims',
   json_build_object('sub', 'a0000000-0000-4000-8000-000000000061', 'role', 'authenticated')::TEXT, true);
 

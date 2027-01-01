@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({
   templateRows: [] as unknown[],
   insertedMessage: null as Record<string, unknown> | null,
+  accountStatus: 'active' as string | null,
 }))
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
@@ -21,6 +22,12 @@ vi.mock('./admin-client', () => ({
           return builder
         },
         maybeSingle: async () => {
+          if (table === 'accounts') {
+            return {
+              data: state.accountStatus ? { status: state.accountStatus } : null,
+              error: null,
+            }
+          }
           if (table === 'contacts') {
             return { data: { id: 'ct-1', phone: '15551234567', wa_user_id: null }, error: null }
           }
@@ -44,7 +51,7 @@ vi.mock('./admin-client', () => ({
   }),
 }))
 
-import { engineSendTemplate } from './meta-send'
+import { engineSendTemplate, engineSendText } from './meta-send'
 
 type FetchResult = { ok: boolean; json: () => Promise<unknown> }
 
@@ -92,6 +99,8 @@ const BODY_COMPONENT = {
 beforeEach(() => {
   state.templateRows = []
   state.insertedMessage = null
+  state.accountStatus = 'active'
+  fetchMock.mockClear()
   vi.stubGlobal('fetch', fetchMock)
 })
 
@@ -190,4 +199,21 @@ describe('engineSendTemplate — templates without a header keep their payload',
       components: [BODY_COMPONENT],
     })
   })
+})
+
+describe('automation sends — account status', () => {
+  it.each(['suspended', 'pending', 'cancelled', null])(
+    'refuses and calls nothing when the status reads %s',
+    async (status) => {
+      state.accountStatus = status
+
+      await expect(engineSendTemplate(SEND_ARGS)).rejects.toThrow(/cannot send/)
+      await expect(
+        engineSendText({ ...SEND_ARGS, text: 'hello' }),
+      ).rejects.toThrow(/cannot send/)
+
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(state.insertedMessage).toBeNull()
+    },
+  )
 })

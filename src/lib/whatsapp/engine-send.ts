@@ -8,6 +8,7 @@ import {
   type WaSendTarget,
 } from '@/lib/whatsapp/wa-identity';
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope';
+import { loadAccountState } from '@/lib/account-state/load';
 import { getT } from '@/lib/i18n/translate';
 import { UserFacingError, publicErrorText } from '@/lib/errors'
 
@@ -27,12 +28,19 @@ export interface EngineRecipient {
 }
 
 /**
- * Account-scoped contact + conversation check, then the delivery target.
+ * Account status, then the account-scoped contact + conversation check, then
+ * the delivery target. Every engine send starts here.
  */
 export async function resolveEngineRecipient(
   db: SupabaseClient,
   args: { accountId: string; conversationId: string; contactId: string }
 ): Promise<EngineRecipient> {
+  // Asked just before sending, as a run may outlast a suspension. A status
+  // that cannot be loaded refuses.
+  if (!(await loadAccountState(db, args.accountId)).writable) {
+    throw new UserFacingError(t('send.accountNotWritable'));
+  }
+
   // Service-role client bypasses RLS: scope by account_id (migration 017)
   // so nobody can send to another tenant's contact.
   const { data: contact, error: contactErr } = await db

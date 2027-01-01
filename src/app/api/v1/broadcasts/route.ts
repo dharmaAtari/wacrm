@@ -42,6 +42,10 @@ import {
   deliverBroadcast,
   BroadcastError,
 } from '@/lib/whatsapp/broadcast-core';
+import {
+  claimBroadcastDelivery,
+  releaseBroadcastDelivery,
+} from '@/lib/whatsapp/broadcast-resume';
 
 export async function POST(request: Request) {
   try {
@@ -74,10 +78,28 @@ export async function POST(request: Request) {
       })),
     });
 
+    // Take the delivery lock before the fan-out, so a Resume of this
+    // broadcast cannot send to the same recipients while it runs. Not
+    // getting it means nothing is sent from here; the recipients stay
+    // 'pending' for a resume.
+    const claimed = await claimBroadcastDelivery(
+      ctx.supabase,
+      ctx.accountId,
+      plan.broadcastId
+    );
+
     // Fan out after the response is sent. Uses the same service-role
     // client — no request-scoped auth needed for the Meta calls or
     // the account-scoped row updates.
-    after(() => deliverBroadcast(ctx.supabase, plan));
+    if (claimed) {
+      after(async () => {
+        try {
+          await deliverBroadcast(ctx.supabase, plan);
+        } finally {
+          await releaseBroadcastDelivery(ctx.supabase, plan.broadcastId);
+        }
+      });
+    }
 
     return ok(
       {

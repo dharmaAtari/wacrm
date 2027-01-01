@@ -37,13 +37,12 @@ export function SessionsCard() {
       // triggers the usual redirect.
       const { error } = await supabase.auth.signOut({ scope: 'global' });
       if (error) {
-        toast.error(t('signOutFailed', { message: error.message }));
+        toast.error(t('signOutFailed'));
         return;
       }
       window.location.href = '/login';
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : t('unknownError');
-      toast.error(msg);
+    } catch {
+      toast.error(t('signOutFailed'));
     } finally {
       setSigningOut(false);
     }

@@ -1,3 +1,4 @@
+import { UserFacingError } from "@/lib/errors";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { usageBody } from "@/lib/account-state/usage.test-helper";
@@ -123,6 +124,14 @@ describe("uploadAccountMedia on a refused upload", () => {
 
     await expect(uploadAccountMedia("chat-media", file)).rejects.toThrow(
       /^The file could not be uploaded\.$/,
+    );
+  });
+
+  it("marks its message as written for the user", async () => {
+    refuse("duplicate key", 5);
+
+    await expect(uploadAccountMedia("chat-media", file)).rejects.toBeInstanceOf(
+      UserFacingError,
     );
   });
 });

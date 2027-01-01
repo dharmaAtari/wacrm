@@ -1,4 +1,5 @@
 import { storageLimitMessage } from "@/lib/account-state/limit-messages";
+import { UserFacingError } from "@/lib/errors";
 import { fetchAccountUsage } from "@/lib/account-state/usage";
 import { createClient } from "@/lib/supabase/client";
 import { getT } from "@/lib/i18n/translate";
@@ -107,7 +108,7 @@ export async function uploadAccountMedia(
     error: userErr,
   } = await supabase.auth.getUser();
   if (userErr || !user) {
-    throw new Error(t("upload.notSignedIn"));
+    throw new UserFacingError(t("upload.notSignedIn"));
   }
 
   // Resolve account_id so the path is account-scoped (matches the
@@ -119,7 +120,7 @@ export async function uploadAccountMedia(
     .eq("user_id", user.id)
     .maybeSingle();
   if (profileErr || !profile?.account_id) {
-    throw new Error(t("upload.accountUnresolved"));
+    throw new UserFacingError(t("upload.accountUnresolved"));
   }
 
   const path = buildMediaPath(profile.account_id as string, file.name);
@@ -128,7 +129,7 @@ export async function uploadAccountMedia(
     upsert: false,
     contentType: file.type,
   });
-  if (upErr) throw new Error(await uploadRefusal(upErr.message));
+  if (upErr) throw new UserFacingError(await uploadRefusal(upErr.message));
 
   return { mediaUrl: mediaProxyUrl(bucket, path), path };
 }

@@ -32,6 +32,7 @@ import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
 import { useTranslations } from 'next-intl';
 import { invalidateAiAccountStatus } from '@/lib/ai/account-status-cache';
+import { chatKeyPayload, embeddingsKeyPayload, typedKey } from '@/lib/ai/key-field';
 
 const MASKED_KEY = '••••••••••••••••';
 
@@ -67,7 +68,6 @@ export function AiConfig() {
   const [apiKey, setApiKey] = useState('');
   const [keyEdited, setKeyEdited] = useState(false);
   const [showKey, setShowKey] = useState(false);
-  const [hasStoredKey, setHasStoredKey] = useState(false);
   const [embeddingsKey, setEmbeddingsKey] = useState('');
   const [embeddingsKeyEdited, setEmbeddingsKeyEdited] = useState(false);
   const [hasStoredEmbeddingsKey, setHasStoredEmbeddingsKey] = useState(false);
@@ -104,7 +104,6 @@ export function AiConfig() {
         setAutoReplyEnabled(data.auto_reply_enabled);
         setMaxPerConversation(data.auto_reply_max_per_conversation ?? 3);
         setHandoffAgentId(data.handoff_agent_id ?? '');
-        setHasStoredKey(Boolean(data.has_key));
         setApiKey(data.has_key ? MASKED_KEY : '');
         setKeyEdited(false);
         setHasStoredEmbeddingsKey(Boolean(data.has_embeddings_key));
@@ -140,18 +139,12 @@ export function AiConfig() {
     if (isDefaultModel) setModel(next === 'openai_compatible' ? '' : AI_PROVIDER_DEFAULT_MODEL[next]);
   };
 
-  const keyPayload = () => (keyEdited ? apiKey.trim() : undefined);
-
-  // undefined = leave unchanged; '' typed = null (clear); text = set.
-  const embeddingsKeyPayload = () =>
-    embeddingsKeyEdited ? embeddingsKey.trim() || null : undefined;
-
   const buildBody = () => ({
     provider,
     model: model.trim(),
     base_url: provider === 'openai_compatible' ? baseUrl.trim() : null,
-    api_key: keyPayload(),
-    embeddings_api_key: embeddingsKeyPayload(),
+    api_key: chatKeyPayload(apiKey, keyEdited),
+    embeddings_api_key: embeddingsKeyPayload(embeddingsKey, embeddingsKeyEdited),
     system_prompt: systemPrompt.trim() || null,
     is_active: isActive,
     auto_reply_enabled: autoReplyEnabled,
@@ -169,7 +162,7 @@ export function AiConfig() {
           provider,
           model: model.trim(),
           base_url: provider === 'openai_compatible' ? baseUrl.trim() : null,
-          api_key: keyPayload(),
+          api_key: chatKeyPayload(apiKey, keyEdited),
         }),
       });
       const data = await res.json();
@@ -226,7 +219,6 @@ export function AiConfig() {
         toast.success(t('removeSuccess'));
         setConfigured(false);
         setBaseUrl('');
-        setHasStoredKey(false);
         setApiKey('');
         setKeyEdited(false);
         setHasStoredEmbeddingsKey(false);
@@ -341,14 +333,8 @@ export function AiConfig() {
                     type={showKey ? 'text' : 'password'}
                     value={apiKey}
                     onChange={(e) => {
-                      setApiKey(e.target.value);
+                      setApiKey(typedKey(e.target.value));
                       setKeyEdited(true);
-                    }}
-                    onFocus={() => {
-                      if (!keyEdited && hasStoredKey) {
-                        setApiKey('');
-                        setKeyEdited(true);
-                      }
                     }}
                     placeholder={KEY_PLACEHOLDER[provider]}
                     disabled={disabled}
@@ -394,14 +380,8 @@ export function AiConfig() {
                 type="password"
                 value={embeddingsKey}
                 onChange={(e) => {
-                  setEmbeddingsKey(e.target.value);
+                  setEmbeddingsKey(typedKey(e.target.value));
                   setEmbeddingsKeyEdited(true);
-                }}
-                onFocus={() => {
-                  if (!embeddingsKeyEdited && hasStoredEmbeddingsKey) {
-                    setEmbeddingsKey('');
-                    setEmbeddingsKeyEdited(true);
-                  }
                 }}
                 placeholder="sk-... (OpenAI)"
                 disabled={disabled}

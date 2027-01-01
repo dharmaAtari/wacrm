@@ -600,11 +600,11 @@
       "showingPagination": "Showing {start}-{end} of {total}",
       "pageCount": "Page {page} of {total}",
       "deleteContactTitle": "Delete Contact",
-      "deleteContactDesc": "Are you sure you want to delete {name}? This action cannot be undone.",
+      "deleteContactDesc": "Delete {name}? All conversations and messages with this contact are permanently deleted too. This cannot be undone.",
       "cancel": "Cancel",
       "deleteBtn": "Delete",
       "deleteBulkTitle": "Delete Contacts",
-      "deleteBulkDesc": "Are you sure you want to delete {count} selected contacts? This action cannot be undone.",
+      "deleteBulkDesc": "Delete {count} selected contacts? Their conversations and messages are permanently deleted too. This cannot be undone.",
       "toastFailedLoad": "Failed to load contacts",
       "toastFailedDelete": "Failed to delete contact",
       "toastDeleted": "Contact deleted",
@@ -880,7 +880,7 @@
     "settings": {
       "managePipeline": "Manage Pipeline",
       "deletePipeline": "Delete Pipeline",
-      "deletePipelineDesc": "This will archive all deals in this pipeline. This cannot be undone.",
+      "deletePipelineDesc": "This pipeline and all its deals are permanently deleted. This cannot be undone.",
       "cancel": "Cancel",
       "deleting": "Deleting...",
       "deletePipelineBtn": "Delete Pipeline",
@@ -2080,7 +2080,7 @@
       "passwordTooShort": "Password must be at least {min} characters",
       "passwordMismatch": "New password and confirmation do not match",
       "currentPasswordIncorrect": "Current password is incorrect",
-      "passwordUpdateFailed": "Password update failed: {message}",
+      "passwordUpdateFailed": "Password update failed. Choose a different password or try again.",
       "passwordUpdated": "Password updated",
       "sessionsTitle": "Active sessions",
       "sessionsDesc": "Sign out of every device where you're logged in — including this one. Useful if you lost a laptop or shared your password.",
@@ -2090,7 +2090,7 @@
       "cancel": "Cancel",
       "signingOut": "Signing out…",
       "signOutEverywhere": "Sign out everywhere",
-      "signOutFailed": "Sign-out failed: {message}",
+      "signOutFailed": "Sign-out failed. Please try again.",
       "avatarAlt": "Avatar",
       "fullNamePlaceholder": "Ada Lovelace"
     },
@@ -2639,6 +2639,9 @@
     }
   },
   "LibErrors": {
+    "contactTags": {
+      "updateFailed": "Couldn't update the contact's tags."
+    },
     "planLimit": {
       "joinRefused": "This organization has no free user seat. Ask its administrator.",
       "contacts": "The plan's limit of {limit, plural, one {# contact} other {# contacts}} is reached.",

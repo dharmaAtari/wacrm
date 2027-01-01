@@ -14,6 +14,7 @@ import {
   Upload,
 } from '@/components/icons';
 import { createClient } from '@/lib/supabase/client';
+import { publicErrorText, UserFacingError } from '@/lib/errors';
 import {
   uploadAccountMedia,
   MEDIA_MAX_BYTES_BY_KIND,
@@ -282,7 +283,7 @@ export function TemplateManager() {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(
+        throw new UserFacingError(
           data?.error || t(isEdit ? 'editFailedHttp' : 'submitFailedHttp', { status: res.status }),
         );
       }
@@ -303,7 +304,7 @@ export function TemplateManager() {
       setEditingId(null);
     } catch (err) {
       console.error('Submit error:', err);
-      toast.error(err instanceof Error ? err.message : t('toastSubmitFailed'));
+      toast.error(publicErrorText(err, t('toastSubmitFailed')));
     } finally {
       setSubmitting(false);
     }
@@ -316,7 +317,7 @@ export function TemplateManager() {
       const res = await fetch('/api/whatsapp/templates/sync', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data?.error || t('syncFailedHttp', { status: res.status }));
+        throw new UserFacingError(data?.error || t('syncFailedHttp', { status: res.status }));
       }
       toast.success(
         t('toastSyncCount', { total: data.total }) +
@@ -345,7 +346,7 @@ export function TemplateManager() {
       if (accountId) await fetchTemplates(accountId);
     } catch (err) {
       console.error('Template sync error:', err);
-      toast.error(err instanceof Error ? err.message : t('toastSyncError'));
+      toast.error(publicErrorText(err, t('toastSyncError')));
     } finally {
       setSyncing(false);
     }
@@ -364,14 +365,14 @@ export function TemplateManager() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.error || t('deleteFailedHttp', { status: res.status }));
+        throw new UserFacingError(data?.error || t('deleteFailedHttp', { status: res.status }));
       }
       toast.success(t('toastDeleteSuccess'));
       setTemplates((prev) => prev.filter((t) => t.id !== target.id));
       setTemplateToDelete(null);
     } catch (err) {
       console.error('Delete error:', err);
-      toast.error(err instanceof Error ? err.message : t('toastDeleteError'));
+      toast.error(publicErrorText(err, t('toastDeleteError')));
     } finally {
       setDeletingId(null);
     }
@@ -513,7 +514,7 @@ export function TemplateManager() {
       setForm((f) => ({ ...f, header_media_url: mediaUrl }));
       toast.success(t('toastUploadSuccess'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('toastUploadFailed'));
+      toast.error(publicErrorText(err, t('toastUploadFailed')));
     } finally {
       setUploadingHeader(false);
     }

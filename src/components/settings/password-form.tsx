@@ -66,7 +66,7 @@ export function PasswordForm() {
         password: next,
       });
       if (updateError) {
-        toast.error(t('passwordUpdateFailed', { message: updateError.message }));
+        toast.error(t('passwordUpdateFailed'));
         return;
       }
 
@@ -74,9 +74,8 @@ export function PasswordForm() {
       setNext('');
       setConfirm('');
       toast.success(t('passwordUpdated'));
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : t('unknownError');
-      toast.error(msg);
+    } catch {
+      toast.error(t('passwordUpdateFailed'));
     } finally {
       setSaving(false);
     }

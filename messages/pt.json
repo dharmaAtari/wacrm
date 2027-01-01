@@ -600,11 +600,11 @@
       "showingPagination": "Mostrando {start}-{end} de {total}",
       "pageCount": "Página {page} de {total}",
       "deleteContactTitle": "Excluir contato",
-      "deleteContactDesc": "Tem certeza de que deseja excluir {name}? Esta ação não pode ser desfeita.",
+      "deleteContactDesc": "Excluir {name}? Todas as conversas e mensagens com este contato também serão excluídas permanentemente. Não é possível desfazer.",
       "cancel": "Cancelar",
       "deleteBtn": "Excluir",
       "deleteBulkTitle": "Excluir contatos",
-      "deleteBulkDesc": "Tem certeza de que deseja excluir os {count} contatos selecionados? Esta ação não pode ser desfeita.",
+      "deleteBulkDesc": "Excluir os {count} contatos selecionados? As conversas e mensagens deles também serão excluídas permanentemente. Não é possível desfazer.",
       "toastFailedLoad": "Falha ao carregar os contatos",
       "toastFailedDelete": "Falha ao excluir o contato",
       "toastDeleted": "Contato excluído",
@@ -880,7 +880,7 @@
     "settings": {
       "managePipeline": "Gerenciar pipeline",
       "deletePipeline": "Excluir pipeline",
-      "deletePipelineDesc": "Isso arquivará todos os negócios deste pipeline. Não é possível desfazer.",
+      "deletePipelineDesc": "Este pipeline e todos os seus negócios serão excluídos permanentemente. Não é possível desfazer.",
       "cancel": "Cancelar",
       "deleting": "Excluindo...",
       "deletePipelineBtn": "Excluir pipeline",
@@ -2080,7 +2080,7 @@
       "passwordTooShort": "A senha deve ter pelo menos {min} caracteres",
       "passwordMismatch": "A nova senha e a confirmação não coincidem",
       "currentPasswordIncorrect": "A senha atual está incorreta",
-      "passwordUpdateFailed": "Falha ao atualizar a senha: {message}",
+      "passwordUpdateFailed": "Falha ao atualizar a senha. Escolha outra senha ou tente novamente.",
       "passwordUpdated": "Senha atualizada",
       "sessionsTitle": "Sessões ativas",
       "sessionsDesc": "Saia de todos os dispositivos em que você está conectado — incluindo este. Útil se você perdeu um notebook ou compartilhou sua senha.",
@@ -2090,7 +2090,7 @@
       "cancel": "Cancelar",
       "signingOut": "Saindo…",
       "signOutEverywhere": "Sair de todos os lugares",
-      "signOutFailed": "Falha ao sair: {message}",
+      "signOutFailed": "Falha ao sair. Tente novamente.",
       "avatarAlt": "Avatar",
       "fullNamePlaceholder": "Maria Souza"
     },
@@ -2639,6 +2639,9 @@
     }
   },
   "LibErrors": {
+    "contactTags": {
+      "updateFailed": "Não foi possível atualizar as etiquetas do contato."
+    },
     "planLimit": {
       "joinRefused": "Esta organização não tem vagas de usuário disponíveis. Fale com o administrador dela.",
       "contacts": "O limite do plano de {limit, plural, one {# contato} other {# contatos}} foi atingido.",

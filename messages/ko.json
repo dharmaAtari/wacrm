@@ -600,11 +600,11 @@
       "showingPagination": "전체 {total}개 중 {start}-{end}",
       "pageCount": "{total} 중 {page}페이지",
       "deleteContactTitle": "연락처 삭제",
-      "deleteContactDesc": "{name}을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "deleteContactDesc": "{name}을(를) 삭제하시겠습니까? 이 연락처의 모든 대화와 메시지도 영구 삭제됩니다. 되돌릴 수 없습니다.",
       "cancel": "취소",
       "deleteBtn": "삭제",
       "deleteBulkTitle": "연락처 삭제",
-      "deleteBulkDesc": "선택한 연락처 {count}개를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "deleteBulkDesc": "선택한 연락처 {count}개를 삭제하시겠습니까? 해당 대화와 메시지도 영구 삭제됩니다. 되돌릴 수 없습니다.",
       "toastFailedLoad": "연락처를 불러오지 못했습니다",
       "toastFailedDelete": "연락처를 삭제하지 못했습니다",
       "toastDeleted": "연락처가 삭제되었습니다",
@@ -880,7 +880,7 @@
     "settings": {
       "managePipeline": "파이프라인 관리",
       "deletePipeline": "파이프라인 삭제",
-      "deletePipelineDesc": "이 파이프라인의 모든 딜이 보관 처리됩니다. 되돌릴 수 없습니다.",
+      "deletePipelineDesc": "이 파이프라인과 그 안의 모든 딜이 영구 삭제됩니다. 되돌릴 수 없습니다.",
       "cancel": "취소",
       "deleting": "삭제 중...",
       "deletePipelineBtn": "파이프라인 삭제",
@@ -2080,7 +2080,7 @@
       "passwordTooShort": "비밀번호는 최소 {min}자 이상이어야 합니다",
       "passwordMismatch": "새 비밀번호와 확인이 일치하지 않습니다",
       "currentPasswordIncorrect": "현재 비밀번호가 올바르지 않습니다",
-      "passwordUpdateFailed": "비밀번호 업데이트 실패: {message}",
+      "passwordUpdateFailed": "비밀번호를 업데이트하지 못했습니다. 다른 비밀번호를 사용하거나 다시 시도해 주세요.",
       "passwordUpdated": "비밀번호가 업데이트되었습니다",
       "sessionsTitle": "활성 세션",
       "sessionsDesc": "이 기기를 포함해 로그인되어 있는 모든 기기에서 로그아웃합니다. 노트북을 분실했거나 비밀번호를 공유한 경우 유용합니다.",
@@ -2090,7 +2090,7 @@
       "cancel": "취소",
       "signingOut": "로그아웃 중…",
       "signOutEverywhere": "모든 곳에서 로그아웃",
-      "signOutFailed": "로그아웃 실패: {message}",
+      "signOutFailed": "로그아웃하지 못했습니다. 다시 시도해 주세요.",
       "avatarAlt": "아바타",
       "fullNamePlaceholder": "김민지"
     },
@@ -2639,6 +2639,9 @@
     }
   },
   "LibErrors": {
+    "contactTags": {
+      "updateFailed": "연락처의 태그를 업데이트하지 못했습니다."
+    },
     "planLimit": {
       "joinRefused": "이 조직에는 남은 사용자 자리가 없습니다. 조직 관리자에게 문의하세요.",
       "contacts": "요금제의 연락처 한도({limit, plural, other {#개}})에 도달했습니다.",

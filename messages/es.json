@@ -600,11 +600,11 @@
       "showingPagination": "Mostrando {start}-{end} de {total}",
       "pageCount": "Página {page} de {total}",
       "deleteContactTitle": "Eliminar contacto",
-      "deleteContactDesc": "¿Seguro que quieres eliminar a {name}? Esta acción no se puede deshacer.",
+      "deleteContactDesc": "¿Eliminar a {name}? Todas las conversaciones y mensajes con este contacto también se eliminarán permanentemente. No se puede deshacer.",
       "cancel": "Cancelar",
       "deleteBtn": "Eliminar",
       "deleteBulkTitle": "Eliminar contactos",
-      "deleteBulkDesc": "¿Seguro que quieres eliminar los {count} contactos seleccionados? Esta acción no se puede deshacer.",
+      "deleteBulkDesc": "¿Eliminar los {count} contactos seleccionados? Sus conversaciones y mensajes también se eliminarán permanentemente. No se puede deshacer.",
       "toastFailedLoad": "Error al cargar los contactos",
       "toastFailedDelete": "Error al eliminar el contacto",
       "toastDeleted": "Contacto eliminado",
@@ -880,7 +880,7 @@
     "settings": {
       "managePipeline": "Administrar pipeline",
       "deletePipeline": "Eliminar pipeline",
-      "deletePipelineDesc": "Esto archivará todos los negocios de este pipeline. No se puede deshacer.",
+      "deletePipelineDesc": "Este pipeline y todos sus negocios se eliminarán permanentemente. No se puede deshacer.",
       "cancel": "Cancelar",
       "deleting": "Eliminando...",
       "deletePipelineBtn": "Eliminar pipeline",
@@ -2080,7 +2080,7 @@
       "passwordTooShort": "La contraseña debe tener al menos {min} caracteres",
       "passwordMismatch": "La nueva contraseña y la confirmación no coinciden",
       "currentPasswordIncorrect": "La contraseña actual es incorrecta",
-      "passwordUpdateFailed": "Error al actualizar la contraseña: {message}",
+      "passwordUpdateFailed": "No se pudo actualizar la contraseña. Elige otra contraseña o inténtalo de nuevo.",
       "passwordUpdated": "Contraseña actualizada",
       "sessionsTitle": "Sesiones activas",
       "sessionsDesc": "Cierra sesión en todos los dispositivos donde estés conectado, incluido este. Útil si perdiste una laptop o compartiste tu contraseña.",
@@ -2090,7 +2090,7 @@
       "cancel": "Cancelar",
       "signingOut": "Cerrando sesión…",
       "signOutEverywhere": "Cerrar sesión en todas partes",
-      "signOutFailed": "Error al cerrar sesión: {message}",
+      "signOutFailed": "No se pudo cerrar sesión. Inténtalo de nuevo.",
       "avatarAlt": "Avatar",
       "fullNamePlaceholder": "María García"
     },
@@ -2639,6 +2639,9 @@
     }
   },
   "LibErrors": {
+    "contactTags": {
+      "updateFailed": "No se pudieron actualizar las etiquetas del contacto."
+    },
     "planLimit": {
       "joinRefused": "Esta organización no tiene plazas de usuario libres. Consulta a su administrador.",
       "contacts": "Se alcanzó el límite del plan de {limit, plural, one {# contacto} other {# contactos}}.",

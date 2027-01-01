@@ -19,7 +19,7 @@ forwards to the page the flow needs:
 
 "The app's own origin" is the origin the browser loaded the page from
 (`window.location.origin`) — `https://crm.example.com` in production,
-`http://localhost:3000` in local dev. No environment variable is
+`http://localhost:5600` in local dev. No environment variable is
 involved.
 
 `/auth/callback` accepts both link shapes Supabase can produce — the
@@ -44,7 +44,7 @@ Dashboard → **Authentication → URL Configuration**:
 
    ```text
    https://crm.example.com/**
-   http://localhost:3000/**
+   http://localhost:5600/**
    ```
 
    The `/**` matters: the app's redirect carries a path and a query
@@ -63,7 +63,7 @@ reads them from its environment. In the `.env` next to your
 
 ```env
 SITE_URL=https://crm.example.com
-ADDITIONAL_REDIRECT_URLS=https://crm.example.com/**,http://localhost:3000/**
+ADDITIONAL_REDIRECT_URLS=https://crm.example.com/**,http://localhost:5600/**
 ```
 
 (Older setups name these `GOTRUE_SITE_URL` and `GOTRUE_URI_ALLOW_LIST`.)
@@ -73,15 +73,21 @@ the symptom.
 
 ### Local Supabase CLI (`supabase start`)
 
-`supabase/config.toml` in this repo exists only for the migration CI
-job and deliberately carries no `[auth]` section. If you run the local
-stack, add:
+`supabase/config.toml` already holds the local auth settings, so there is
+nothing to add:
 
-```toml
-[auth]
-site_url = "http://localhost:3000"
-additional_redirect_urls = ["http://localhost:3000/**"]
-```
+- Site URL `http://localhost:5600`, and redirect URLs for `localhost:5600`
+  and `127.0.0.1:5600`. Run the app on that port (`npm run dev -- -p 5600`).
+- Emailed links stay valid for 24 hours.
+- The password-reset email uses `supabase/templates/recovery.html`, which
+  is in the token-hash form described below.
+- Sent mail is not delivered; read it at `http://127.0.0.1:45324`.
+
+A change to these settings takes effect after the stack is stopped and
+started. Run the CLI on your own machine for that, not through the Docker
+launcher (`docker-compose.supabase.yml`): the launcher cannot hand the
+template file to the containers it creates. The commands are in
+[the platform admin runbook](runbooks/platform-admin.md).
 
 ## Opening the link on another device
 
@@ -98,7 +104,8 @@ couldn't be used. Two things to know:
 
 To make links device-independent, switch the Supabase email templates
 (**Authentication → Email Templates**) to the token-hash form, which
-`/auth/callback` also accepts:
+`/auth/callback` also accepts. The local stack already does this for the
+password-reset email.
 
 ```html
 <!-- Confirm signup -->
@@ -117,7 +124,7 @@ your production origin.
 |---|---|
 | Link in the email is `http://localhost:3000…` in production | Site URL still at its default and/or your origin missing from Redirect URLs (see above). On self-hosted: `SITE_URL` in the Docker `.env`. |
 | Link points at the right domain but a 404 | You're on a build older than the one that added `/auth/callback` and `/reset-password`. Update your fork. |
-| `/login` says the link expired | Links are single-use and time-limited (Supabase default: 1 hour for recovery). Request a new one. |
+| `/login` says the link expired | Links are single-use and time-limited (Supabase default: 1 hour for recovery; 24 hours on the local stack). Request a new one. |
 | `/login` says the link couldn't be used | Opened in a different browser than the one that requested it (PKCE), or already used. See the section above. |
 | Link works on localhost but not through a tunnel/proxy | Should not happen — the callback redirects with a relative `Location`. Check that your proxy forwards the `/auth/callback` path and its query string untouched. |
 

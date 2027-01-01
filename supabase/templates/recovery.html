@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <h2>Set or reset your password</h2>
+    <p>Use the link below to choose a password for your account.</p>
+    <p>
+      <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password">Set your password</a>
+    </p>
+    <p>The link works once and expires after 24 hours. To get a new one, use "Forgot password" on the sign-in page.</p>
+    <p>If you did not expect this email, you can ignore it.</p>
+  </body>
+</html>

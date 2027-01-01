@@ -26,6 +26,21 @@ port = 45324
 site_url = "http://localhost:5600"
 additional_redirect_urls = ["http://localhost:5600/**", "http://127.0.0.1:5600/**"]
 
+[auth.email]
+# How long an emailed link stays valid: 24 hours, so a new owner has a day to
+# use the setup email.
+otp_expiry = 86400
+
+# Used for both "forgot password" and the setup email of a new organization.
+[auth.email.template.recovery]
+subject = "Set or reset your password"
+content_path = "./supabase/templates/recovery.html"
+
+# Two-factor codes from an authenticator app. Required for /admin.
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
 [analytics]
 enabled = false
 

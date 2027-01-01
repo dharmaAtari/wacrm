@@ -39,7 +39,7 @@ function makeSupabaseMock() {
             error: null,
           }
         case 'accounts':
-          return { data: { id: 'acct-1', name: 'Acme' }, error: null }
+          return { data: { id: 'acct-1', name: 'Acme', status: 'active' }, error: null }
         case 'whatsapp_config':
           return { data: storedConfig, error: null }
         default:

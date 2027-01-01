@@ -2648,6 +2648,9 @@
       "loadContext": "No se pudo cargar el contexto de la cuenta",
       "notLinked": "El perfil no está vinculado a una cuenta",
       "requiresRole": "Esta acción requiere el rol {min} o superior",
+      "accountPending": "Tu organización está pendiente de activación.",
+      "accountSuspended": "Tu organización está suspendida.",
+      "accountCancelled": "Tu organización está cancelada.",
       "roleNames": {
         "owner": "Propietario",
         "admin": "Administrador",

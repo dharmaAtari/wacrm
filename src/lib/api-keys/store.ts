@@ -15,6 +15,7 @@ import { after } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { ApiError } from '@/lib/api/v1/respond';
+import type { AccountLifecycleStatus } from '@/types';
 
 /** Shape of an `api_keys` row as the auth path consumes it. */
 export interface ApiKeyRow {
@@ -25,6 +26,8 @@ export interface ApiKeyRow {
   scopes: string[];
   expires_at: string | null;
   revoked_at: string | null;
+  /** The account's status; null when it could not be told. */
+  account_status: AccountLifecycleStatus | null;
 }
 
 /**
@@ -32,14 +35,17 @@ export interface ApiKeyRow {
  * row matches, or if the matching row is revoked or expired — so
  * callers never have to re-check liveness. Uses the service-role
  * client (RLS-bypassing); the hash is the only credential, so this
- * is the moment that establishes the caller's account.
+ * is the moment that establishes the caller's account. The
+ * account's status comes back with the key, in the same query.
  */
 export async function findActiveKeyByHash(
   hash: string
 ): Promise<ApiKeyRow | null> {
   const { data, error } = await supabaseAdmin()
     .from('api_keys')
-    .select('id, account_id, created_by, name, scopes, expires_at, revoked_at')
+    .select(
+      'id, account_id, created_by, name, scopes, expires_at, revoked_at, account:accounts(status)'
+    )
     .eq('key_hash', hash)
     .maybeSingle();
 
@@ -60,7 +66,11 @@ export async function findActiveKeyByHash(
     return null;
   }
 
-  return data as ApiKeyRow;
+  const { account, ...key } = data as unknown as Omit<
+    ApiKeyRow,
+    'account_status'
+  > & { account: { status: AccountLifecycleStatus } | null };
+  return { ...key, account_status: account?.status ?? null };
 }
 
 /**

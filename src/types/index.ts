@@ -53,6 +53,16 @@ export interface Profile {
 // Account-sharing entities (017_account_sharing.sql)
 // ============================================================
 
+/** Lifecycle status of a business account (`account_status_enum`). */
+export type AccountLifecycleStatus =
+  | 'created'
+  | 'pending'
+  | 'trial'
+  | 'active'
+  | 'past_due'
+  | 'suspended'
+  | 'cancelled';
+
 export interface Account {
   id: string;
   name: string;

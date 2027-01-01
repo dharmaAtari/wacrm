@@ -25,6 +25,18 @@ export const API_SCOPES = [
 
 export type ApiScope = (typeof API_SCOPES)[number];
 
+/** Scopes that only read. Any other scope counts as writing. */
+const READ_SCOPES: ReadonlySet<ApiScope> = new Set([
+  'messages:read',
+  'contacts:read',
+  'conversations:read',
+]);
+
+/** Whether a scope changes data or sends. */
+export function isWriteScope(scope: ApiScope): boolean {
+  return !READ_SCOPES.has(scope);
+}
+
 /** Human-readable descriptions, surfaced in the key-creation UI. */
 export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'messages:send': 'Send WhatsApp messages',

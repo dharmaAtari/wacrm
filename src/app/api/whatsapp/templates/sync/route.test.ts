@@ -14,7 +14,7 @@ function makeSupabaseMock() {
         case 'profiles':
           return { data: { account_id: 'acct-1', account_role: 'admin' }, error: null }
         case 'accounts':
-          return { data: { id: 'acct-1', name: 'Acme' }, error: null }
+          return { data: { id: 'acct-1', name: 'Acme', status: 'active' }, error: null }
         case 'whatsapp_config':
           return {
             data: { id: 'cfg-1', account_id: 'acct-1', waba_id: 'WABA-1', access_token: 'enc' },

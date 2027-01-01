@@ -73,11 +73,24 @@ may be reworded.
 | ------ | -------------- | ------------------------------------------------ |
 | 401    | `unauthorized` | Missing / malformed / unknown / revoked / expired key |
 | 403    | `forbidden`    | Valid key, but missing the required scope        |
+| 403    | `account_pending` | The organization is waiting for activation; writes are refused |
+| 403    | `account_suspended` | The organization is suspended; writes are refused |
+| 403    | `account_cancelled` | The organization is cancelled; every request is refused |
 | 429    | `rate_limited` | Per-key rate limit exceeded                      |
 | 400    | `bad_request`  | Malformed input                                  |
 | 404    | `not_found`    | No such resource                                 |
 | 500    | `internal`     | Server error                                     |
 | 503    | `unavailable`  | The key could not be verified right now — retry  |
+
+## Account status
+
+A key works only as far as its organization's status allows. While the
+organization is pending or suspended, a key can still read
+(`messages:read`, `contacts:read`, `conversations:read`, and
+`GET /api/v1/me`). Every other scope, and every request that is not a
+`GET`, answers `403` with `account_pending` or `account_suspended`. That
+includes `webhooks:manage`. A cancelled organization answers
+`403 account_cancelled` to everything.
 
 ## Rate limits
 

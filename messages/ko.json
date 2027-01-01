@@ -2648,6 +2648,9 @@
       "loadContext": "계정 정보를 불러올 수 없습니다",
       "notLinked": "프로필이 계정에 연결되어 있지 않습니다",
       "requiresRole": "이 작업에는 {min} 이상의 역할이 필요합니다",
+      "accountPending": "조직이 활성화를 기다리고 있습니다.",
+      "accountSuspended": "조직이 일시 정지되었습니다.",
+      "accountCancelled": "조직이 해지되었습니다.",
       "roleNames": {
         "owner": "소유자",
         "admin": "관리자",

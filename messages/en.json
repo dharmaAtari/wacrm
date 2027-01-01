@@ -2648,6 +2648,9 @@
       "loadContext": "Could not load account context",
       "notLinked": "Profile is not linked to an account",
       "requiresRole": "This action requires the ''{min}'' role or higher",
+      "accountPending": "Your organization is waiting for activation.",
+      "accountSuspended": "Your organization is suspended.",
+      "accountCancelled": "Your organization is cancelled.",
       "roleNames": {
         "owner": "owner",
         "admin": "admin",

@@ -58,7 +58,8 @@ const APPROVED: Record<string, string> = {
   'app/api/health/route.ts': 'Public database ping; returns no data.',
 
   'lib/auth/api-context.ts': 'Hands the client to v1 routes with the account of a verified API key.',
-  'lib/api-keys/store.ts': 'Finds a key by its hash, which is what establishes the account.',
+  'lib/api-keys/store.ts':
+    'Finds a key by its hash, which is what establishes the account, and reads that account\'s status.',
 
   'lib/ai/auto-reply.ts': 'Called by the webhook with its account; reads that account\'s conversation.',
   'lib/ai/config.ts': 'Loads AI settings filtered by the account passed in.',

@@ -66,9 +66,15 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: () => createClient(),
 }));
 
-const { getCurrentAccount, UnauthorizedError, ForbiddenError } = await import(
-  "./account"
-);
+const {
+  getCurrentAccount,
+  getCurrentAccountAnyState,
+  requireRole,
+  requireWritable,
+  toErrorResponse,
+  UnauthorizedError,
+  ForbiddenError,
+} = await import("./account");
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -83,7 +89,10 @@ describe("getCurrentAccount", () => {
           data: { account_id: "acct-1", account_role: "owner" },
           error: null,
         },
-        accounts: { data: { id: "acct-1", name: "Acme" }, error: null },
+        accounts: {
+          data: { id: "acct-1", name: "Acme", status: "active" },
+          error: null,
+        },
       },
     });
     createClient.mockReturnValue(client);
@@ -172,5 +181,125 @@ describe("getCurrentAccount", () => {
     await expect(getCurrentAccount()).rejects.toThrow(
       "Profile is not linked to an account",
     );
+  });
+});
+
+describe("account status", () => {
+  function signedIn(status: unknown, role = "owner") {
+    const { client } = makeClient({
+      user: { id: "user-1" },
+      byTable: {
+        profiles: {
+          data: { account_id: "acct-1", account_role: role },
+          error: null,
+        },
+        accounts: { data: { id: "acct-1", name: "Acme", status }, error: null },
+      },
+    });
+    createClient.mockReturnValue(client);
+  }
+
+  async function refusal(p: Promise<unknown>) {
+    const err = await p.then(
+      () => {
+        throw new Error("expected a refusal");
+      },
+      (e: unknown) => e,
+    );
+    const res = toErrorResponse(err);
+    return { status: res.status, body: await res.json() };
+  }
+
+  it("requireWritable refuses a suspended account with 403 account_suspended", async () => {
+    signedIn("suspended");
+    expect(await refusal(requireWritable())).toEqual({
+      status: 403,
+      body: {
+        error: "Your organization is suspended.",
+        code: "account_suspended",
+      },
+    });
+  });
+
+  it("requireWritable gives the same context as requireRole when writable", async () => {
+    for (const status of ["trial", "active", "past_due"]) {
+      signedIn(status, "agent");
+      const written = await requireWritable("agent");
+      expect(written).toMatchObject({
+        userId: "user-1",
+        accountId: "acct-1",
+        role: "agent",
+        account: { id: "acct-1", name: "Acme" },
+        lifecycleStatus: status,
+      });
+      expect(written).toEqual({
+        ...(await requireRole("agent")),
+        supabase: written.supabase,
+      });
+    }
+  });
+
+  it("requireWritable refuses every other status with its code", async () => {
+    for (const [status, code] of [
+      ["created", "account_pending"],
+      ["pending", "account_pending"],
+      ["cancelled", "account_cancelled"],
+      ["bogus", "account_suspended"],
+      [undefined, "account_suspended"],
+    ] as const) {
+      signedIn(status);
+      const { status: http, body } = await refusal(requireWritable());
+      expect(http, String(status)).toBe(403);
+      expect(body.code, String(status)).toBe(code);
+    }
+  });
+
+  it("requireRole and getCurrentAccount refuse cancelled with account_cancelled", async () => {
+    signedIn("cancelled");
+    for (const check of [requireRole("viewer"), getCurrentAccount()]) {
+      const { status, body } = await refusal(check);
+      expect(status).toBe(403);
+      expect(body.code).toBe("account_cancelled");
+    }
+  });
+
+  it("requireRole and getCurrentAccount allow suspended and pending", async () => {
+    for (const status of ["suspended", "pending", "created"]) {
+      signedIn(status);
+      await expect(requireRole("owner")).resolves.toMatchObject({
+        accountId: "acct-1",
+      });
+      await expect(getCurrentAccount()).resolves.toMatchObject({
+        accountId: "acct-1",
+      });
+    }
+  });
+
+  it("refuses an unknown or missing status, even for reading", async () => {
+    for (const status of ["bogus", null, undefined]) {
+      signedIn(status);
+      await expect(getCurrentAccount()).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(requireRole("viewer")).rejects.toBeInstanceOf(ForbiddenError);
+    }
+  });
+
+  it("checks the role before the status", async () => {
+    for (const status of ["suspended", "cancelled"]) {
+      for (const check of [requireWritable, requireRole]) {
+        signedIn(status, "viewer");
+        const { status: http, body } = await refusal(check("admin"));
+        expect(http).toBe(403);
+        expect(body.code).toBeUndefined();
+        expect(body.error).toMatch(/Admin/i);
+      }
+    }
+  });
+
+  it("getCurrentAccountAnyState answers for a cancelled account", async () => {
+    signedIn("cancelled");
+    await expect(getCurrentAccountAnyState()).resolves.toMatchObject({
+      accountId: "acct-1",
+      lifecycleStatus: "cancelled",
+    });
   });
 });

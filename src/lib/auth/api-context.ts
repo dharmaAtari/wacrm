@@ -32,9 +32,29 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { findActiveKeyByHash, touchLastUsed } from '@/lib/api-keys/store';
 import { hashApiKey, looksLikeApiKey } from '@/lib/api-keys/keys';
-import { hasScope, type ApiScope } from '@/lib/api-keys/scopes';
-import { forbidden, rateLimited, unauthorized } from '@/lib/api/v1/respond';
+import { hasScope, isWriteScope, type ApiScope } from '@/lib/api-keys/scopes';
+import {
+  ApiError,
+  forbidden,
+  rateLimited,
+  unauthorized,
+} from '@/lib/api/v1/respond';
+import {
+  isReadable,
+  isWritable,
+  writeRefusalCode,
+  type AccountRefusalCode,
+} from '@/lib/account-state/status';
+import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+
+const t = getT('LibErrors.auth');
+
+const STATE_MESSAGES: Record<AccountRefusalCode, string> = {
+  account_pending: 'accountPending',
+  account_suspended: 'accountSuspended',
+  account_cancelled: 'accountCancelled',
+};
 
 export interface ApiKeyContext {
   /** Discriminant — lets shared logic tell key auth from cookie auth. */
@@ -70,6 +90,8 @@ function extractKey(request: Request): string | null {
  *
  *   401 unauthorized — no key, malformed, unknown, revoked, expired
  *   403 forbidden    — valid key without the required scope
+ *   403 account_*    — the account is cancelled, or is not writable and
+ *                      the scope or the request method writes
  *   429 rate_limited — per-key budget exhausted
  *
  * On success, bumps `last_used_at` (fire-and-forget) and returns the
@@ -101,6 +123,16 @@ export async function requireApiKey(
 
   if (scope && !hasScope(row.scopes, scope)) {
     throw forbidden(`This API key is missing the '${scope}' scope`);
+  }
+
+  // A writing scope or a writing method needs a writable account.
+  const writes =
+    (scope !== undefined && isWriteScope(scope)) ||
+    !['GET', 'HEAD'].includes(request.method);
+  const status = row.account_status;
+  if (!isReadable(status) || (writes && !isWritable(status))) {
+    const code = writeRefusalCode(status) ?? 'account_suspended';
+    throw new ApiError(code, t(STATE_MESSAGES[code]), 403);
   }
 
   touchLastUsed(row.id, row.account_id);

@@ -32,7 +32,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 /** Calls that count as checking the caller, and where each one comes from. */
 const CHECKS = new Map([
   ['requireRole', '@/lib/auth/account'],
+  ['requireWritable', '@/lib/auth/account'],
   ['getCurrentAccount', '@/lib/auth/account'],
+  ['getCurrentAccountAnyState', '@/lib/auth/account'],
   ['requireApiKey', '@/lib/auth/api-context'],
   ['getSessionUser', '@/lib/auth/session-user'],
   ['requireTemplateAdmin', '@/lib/whatsapp/template-route-helpers'],
@@ -318,7 +320,12 @@ function problems(
 }
 
 const IMPORTS = `
-  import { requireRole, getCurrentAccount } from '@/lib/auth/account'
+  import {
+    requireRole,
+    requireWritable,
+    getCurrentAccount,
+    getCurrentAccountAnyState,
+  } from '@/lib/auth/account'
   import { requireApiKey } from '@/lib/auth/api-context'
   import { getSessionUser } from '@/lib/auth/session-user'
   import { requireTemplateAdmin } from '@/lib/whatsapp/template-route-helpers'
@@ -333,6 +340,11 @@ describe('route-auth guard', () => {
     for (const name of CHECKS.keys()) {
       expect(check(`export async function GET() { await ${name}() }`)).toEqual({ GET: 'account' })
     }
+  })
+
+  it('knows requireWritable and the any-state check', () => {
+    expect(check(GET("await requireWritable('agent')"))).toEqual({ GET: 'account' })
+    expect(check(GET('await getCurrentAccountAnyState()'))).toEqual({ GET: 'account' })
   })
 
   it('does not count an import, a mention or a method of the same name', () => {

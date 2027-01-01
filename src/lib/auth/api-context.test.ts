@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { generateApiKey } from "@/lib/api-keys/keys";
 import type { ApiKeyRow } from "@/lib/api-keys/store";
+import { API_SCOPES } from "@/lib/api-keys/scopes";
 import { ApiError } from "@/lib/api/v1/respond";
 import { __resetRateLimitForTests, RATE_LIMITS } from "@/lib/rate-limit";
 
@@ -39,6 +40,7 @@ function row(overrides: Partial<ApiKeyRow> = {}): ApiKeyRow {
     scopes: ["messages:send"],
     expires_at: null,
     revoked_at: null,
+    account_status: 'active',
     ...overrides,
   };
 }
@@ -147,6 +149,115 @@ describe("requireApiKey", () => {
       requireApiKey(reqWith(`Bearer ${KEY}`)),
       "rate_limited",
       429,
+    );
+  });
+});
+
+describe('requireApiKey and the account status', () => {
+  const send = (method: string) =>
+    new Request('https://crm.example.com/api/v1/x', {
+      method,
+      headers: { authorization: `Bearer ${KEY}` },
+    });
+
+  const keyFor = (status: string | null, scopes: string[] = [...API_SCOPES]) =>
+    findActiveKeyByHash.mockResolvedValue(
+      row({ account_status: status as ApiKeyRow['account_status'], scopes }),
+    );
+
+  it('refuses a suspended account on a POST and allows it on a GET', async () => {
+    keyFor('suspended');
+    await expectApiError(
+      requireApiKey(send('POST'), 'contacts:write'),
+      'account_suspended',
+      403,
+    );
+    expect(touchLastUsed).not.toHaveBeenCalled();
+    await expect(
+      requireApiKey(send('GET'), 'contacts:read'),
+    ).resolves.toMatchObject({ accountId: 'acct-1' });
+  });
+
+  it('refuses a suspended account every writing scope, on any method', async () => {
+    keyFor('suspended');
+    for (const scope of [
+      'messages:send',
+      'contacts:write',
+      'broadcasts:send',
+      'webhooks:manage',
+    ] as const) {
+      await expectApiError(
+        requireApiKey(send('GET'), scope),
+        'account_suspended',
+        403,
+      );
+    }
+  });
+
+  it('refuses a suspended account on a writing method, whatever the scope', async () => {
+    keyFor('suspended');
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      await expectApiError(
+        requireApiKey(send(method), 'contacts:read'),
+        'account_suspended',
+        403,
+      );
+      await expectApiError(
+        requireApiKey(send(method)),
+        'account_suspended',
+        403,
+      );
+    }
+  });
+
+  it('allows a suspended account the read scopes and no scope on a GET', async () => {
+    keyFor('suspended');
+    for (const scope of [
+      'messages:read',
+      'contacts:read',
+      'conversations:read',
+      undefined,
+    ] as const) {
+      await expect(requireApiKey(send('GET'), scope)).resolves.toBeTruthy();
+    }
+  });
+
+  it('refuses a cancelled account everything', async () => {
+    keyFor('cancelled');
+    await expectApiError(requireApiKey(send('GET')), 'account_cancelled', 403);
+    await expectApiError(
+      requireApiKey(send('GET'), 'contacts:read'),
+      'account_cancelled',
+      403,
+    );
+  });
+
+  it('refuses a pending account a write with account_pending', async () => {
+    keyFor('pending');
+    await expectApiError(
+      requireApiKey(send('POST'), 'messages:send'),
+      'account_pending',
+      403,
+    );
+  });
+
+  it('refuses a key whose account status is missing or unknown', async () => {
+    for (const status of [null, 'bogus']) {
+      keyFor(status);
+      await expectApiError(
+        requireApiKey(send('GET')),
+        'account_suspended',
+        403,
+      );
+    }
+  });
+
+  it('checks the scope before the status', async () => {
+    keyFor('suspended', ['contacts:read']);
+    await expectApiError(
+      requireApiKey(send('POST'), 'messages:send'),
+      'forbidden',
+      403,
     );
   });
 });

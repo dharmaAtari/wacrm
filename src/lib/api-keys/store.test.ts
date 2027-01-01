@@ -19,7 +19,10 @@ vi.mock('next/server', async (importOriginal) => ({
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => {
     const builder = {
-      select: () => builder,
+      select: (columns: string) => {
+        lookup.calls.push(['select', columns]);
+        return builder;
+      },
       update: (patch: unknown) => {
         lookup.calls.push(['update', patch]);
         return builder;
@@ -58,9 +61,26 @@ beforeEach(() => {
 });
 
 describe('findActiveKeyByHash', () => {
-  it('returns the row for an active key', async () => {
-    lookup.result = { data: activeRow, error: null };
-    await expect(findActiveKeyByHash('h')).resolves.toEqual(activeRow);
+  it('returns the row for an active key with its account status', async () => {
+    lookup.result = {
+      data: { ...activeRow, account: { status: 'suspended' } },
+      error: null,
+    };
+    await expect(findActiveKeyByHash('h')).resolves.toEqual({
+      ...activeRow,
+      account_status: 'suspended',
+    });
+    // One lookup: the status is embedded in the key query.
+    expect(lookup.calls.filter(([kind]) => kind === 'select')).toEqual([
+      ['select', expect.stringContaining('account:accounts(status)')],
+    ]);
+  });
+
+  it('gives no status when the account cannot be read', async () => {
+    lookup.result = { data: { ...activeRow, account: null }, error: null };
+    await expect(findActiveKeyByHash('h')).resolves.toMatchObject({
+      account_status: null,
+    });
   });
 
   it('returns null when no key matches', async () => {

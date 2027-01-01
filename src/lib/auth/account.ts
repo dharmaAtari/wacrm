@@ -23,12 +23,22 @@
 //   } catch (err) {
 //     return errorResponse(err); // see toErrorResponse() below
 //   }
+//
+// A route that changes or sends anything uses `requireWritable`,
+// which also refuses an account whose status does not allow it.
 // ============================================================
 
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createClient } from "@/lib/supabase/server";
+import {
+  isReadable,
+  isWritable,
+  writeRefusalCode,
+  type AccountRefusalCode,
+} from "@/lib/account-state/status";
+import type { AccountLifecycleStatus } from "@/types";
 import { hasMinRole, isAccountRole, type AccountRole } from "./roles";
 import { getT } from "@/lib/i18n/translate";
 import { errorForLog } from '@/lib/errors'
@@ -58,6 +68,20 @@ export class ForbiddenError extends Error {
   }
 }
 
+const STATE_MESSAGES: Record<AccountRefusalCode, string> = {
+  account_pending: "accountPending",
+  account_suspended: "accountSuspended",
+  account_cancelled: "accountCancelled",
+};
+
+/** The account's status does not allow the request. */
+export class AccountStateError extends ForbiddenError {
+  constructor(readonly code: AccountRefusalCode) {
+    super(t(STATE_MESSAGES[code]));
+    this.name = "AccountStateError";
+  }
+}
+
 /**
  * Convert one of the typed errors above (or anything else) into a
  * `NextResponse`. Routes can do:
@@ -71,6 +95,12 @@ export class ForbiddenError extends Error {
  * server internals out of the wire.
  */
 export function toErrorResponse(err: unknown): NextResponse {
+  if (err instanceof AccountStateError) {
+    return NextResponse.json(
+      { error: err.message, code: err.code },
+      { status: err.status },
+    );
+  }
   if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
     return NextResponse.json({ error: err.message }, { status: err.status });
   }
@@ -93,10 +123,15 @@ export interface AccountContext {
   role: AccountRole;
   /** Lightweight account meta — id + name. */
   account: { id: string; name: string };
+  /** The account's status; null when it could not be told, which refuses. */
+  lifecycleStatus: AccountLifecycleStatus | null;
 }
 
 /**
- * Resolve the caller's user + account + role in one round trip.
+ * Resolve the caller's user + account + role, whatever the account's
+ * status. Only for safety actions that stay open when the account is
+ * not readable; everything else uses `getCurrentAccount`,
+ * `requireRole` or `requireWritable`.
  *
  * Throws `UnauthorizedError` if there's no Supabase session.
  * Throws `ForbiddenError` if the profile is missing account
@@ -107,7 +142,7 @@ export interface AccountContext {
  * Use `requireRole(min)` instead when the route also needs a
  * minimum-role check — it's a thin wrapper over this.
  */
-export async function getCurrentAccount(): Promise<AccountContext> {
+export async function getCurrentAccountAnyState(): Promise<AccountContext> {
   const supabase = await createClient();
 
   const {
@@ -153,7 +188,7 @@ export async function getCurrentAccount(): Promise<AccountContext> {
   // RLS, so it stays robust against cache staleness and older schemas.
   const { data: account, error: accountErr } = await supabase
     .from("accounts")
-    .select("id, name")
+    .select("id, name, status")
     .eq("id", data.account_id)
     .maybeSingle();
 
@@ -173,7 +208,34 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     accountId: data.account_id,
     role: data.account_role,
     account: { id: account.id, name: account.name },
+    lifecycleStatus: account.status ?? null,
   };
+}
+
+function assertRole(ctx: AccountContext, min: AccountRole): void {
+  if (!hasMinRole(ctx.role, min)) {
+    throw new ForbiddenError(
+      t("requiresRole", { min: t(`roleNames.${min}`) }),
+    );
+  }
+}
+
+function assertReadable({ lifecycleStatus }: AccountContext): void {
+  if (!isReadable(lifecycleStatus)) {
+    throw new AccountStateError(
+      writeRefusalCode(lifecycleStatus) ?? "account_suspended",
+    );
+  }
+}
+
+/**
+ * The caller's account context, refused when the account is not
+ * readable (cancelled, or a status that cannot be told).
+ */
+export async function getCurrentAccount(): Promise<AccountContext> {
+  const ctx = await getCurrentAccountAnyState();
+  assertReadable(ctx);
+  return ctx;
 }
 
 /**
@@ -181,13 +243,28 @@ export async function getCurrentAccount(): Promise<AccountContext> {
  *
  * Throws `UnauthorizedError` / `ForbiddenError` as documented on
  * `getCurrentAccount`, plus `ForbiddenError("Insufficient role")`
- * when the caller is below `min`.
+ * when the caller is below `min`. The role is checked before the
+ * account's status.
  */
 export async function requireRole(min: AccountRole): Promise<AccountContext> {
-  const ctx = await getCurrentAccount();
-  if (!hasMinRole(ctx.role, min)) {
-    throw new ForbiddenError(
-      t("requiresRole", { min: t(`roleNames.${min}`) }),
+  const ctx = await getCurrentAccountAnyState();
+  assertRole(ctx, min);
+  assertReadable(ctx);
+  return ctx;
+}
+
+/**
+ * `requireRole` for anything that changes data or sends: also refuses
+ * an account that is not writable, with an `AccountStateError`.
+ */
+export async function requireWritable(
+  min: AccountRole = "viewer",
+): Promise<AccountContext> {
+  const ctx = await getCurrentAccountAnyState();
+  assertRole(ctx, min);
+  if (!isWritable(ctx.lifecycleStatus)) {
+    throw new AccountStateError(
+      writeRefusalCode(ctx.lifecycleStatus) ?? "account_suspended",
     );
   }
   return ctx;

@@ -256,6 +256,7 @@ Whoever can read that mailbox can ask for a new password link.
 
    ```sql
    SET auto_explain.log_parameter_max_length = 0;
+   SET auto_explain.log_verbose = off;
    UPDATE auth.users
    SET encrypted_password = extensions.crypt($1, extensions.gen_salt('bf', 10)),
        updated_at = now()

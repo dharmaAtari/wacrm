@@ -21,7 +21,7 @@ code of phases 1 and 2 changed what it assumed.
 5. The owner inserts the first admin by SQL. `service_role` can read `platform_admins` and cannot
    write it. No screen, route or script creates an admin.
 6. Migration 081 holds every admin function phase 3 needs. Its review found faults, fixed in 082
-   because 081 was already applied, so later migrations start at 083.
+   because 081 was already applied, so later migrations start at 084 (083 fixes the trial start).
 7. Creating an organization for an email that already has a login is refused, unless that login was
    made by an earlier admin attempt (stamped in `app_metadata`), never signed in, and its account is
    pending and empty.

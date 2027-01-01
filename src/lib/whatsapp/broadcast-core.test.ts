@@ -342,6 +342,8 @@ describe('deliverBroadcast — account status', () => {
         return b;
       },
     } as unknown as SupabaseClient;
+    sendTemplate.mockReset();
+    sendTemplate.mockResolvedValue({ messageId: 'wamid.1' });
 
     await deliverBroadcast(db, {
       broadcastId: 'b-1',
@@ -351,11 +353,11 @@ describe('deliverBroadcast — account status', () => {
       phoneNumberId: 'pn-1',
       accessToken: 'token',
       templateRow: null,
-      // No recipient may reach Meta, even if the gate is missing.
-      planned: [],
+      planned: [{ recipientRowId: 'r-1', phone: '14155550123', params: [] }],
       rejected: 0,
     });
 
+    expect(sendTemplate).not.toHaveBeenCalled();
     expect(writes).toEqual([
       {
         table: 'broadcasts',

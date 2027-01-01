@@ -66,11 +66,12 @@ export async function providerHttpError(
 ): Promise<AiError> {
   let detail = ''
   try {
-    const body = (await res.json()) as { error?: { message?: string } | string }
-    detail =
-      typeof body?.error === 'string'
-        ? body.error
-        : (body?.error?.message ?? '')
+    const body = (await res.json()) as {
+      error?: { message?: unknown } | string
+    }
+    const message =
+      typeof body?.error === 'string' ? body.error : body?.error?.message
+    if (typeof message === 'string') detail = message
   } catch {
     // Non-JSON error body — fall back to the status line.
   }

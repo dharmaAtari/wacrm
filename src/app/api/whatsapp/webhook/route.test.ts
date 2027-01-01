@@ -1167,7 +1167,7 @@ describe('status webhook: failed statuses keep Meta\'s reason', () => {
     })
   })
 
-  it('logs one warning line carrying the wamid, code and title', async () => {
+  it('logs one warning line with the wamid, code and title, not the details', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       await runStatusWebhook(FAILED_STATUS)
@@ -1176,7 +1176,7 @@ describe('status webhook: failed statuses keep Meta\'s reason', () => {
       expect(line).toContain('wamid.OUT1')
       expect(line).toContain('131049')
       expect(line).toContain(FAILED_STATUS.errors[0].title)
-      expect(line).toContain(FAILED_STATUS.errors[0].error_data.details)
+      expect(line).not.toContain(FAILED_STATUS.errors[0].error_data.details)
     } finally {
       warn.mockRestore()
     }

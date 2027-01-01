@@ -43,4 +43,16 @@ describe('providerHttpError', () => {
     expect(error.message).not.toContain(key)
     expect(error.agentMessage).not.toContain('Incorrect')
   })
+
+  it.each([
+    ['an object', { text: 'quoted prompt' }],
+    ['a number', 42],
+    ['a list', ['quoted prompt']],
+  ])('ignores a provider error message that is %s', async (_, message) => {
+    const res = Response.json({ error: { message } }, { status: 500 })
+
+    const error = await providerHttpError('OpenAI', res, 'custom-secret-value')
+
+    expect(error.message).toBe(error.agentMessage)
+  })
 })

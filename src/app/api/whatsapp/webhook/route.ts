@@ -450,10 +450,11 @@ async function handleStatusUpdate(
         }
       : null
 
+  // Meta's `details` is free text that can quote the message, so it is
+  // stored with the message but not logged.
   if (failure) {
     console.warn(
-      `WhatsApp message ${status.id} failed: [${failure.code}] ${failure.title}` +
-        (failure.details ? ` — ${failure.details}` : '')
+      `WhatsApp message ${status.id} failed: [${failure.code}] ${failure.title}`
     )
   }
 

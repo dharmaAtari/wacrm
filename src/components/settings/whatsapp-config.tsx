@@ -15,6 +15,7 @@ import {
   RotateCcw,
 } from '@/components/icons';
 import { createClient } from '@/lib/supabase/client';
+import { connectionTestOutcome } from '@/lib/whatsapp/connection-test';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -396,8 +397,14 @@ export function WhatsAppConfig() {
       setTesting(true);
       const res = await fetch('/api/whatsapp/config', { method: 'GET' });
       const payload = await res.json();
+      const outcome = connectionTestOutcome(res.status, payload);
 
-      if (payload.connected) {
+      // Nothing was learnt about the connection, so what is shown stays.
+      if (outcome === 'rate_limited') {
+        toast.error(payload.error || t('connectionTestFailed'));
+      } else if (outcome === 'not_checked') {
+        toast.warning(t('connectionNotTested'), { duration: 10000 });
+      } else if (outcome === 'connected') {
         setConnectionStatus('connected');
         setResetReason(null);
         setStatusMessage('');

@@ -1964,6 +1964,7 @@
       "connectedGeneric": "WhatsApp이 연결되었습니다. 1분 안에 이벤트가 들어오기 시작합니다.",
       "connectedTo": "{name}에 연결되었습니다",
       "apiConnectionOk": "API 연결에 성공했습니다",
+      "connectionNotTested": "연결을 테스트하지 않았습니다. 이 계정이 메시지를 보낼 수 없는 동안에는 Meta에 접속하지 않습니다.",
       "apiConnectionFailed": "API 연결에 실패했습니다",
       "connectionTestFailed": "연결 테스트에 실패했습니다. 네트워크를 확인한 뒤 다시 시도하세요.",
       "fullyWired": "번호가 완전히 연결되었습니다 — Meta가 이벤트를 전달하고 있습니다.",

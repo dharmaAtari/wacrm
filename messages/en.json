@@ -1964,6 +1964,7 @@
       "connectedGeneric": "WhatsApp connected. Events will start flowing within a minute.",
       "connectedTo": "Connected to {name}",
       "apiConnectionOk": "API connection successful",
+      "connectionNotTested": "Connection not tested. Meta is not contacted while this account cannot send.",
       "apiConnectionFailed": "API connection failed",
       "connectionTestFailed": "Connection test failed. Check network and try again.",
       "fullyWired": "Number is fully wired — Meta is delivering events.",

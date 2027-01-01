@@ -2615,7 +2615,9 @@
       "users": "요금제의 사용자 한도({limit, plural, other {#명}})에 도달했습니다. 대기 중인 초대도 사용자 수에 포함됩니다.",
       "usersUnknown": "요금제의 사용자 한도에 도달했습니다.",
       "automations": "요금제의 활성 자동화 및 플로우 한도({limit, plural, other {#개}})에 도달했습니다.",
-      "automationsUnknown": "요금제의 활성 자동화 및 플로우 한도에 도달했습니다."
+      "automationsUnknown": "요금제의 활성 자동화 및 플로우 한도에 도달했습니다.",
+      "broadcasts": "이 발송은 요금제의 브로드캐스트 수신자 한도 {limit, plural, other {#명}}을 초과합니다.",
+      "broadcastsUnknown": "이 발송은 요금제의 브로드캐스트 수신자 한도를 초과합니다."
     },
     "upload": {
       "notSignedIn": "로그인되어 있지 않습니다.",

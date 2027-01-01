@@ -102,6 +102,11 @@ function makeDb(rpcResult: { data: unknown; error: unknown }) {
       throw new Error(`unexpected table: ${table}`);
     },
     rpc(name: string, args: unknown) {
+      // The quota has its own tests (broadcast-quota.test.ts).
+      if (name === 'reserve_quota') {
+        return Promise.resolve({ data: '2027-01-01', error: null });
+      }
+      if (name === 'release_quota') return Promise.resolve({ error: null });
       calls.rpc.push({ name, args });
       return Promise.resolve(rpcResult);
     },

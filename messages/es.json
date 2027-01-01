@@ -2615,7 +2615,9 @@
       "users": "Se alcanzó el límite del plan de {limit, plural, one {# usuario} other {# usuarios}}. Las invitaciones abiertas cuentan como usuarios.",
       "usersUnknown": "Se alcanzó el límite de usuarios del plan.",
       "automations": "Se alcanzó el límite del plan de {limit, plural, one {# automatización o flujo activo} other {# automatizaciones y flujos activos}}.",
-      "automationsUnknown": "Se alcanzó el límite de automatizaciones y flujos activos del plan."
+      "automationsUnknown": "Se alcanzó el límite de automatizaciones y flujos activos del plan.",
+      "broadcasts": "Este envío no cabe en el límite del plan de {limit, plural, one {# destinatario de difusión} other {# destinatarios de difusión}}.",
+      "broadcastsUnknown": "Este envío no cabe en el límite de destinatarios de difusión del plan."
     },
     "upload": {
       "notSignedIn": "No has iniciado sesión.",

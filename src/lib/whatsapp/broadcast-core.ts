@@ -32,6 +32,11 @@ import {
   loadAccountState,
   STATUS_RECHECK_EVERY,
 } from '@/lib/account-state/load';
+import {
+  releaseBroadcastQuota,
+  reserveBroadcastQuota,
+} from '@/lib/whatsapp/broadcast-quota';
+import { loadPlanLimit, planLimitMessage } from '@/lib/account-state/limits';
 import { UserFacingError, publicErrorText } from '@/lib/errors'
 import { getT } from '@/lib/i18n/translate'
 
@@ -78,6 +83,11 @@ export interface BroadcastPlan {
   planned: PlannedRecipient[];
   /** Phones rejected up front (invalid E.164) — counted as failed. */
   rejected: number;
+  /**
+   * The quota period charged for `planned`. Set by whoever reserved;
+   * {@link deliverBroadcast} gives back to it what it never sends.
+   */
+  quotaPeriod?: string;
 }
 
 export interface CreatedBroadcastPlan extends BroadcastPlan {
@@ -90,7 +100,8 @@ export const MAX_RECIPIENTS = 1000;
  * Validate + persist a broadcast, resolving each recipient to a
  * contact. Returns a plan for {@link deliverBroadcast}. Throws
  * {@link BroadcastError} on bad input / missing config / a malformed
- * template / a DB failure — nothing is sent in this phase.
+ * template / the broadcast quota / a DB failure — nothing is sent in
+ * this phase.
  */
 export async function createBroadcast(
   db: SupabaseClient,
@@ -197,6 +208,17 @@ export async function createBroadcast(
     );
   }
 
+  // Reserve before anything is stored or sent.
+  const quotaPeriod = await reserveBroadcastQuota(db, accountId, deduped.length);
+  if (quotaPeriod === null) {
+    const refusal = await loadPlanLimit(
+      db,
+      accountId,
+      'plan_limit_broadcast_recipients'
+    );
+    throw new BroadcastError(refusal.code, planLimitMessage(refusal), 402);
+  }
+
   // Persist the broadcast + its recipients. The count columns
   // (sent/delivered/read/replied/failed) are owned by the DB aggregate
   // trigger (migrations 003/005) and derived purely from
@@ -212,9 +234,8 @@ export async function createBroadcast(
   // an orphaned campaign that looked like it was sending but had no
   // delivery plan. The function body is atomic, so a recipient
   // failure now rolls the parent back and nothing orphaned survives.
-  const { data: createdRows, error: createErr } = await db.rpc(
-    'create_broadcast_with_recipients',
-    {
+  const insert = async () => {
+    const { data, error } = await db.rpc('create_broadcast_with_recipients', {
       p_account_id: accountId,
       p_user_id: auditUserId,
       p_name: name || `API broadcast (${templateName})`,
@@ -225,12 +246,17 @@ export async function createBroadcast(
       // Frozen per-recipient params (migration 038) — without them a
       // resume of this broadcast has no way to reconstruct {{1}}.
       p_template_params: deduped.map((r) => r.params),
+    });
+    if (error || !data || data.length === 0) {
+      console.error('[broadcast-core] create broadcast error:', error?.code);
+      throw new BroadcastError('internal', 'Failed to create broadcast', 500);
     }
-  );
-  if (createErr || !createdRows || createdRows.length === 0) {
-    console.error('[broadcast-core] create broadcast error:', createErr?.code);
-    throw new BroadcastError('internal', 'Failed to create broadcast', 500);
-  }
+    return data;
+  };
+  const createdRows = await insert().catch(async (err) => {
+    await releaseBroadcastQuota(db, accountId, quotaPeriod, deduped.length);
+    throw err;
+  });
 
   const broadcastId = createdRows[0].broadcast_id as string;
 
@@ -254,6 +280,7 @@ export async function createBroadcast(
     templateRow,
     planned,
     rejected,
+    quotaPeriod,
     duplicates: resolved.length - deduped.length,
   };
 }
@@ -267,6 +294,9 @@ export async function createBroadcast(
  * `keepLock` renews the caller's delivery lock during the pass; when it
  * answers false the pass stops and leaves the campaign to its new owner.
  *
+ * However the pass ends, the quota reserved for recipients it never
+ * handed to Meta is given back.
+ *
  * The per-status count columns on `broadcasts` are owned by the DB
  * aggregate trigger (migrations 003/005): each recipient-row update
  * below advances them automatically, and later Meta delivery/read
@@ -278,6 +308,27 @@ export async function deliverBroadcast(
   db: SupabaseClient,
   plan: BroadcastPlan,
   keepLock: () => Promise<boolean>
+): Promise<void> {
+  let handed = 0;
+  try {
+    await sendPlanned(db, plan, keepLock, () => handed++);
+  } finally {
+    if (plan.quotaPeriod) {
+      await releaseBroadcastQuota(
+        db,
+        plan.accountId,
+        plan.quotaPeriod,
+        plan.planned.length - handed
+      );
+    }
+  }
+}
+
+async function sendPlanned(
+  db: SupabaseClient,
+  plan: BroadcastPlan,
+  keepLock: () => Promise<boolean>,
+  onHanded: () => void
 ): Promise<void> {
   // Asked at the start and again during the pass. Stopping mirrors
   // account_transition: unsent recipients stay 'pending', so the campaign
@@ -304,6 +355,7 @@ export async function deliverBroadcast(
     let sentMessageId: string | null = null;
     let lastError: string | null = null;
 
+    onHanded();
     for (const variant of variants) {
       try {
         const result = await sendTemplateMessage({

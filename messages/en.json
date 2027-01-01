@@ -2615,7 +2615,9 @@
       "users": "The plan's limit of {limit, plural, one {# user} other {# users}} is reached. Open invitations count as users.",
       "usersUnknown": "The plan's user limit is reached.",
       "automations": "The plan's limit of {limit, plural, one {# active automation or flow} other {# active automations and flows}} is reached.",
-      "automationsUnknown": "The plan's limit of active automations and flows is reached."
+      "automationsUnknown": "The plan's limit of active automations and flows is reached.",
+      "broadcasts": "This send does not fit in the plan's limit of {limit, plural, one {# broadcast recipient} other {# broadcast recipients}}.",
+      "broadcastsUnknown": "This send does not fit in the plan's broadcast recipient limit."
     },
     "upload": {
       "notSignedIn": "Not signed in.",

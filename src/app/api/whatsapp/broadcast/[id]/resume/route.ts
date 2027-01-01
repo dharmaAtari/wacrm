@@ -33,6 +33,11 @@ import {
   type BroadcastDeliveryLock,
   type ResumeScope,
 } from '@/lib/whatsapp/broadcast-resume';
+import {
+  releaseBroadcastQuota,
+  reserveBroadcastQuota,
+} from '@/lib/whatsapp/broadcast-quota';
+import { loadPlanLimit, planLimitResponse } from '@/lib/account-state/limits';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import {
   checkRateLimit,
@@ -52,6 +57,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   let held: BroadcastDeliveryLock | null = null;
+  // Gives back a reservation that no delivery pass took over.
+  let unreserve: (() => Promise<void>) | null = null;
 
   try {
     // Same gate as the batch send endpoint: running a broadcast is a
@@ -114,13 +121,29 @@ export async function POST(
       scope
     );
 
-    await markBroadcastSending(supabase, id);
-    held = null; // ownership passes to the after() block
-
-    // Service-role client for the fan-out: it outlives the request, and
-    // every id in the plan was already resolved through an
-    // account-scoped read above.
+    // Service-role client for the quota and the fan-out: the latter
+    // outlives the request, and every id in the plan was already
+    // resolved through an account-scoped read above.
     const admin = supabaseAdmin();
+
+    // Every recipient is charged here, whatever the scope: rows the
+    // browser inserted were never reserved, and a retry counts again.
+    // A pass can hold none (remaining only), and there is no reserving 0.
+    const count = plan.planned.length;
+    if (count > 0) {
+      const period = await reserveBroadcastQuota(admin, accountId, count);
+      if (period === null) {
+        await releaseBroadcastDelivery(admin, lock);
+        return planLimitResponse(
+          await loadPlanLimit(admin, accountId, 'plan_limit_broadcast_recipients')
+        );
+      }
+      plan.quotaPeriod = period;
+      unreserve = () => releaseBroadcastQuota(admin, accountId, period, count);
+    }
+
+    await markBroadcastSending(supabase, id);
+
     after(async () => {
       try {
         await deliverBroadcast(admin, plan, () =>
@@ -137,6 +160,9 @@ export async function POST(
         await releaseBroadcastDelivery(admin, lock);
       }
     });
+    // Lock and reservation now belong to the after() block.
+    held = null;
+    unreserve = null;
 
     return NextResponse.json(
       {
@@ -155,6 +181,7 @@ export async function POST(
   } catch (error) {
     // Planning failed after the claim — release it, or the campaign is
     // locked out of resuming until the staleness window expires.
+    await unreserve?.();
     if (held) {
       await releaseBroadcastDelivery(supabaseAdmin(), held).catch(() => {});
     }

@@ -47,6 +47,11 @@ vi.mock('@/lib/whatsapp/broadcast-core', () => ({
 }))
 
 vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: vi.fn() }))
+// The quota has its own tests (quota.test.ts).
+vi.mock('@/lib/whatsapp/broadcast-quota', () => ({
+  reserveBroadcastQuota: async () => '2027-01-01',
+  releaseBroadcastQuota: vi.fn(),
+}))
 
 import { POST } from './route'
 

@@ -2615,7 +2615,9 @@
       "users": "O limite do plano de {limit, plural, one {# usuário} other {# usuários}} foi atingido. Convites em aberto contam como usuários.",
       "usersUnknown": "O limite de usuários do plano foi atingido.",
       "automations": "O limite do plano de {limit, plural, one {# automação ou fluxo ativo} other {# automações e fluxos ativos}} foi atingido.",
-      "automationsUnknown": "O limite de automações e fluxos ativos do plano foi atingido."
+      "automationsUnknown": "O limite de automações e fluxos ativos do plano foi atingido.",
+      "broadcasts": "Este envio não cabe no limite do plano de {limit, plural, one {# destinatário de transmissão} other {# destinatários de transmissão}}.",
+      "broadcastsUnknown": "Este envio não cabe no limite de destinatários de transmissão do plano."
     },
     "upload": {
       "notSignedIn": "Você não está conectado.",

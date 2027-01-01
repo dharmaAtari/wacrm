@@ -8,6 +8,11 @@ import {
   STATUS_RECHECK_EVERY,
 } from '@/lib/account-state/load'
 import { MAX_RECIPIENTS } from '@/lib/whatsapp/broadcast-core'
+import {
+  releaseBroadcastQuota,
+  reserveBroadcastQuota,
+} from '@/lib/whatsapp/broadcast-quota'
+import { loadPlanLimit, planLimitResponse } from '@/lib/account-state/limits'
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import {
@@ -69,13 +74,17 @@ interface NewRecipient {
 }
 
 export async function POST(request: Request) {
+  // Gives back the reserved recipients that were never handed to Meta.
+  let releaseUnsent: (() => Promise<void>) | null = null
+
   try {
     // Requires the 'agent' role — `canSendMessages` in lib/auth/roles is
     // explicit that running broadcasts is a write operation and that
     // viewers are read-only.
     //
-    // This endpoint writes NOTHING to the database: it reads the config
-    // and template, then calls Meta directly. So unlike the rest of the
+    // This endpoint writes nothing to the database but the quota counter:
+    // it reads the config and template, then calls Meta directly. So
+    // unlike the rest of the
     // app there was no RLS policy backstopping a missing role check —
     // resolving `account_id` straight off the profile (which only needs
     // 'viewer') was the ONLY gate, and it let a viewer blast a template
@@ -177,6 +186,30 @@ export async function POST(request: Request) {
     }
     const templateRow = resolvedTemplate.row
 
+    // Reserve before any send.
+    const period = await reserveBroadcastQuota(
+      supabaseAdmin(),
+      accountId,
+      recipients.length,
+    )
+    if (period === null) {
+      return planLimitResponse(
+        await loadPlanLimit(
+          supabaseAdmin(),
+          accountId,
+          'plan_limit_broadcast_recipients',
+        ),
+      )
+    }
+    let handed = 0
+    releaseUnsent = () =>
+      releaseBroadcastQuota(
+        supabaseAdmin(),
+        accountId,
+        period,
+        recipients.length - handed,
+      )
+
     const results: BroadcastResult[] = []
     let sentCount = 0
     let failedCount = 0
@@ -216,6 +249,7 @@ export async function POST(request: Request) {
       let lastError: string | null = null
       let lastFailure = ''
 
+      handed++
       for (const variant of variants) {
         try {
           const result = await sendTemplateMessage({
@@ -277,5 +311,7 @@ export async function POST(request: Request) {
     // those to 401/403 and collapses anything else to a generic 500.
     console.error('Error in WhatsApp broadcast POST:', errorForLog(error))
     return toErrorResponse(error)
+  } finally {
+    await releaseUnsent?.()
   }
 }

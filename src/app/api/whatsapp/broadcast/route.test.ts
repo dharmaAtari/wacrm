@@ -23,6 +23,8 @@ vi.mock('@/lib/flows/admin-client', () => ({
       from: () => b,
       select: () => b,
       eq: () => b,
+      // The quota has its own tests (quota.test.ts).
+      rpc: async () => ({ data: '2027-01-01', error: null }),
       single: async () => ({
         data: { phone_number_id: '1', access_token: 'x' },
         error: null,

@@ -20,6 +20,7 @@ const LIMITS = {
   plan_limit_contacts: { key: 'max_contacts', message: 'contacts' },
   plan_limit_users: { key: 'max_users', message: 'users' },
   plan_limit_automations: { key: 'max_active_automations', message: 'automations' },
+  plan_limit_broadcast_recipients: { key: 'max_broadcast_recipients', message: 'broadcasts' },
 } as const
 
 export type PlanLimitCode = keyof typeof LIMITS
@@ -61,6 +62,7 @@ async function loadUsed(
       .select(column, { count: 'exact', head: true })
       .eq('account_id', accountId)
 
+  if (code === 'plan_limit_broadcast_recipients') return loadBroadcastUsed(db, accountId)
   if (code === 'plan_limit_users') return countRows(count('profiles', 'user_id'))
   if (code === 'plan_limit_automations') {
     const [automations, flows] = await Promise.all([
@@ -76,6 +78,32 @@ async function loadUsed(
     .maybeSingle()
   if (error || !data) throw new Error('usage load failed')
   return (data as { contacts_count: number }).contacts_count
+}
+
+/** Recipients counted in the period `reserve_quota` charges now. */
+async function loadBroadcastUsed(db: SupabaseClient, accountId: string): Promise<number> {
+  const account = await db
+    .from('accounts')
+    .select('plans(broadcast_quota_period)')
+    .eq('id', accountId)
+    .maybeSingle()
+  const plan = (account.data as { plans?: { broadcast_quota_period?: string } } | null)?.plans
+  if (account.error || !plan) throw new Error('plan load failed')
+
+  // The month in India time, as the database reckons it (UTC+05:30).
+  const month = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 7)
+  const { data, error } = await db
+    .from('usage_counters')
+    .select('value')
+    .eq('account_id', accountId)
+    .eq('metric', 'broadcast_recipients')
+    .eq(
+      'period_start',
+      plan.broadcast_quota_period === 'lifetime' ? '2000-01-01' : `${month}-01`,
+    )
+    .maybeSingle()
+  if (error) throw new Error('usage load failed')
+  return (data as { value: number } | null)?.value ?? 0
 }
 
 /** The limit of `code` for the account and how much of it is used. */

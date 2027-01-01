@@ -48,6 +48,7 @@ import {
   releaseBroadcastDelivery,
   renewBroadcastDelivery,
 } from '@/lib/whatsapp/broadcast-resume';
+import { releaseBroadcastQuota } from '@/lib/whatsapp/broadcast-quota';
 
 export async function POST(request: Request) {
   try {
@@ -84,11 +85,25 @@ export async function POST(request: Request) {
     // broadcast cannot send to the same recipients while it runs. Not
     // getting it means nothing is sent from here; the recipients stay
     // 'pending' for a resume, and the response says so.
+    // Nothing is sent then, so the reserved quota goes back too.
+    const unreserve = async () => {
+      if (plan.quotaPeriod) {
+        await releaseBroadcastQuota(
+          ctx.supabase,
+          ctx.accountId,
+          plan.quotaPeriod,
+          plan.planned.length
+        );
+      }
+    };
     const lock = await claimBroadcastDelivery(
       ctx.supabase,
       ctx.accountId,
       plan.broadcastId
-    );
+    ).catch(async (err) => {
+      await unreserve();
+      throw err;
+    });
 
     // Fan out after the response is sent. Uses the same service-role
     // client — no request-scoped auth needed for the Meta calls or
@@ -104,6 +119,7 @@ export async function POST(request: Request) {
         }
       });
     } else {
+      await unreserve();
       console.error(
         '[api/v1/broadcasts] delivery not claimed, nothing sent:',
         plan.broadcastId

@@ -8,6 +8,7 @@ import {
   type BuilderStepInput,
 } from '@/lib/automations/steps-tree'
 import {
+  validateStepCount,
   validateStepsForActivation,
   validateTriggerForActivation,
 } from '@/lib/automations/validate'
@@ -116,6 +117,14 @@ export async function PATCH(
     'is_active',
   ] as const) {
     if (k in body) update[k] = body[k]
+  }
+
+  const tooMany = validateStepCount(body.steps)
+  if (tooMany.length > 0) {
+    return NextResponse.json(
+      { error: tooMany[0].message, issues: tooMany },
+      { status: 400 },
+    )
   }
 
   // If this PATCH leaves the automation active (either explicitly

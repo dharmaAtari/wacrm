@@ -108,12 +108,13 @@ export async function replaceSteps(
 
   const keptIds = new Set(rows.map((r) => r.id))
   const removedIds = [...existingIds].filter((id) => !keptIds.has(id))
-  if (removedIds.length > 0) {
+  // In batches, so the request URL stays short enough.
+  for (const batch of chunk(removedIds)) {
     const { error } = await admin
       .from('automation_steps')
       .delete()
       .eq('automation_id', automationId)
-      .in('id', removedIds)
+      .in('id', batch)
     if (error) return failed(error)
   }
   return null

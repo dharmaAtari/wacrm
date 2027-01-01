@@ -2752,6 +2752,7 @@
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
       "stepFailed": "não foi possível concluir a etapa",
+      "tooManySteps": "uma automação pode ter no máximo {max} etapas",
       "messageTextRequired": "o texto da mensagem é obrigatório",
       "templateNameRequired": "o nome do modelo é obrigatório",
       "tagRequired": "a tag é obrigatória",

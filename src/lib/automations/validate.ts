@@ -31,6 +31,25 @@ interface StepLike {
   branches?: { yes?: StepLike[]; no?: StepLike[] }
 }
 
+/** Most steps one automation may hold, whether it is active or not. */
+export const MAX_AUTOMATION_STEPS = 200
+
+function countSteps(steps: unknown): number {
+  if (!Array.isArray(steps)) return 0
+  return (steps as Partial<StepLike>[]).reduce(
+    (sum, s) =>
+      sum + 1 + countSteps(s?.branches?.yes) + countSteps(s?.branches?.no),
+    0,
+  )
+}
+
+export function validateStepCount(steps: unknown): ValidationIssue[] {
+  if (countSteps(steps) <= MAX_AUTOMATION_STEPS) return []
+  return [
+    { path: 'steps', message: t('tooManySteps', { max: MAX_AUTOMATION_STEPS }) },
+  ]
+}
+
 export function validateStepsForActivation(steps: StepLike[]): ValidationIssue[] {
   const issues: ValidationIssue[] = []
   if (!Array.isArray(steps) || steps.length === 0) {

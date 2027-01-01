@@ -9,6 +9,7 @@ import {
   type BuilderStepInput,
 } from '@/lib/automations/steps-tree'
 import {
+  validateStepCount,
   validateStepsForActivation,
   validateTriggerForActivation,
 } from '@/lib/automations/validate'
@@ -91,6 +92,14 @@ export async function POST(request: Request) {
   if (!effectiveName || !effectiveTriggerType) {
     return NextResponse.json(
       { error: t('automations.nameTriggerRequired') },
+      { status: 400 },
+    )
+  }
+
+  const tooMany = validateStepCount(effectiveSteps)
+  if (tooMany.length > 0) {
+    return NextResponse.json(
+      { error: tooMany[0].message, issues: tooMany },
       { status: 400 },
     )
   }

@@ -2752,6 +2752,7 @@
     "automations": {
       "needsStep": "active automations need at least one step",
       "stepFailed": "the step could not be completed",
+      "tooManySteps": "an automation can have at most {max} steps",
       "messageTextRequired": "message text is required",
       "templateNameRequired": "template name is required",
       "tagRequired": "tag is required",

@@ -182,3 +182,17 @@ describe("stepIdsTakenElsewhere with many steps", () => {
     expect(queried()).toEqual([100, 100, 50]);
   });
 });
+
+describe("replaceSteps with many removed steps", () => {
+  it("deletes them in batches of 100", async () => {
+    h.existingIds = Array.from({ length: 250 }, (_, i) => `old-${i}`);
+
+    expect(await replaceSteps("auto1", [])).toBeNull();
+
+    const deleted = writes()
+      .filter((c) => c.type === "delete")
+      .map((c) => c.filters.find((f) => f[0] === "in")?.[2] as string[]);
+    expect(deleted.map((ids) => ids.length)).toEqual([100, 100, 50]);
+    expect(deleted.flat()).toEqual(h.existingIds);
+  });
+});

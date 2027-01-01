@@ -2752,6 +2752,7 @@
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
       "stepFailed": "no se pudo completar el paso",
+      "tooManySteps": "una automatización puede tener como máximo {max} pasos",
       "messageTextRequired": "el texto del mensaje es obligatorio",
       "templateNameRequired": "el nombre de la plantilla es obligatorio",
       "tagRequired": "la etiqueta es obligatoria",

@@ -1,8 +1,8 @@
 # Running with Docker
 
 The repo ships a multi-stage `Dockerfile` (Next.js standalone output,
-runs as a non-root user) and a `docker-compose.yml` with a single
-`app` service. Supabase is external — point the app at your hosted
+runs as a non-root user) and a `docker-compose.yml` with an `app`
+service and a `ticker` service for the scheduled jobs. Supabase is external — point the app at your hosted
 (or self-hosted) Supabase project via env vars; no database container
 is included.
 
@@ -127,12 +127,30 @@ app reads it from a header your proxy sets. Choose that header with
   `SUPABASE_SERVICE_ROLE_KEY` must be set. Don't switch these buckets
   back to public in the Supabase dashboard: anyone with a link could
   then read every customer attachment.
-- Nothing inside the container is scheduled. If you use automation
-  Wait steps or flows, point an external scheduler at
-  `GET /api/automations/cron` and `GET /api/flows/cron` on this
-  deployment, sending the shared secret in the `x-cron-secret` header
-  (`AUTOMATION_CRON_SECRET`, see `.env.example`). Both return
-  503 until that variable is set.
+
+## Scheduled jobs
+
+Automation Wait steps and flow timeouts only move when
+`GET /api/automations/cron` and `GET /api/flows/cron` are called. The
+`ticker` service (`scripts/ticker.mjs`) calls both every minute.
+
+- Set `AUTOMATION_CRON_SECRET` in `.env.local` to a long random value
+  (`openssl rand -hex 32`). The app checks it and the ticker sends it in
+  the `x-cron-secret` header.
+- Without it the ticker exits at once, and Compose keeps restarting it.
+  The same happens if you leave out `--env-file .env.local`.
+- `docker compose logs ticker` shows failed calls: the route and the
+  status code or error name. Nothing is logged when a call succeeds.
+- A call is given up after 5 minutes, and a route is not called again
+  until its last call has ended.
+- It calls `http://app:3000`. To call another address, set
+  `CRON_BASE_URL`. Use `https` for anything outside the Compose network,
+  because the secret travels in a header. Redirects are not followed.
+- Run one ticker per deployment.
+
+Without Compose, run `node scripts/ticker.mjs` with those two variables,
+or point an external scheduler at the two routes. Both answer 503 until
+`AUTOMATION_CRON_SECRET` is set.
 
 ## Local Supabase with Docker only
 

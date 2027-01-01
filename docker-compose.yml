@@ -38,3 +38,18 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+  # Calls the scheduled-job routes every minute. It gets the cron secret
+  # only, not the rest of .env.local.
+  ticker:
+    image: node:22-alpine
+    user: node
+    command: ['node', '/ticker.mjs']
+    volumes:
+      - ./scripts/ticker.mjs:/ticker.mjs:ro
+    environment:
+      AUTOMATION_CRON_SECRET: ${AUTOMATION_CRON_SECRET:-}
+      CRON_BASE_URL: ${CRON_BASE_URL:-http://app:3000}
+    depends_on:
+      - app
+    restart: unless-stopped

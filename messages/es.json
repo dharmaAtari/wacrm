@@ -3209,7 +3209,86 @@
         "notAllowed": "Tu usuario no tiene permiso para hacer esto.",
         "rateLimited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
         "network": "No se pudo conectar con el servidor. Revisa la lista antes de reintentar.",
-        "unknown": "Algo salió mal. Revisa la lista antes de reintentar."
+        "unknown": "Algo salió mal. Revisa la lista antes de reintentar.",
+        "trialEnd": "La fecha de fin de la prueba debe ser real, futura y como máximo dentro de un año.",
+        "invalidTransition": "Este cambio de estado no está permitido desde el estado actual.",
+        "platformAdmin": "La organización de un administrador de la plataforma no se puede cambiar aquí.",
+        "ownerAlreadyActive": "El propietario ya ha iniciado sesión.",
+        "notProvisioned": "Esta organización aún no se ha configurado.",
+        "resendLimit": "Demasiados correos de configuración. El límite es de 3 por hora por organización y los intentos fallidos cuentan. Inténtalo más tarde.",
+        "resendFailed": "No se pudo enviar el correo de configuración.",
+        "notFound": "No se encontró esta organización, o tu acceso no permite hacerlo."
+      },
+      "filters": {
+        "status": "Filtrar por estado",
+        "allStatuses": "Todos los estados",
+        "plan": "Filtrar por plan",
+        "allPlans": "Todos los planes"
+      },
+      "noMatchTitle": "Ninguna organización coincide",
+      "noMatchBody": "Ninguna organización tiene este estado y plan.",
+      "clearFilters": "Quitar filtros",
+      "detail": {
+        "description": "Detalles, uso y acciones de la cuenta.",
+        "loading": "Cargando la organización…",
+        "loadErrorTitle": "No se cargó la organización",
+        "details": "Detalles",
+        "usage": "Uso",
+        "owner": "Propietario",
+        "reason": "Motivo",
+        "trialEnds": "La prueba termina",
+        "paidUntil": "Pagado hasta",
+        "graceEnds": "El plazo de gracia termina",
+        "suspendedOn": "Suspendida el",
+        "cancelledOn": "Cancelada el",
+        "deleteAfter": "Eliminar después del",
+        "users": "Usuarios",
+        "contacts": "Contactos",
+        "automations": "Automatizaciones",
+        "whatsapp": "WhatsApp",
+        "connected": "Conectado",
+        "notConnected": "Sin conectar",
+        "email": "Correo de acceso",
+        "lastSignIn": "Último inicio de sesión",
+        "neverSignedIn": "Nunca ha iniciado sesión",
+        "reasons": {
+          "policy": "Incumple las normas",
+          "non_payment": "Sin pago",
+          "requested": "Lo pidió el cliente",
+          "trial_ended": "Prueba terminada",
+          "unknown": "Desconocido"
+        },
+        "actions": {
+          "edit": "Editar",
+          "reactivate": "Reactivar",
+          "restartTrial": "Reiniciar la prueba",
+          "resend": "Reenviar correo de configuración",
+          "suspend": "Suspender",
+          "cancel": "Cancelar organización"
+        },
+        "emailSent": "Correo de configuración enviado."
+      },
+      "edit": {
+        "title": "Editar organización",
+        "trialEnds": "Fecha de fin de la prueba",
+        "trialHint": "Una fecha entre hoy y dentro de un año.",
+        "save": "Guardar cambios",
+        "saving": "Guardando…"
+      },
+      "confirm": {
+        "suspend": {
+          "title": "¿Suspender {name}?",
+          "body": "Sus usuarios ya no podrán enviar mensajes ni cambiar datos.",
+          "submit": "Suspender organización"
+        },
+        "cancel": {
+          "title": "¿Cancelar {name}?",
+          "body": "Sus usuarios pierden el acceso y se marca para eliminarse pasados 30 días.",
+          "submit": "Cancelar organización"
+        },
+        "chooseReason": "Elige un motivo",
+        "policyHint": "Solo un administrador puede levantarla; un pago no.",
+        "keep": "Volver"
       }
     }
   }

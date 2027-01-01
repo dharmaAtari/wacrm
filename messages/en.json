@@ -3209,7 +3209,86 @@
         "notAllowed": "Your login is not allowed to do this.",
         "rateLimited": "Too many attempts. Wait a minute and try again.",
         "network": "The server could not be reached. Check the list before you try again.",
-        "unknown": "Something went wrong. Check the list before you try again."
+        "unknown": "Something went wrong. Check the list before you try again.",
+        "trialEnd": "The trial end date must be a real date, in the future and at most a year ahead.",
+        "invalidTransition": "This status change is not allowed from the current status.",
+        "platformAdmin": "A platform admin's organization cannot be changed here.",
+        "ownerAlreadyActive": "The owner has already signed in.",
+        "notProvisioned": "This organization has not been set up yet.",
+        "resendLimit": "Too many setup emails. The limit is 3 an hour for each organization, and failed attempts count. Try again later.",
+        "resendFailed": "The setup email could not be sent.",
+        "notFound": "This organization was not found, or your login may not do this."
+      },
+      "filters": {
+        "status": "Filter by status",
+        "allStatuses": "All statuses",
+        "plan": "Filter by plan",
+        "allPlans": "All plans"
+      },
+      "noMatchTitle": "No matching organizations",
+      "noMatchBody": "No organization has this status and plan.",
+      "clearFilters": "Clear filters",
+      "detail": {
+        "description": "Details, usage and account actions.",
+        "loading": "Loading organization…",
+        "loadErrorTitle": "The organization did not load",
+        "details": "Details",
+        "usage": "Usage",
+        "owner": "Owner",
+        "reason": "Reason",
+        "trialEnds": "Trial ends",
+        "paidUntil": "Paid until",
+        "graceEnds": "Grace ends",
+        "suspendedOn": "Suspended on",
+        "cancelledOn": "Cancelled on",
+        "deleteAfter": "Delete after",
+        "users": "Users",
+        "contacts": "Contacts",
+        "automations": "Automations",
+        "whatsapp": "WhatsApp",
+        "connected": "Connected",
+        "notConnected": "Not connected",
+        "email": "Login email",
+        "lastSignIn": "Last sign-in",
+        "neverSignedIn": "Never signed in",
+        "reasons": {
+          "policy": "Breaks the rules",
+          "non_payment": "Not paid",
+          "requested": "Customer asked",
+          "trial_ended": "Trial ended",
+          "unknown": "Unknown"
+        },
+        "actions": {
+          "edit": "Edit",
+          "reactivate": "Reactivate",
+          "restartTrial": "Restart trial",
+          "resend": "Resend setup email",
+          "suspend": "Suspend",
+          "cancel": "Cancel organization"
+        },
+        "emailSent": "Setup email sent."
+      },
+      "edit": {
+        "title": "Edit organization",
+        "trialEnds": "Trial end date",
+        "trialHint": "A date from today to a year ahead.",
+        "save": "Save changes",
+        "saving": "Saving…"
+      },
+      "confirm": {
+        "suspend": {
+          "title": "Suspend {name}?",
+          "body": "Its users can no longer send messages or change data.",
+          "submit": "Suspend organization"
+        },
+        "cancel": {
+          "title": "Cancel {name}?",
+          "body": "Its users lose access, and it is marked for deletion after 30 days.",
+          "submit": "Cancel organization"
+        },
+        "chooseReason": "Choose a reason",
+        "policyHint": "Only an admin can lift this; a payment will not.",
+        "keep": "Go back"
       }
     }
   }

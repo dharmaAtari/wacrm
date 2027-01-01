@@ -7,6 +7,8 @@ import messages from '@app-messages'
 
 import { CreateResult } from './create-organization-dialog'
 import { MfaView } from './mfa-setup'
+import { OrganizationDetailsView } from './organization-dialog'
+import { StatusForm } from './organization-status-dialog'
 import { OrganizationsTable } from './organizations-table'
 
 const render = (view: ReactElement) =>
@@ -33,6 +35,9 @@ const table = (props: Partial<Parameters<typeof OrganizationsTable>[0]>) =>
       state="ready"
       planNames={{ trial: 'Trial' }}
       canCreate
+      filtered={false}
+      onOpen={none}
+      onClearFilters={none}
       onCreate={none}
       onRetry={none}
       {...props}
@@ -63,6 +68,130 @@ describe('OrganizationsTable', () => {
     expect(html).toContain('Trial')
     expect(html).toContain('owner@example.com')
     expect(html).toContain('Nov 1, 2026')
+  })
+})
+
+describe('OrganizationsTable with details', () => {
+  it('makes the name a button that opens the details', () => {
+    expect(table({ items: [{ ...row, name: 'Acme' }] })).toMatch(/<button[^>]*>Acme<\/button>/)
+  })
+
+  it('says a filter matched nothing, not that there are no organizations', () => {
+    const html = table({ filtered: true })
+    expect(html).toContain('No matching organizations')
+    expect(html).toContain('Clear filters')
+    expect(html).not.toContain('No organizations yet')
+  })
+})
+
+const detail = {
+  account: {
+    id: '1',
+    name: 'Acme',
+    slug: 'acme',
+    status: 'trial',
+    plan_id: 'trial',
+    trial_days: 14,
+    trial_ends_at: '2026-11-15T10:00:00.000Z',
+    current_period_end: null,
+    grace_ends_at: null,
+    suspended_at: null,
+    suspended_reason: null,
+    cancelled_at: null,
+    delete_after: null,
+    created_at: row.created_at,
+  },
+  plan: { id: 'trial', name: 'Trial plan' },
+  usage: { users: 3, contacts: 412, automations: 7, whatsapp_connected: true },
+  owner: { email: 'login@example.com', last_sign_in_at: null as string | null },
+}
+
+const details = (
+  props: Partial<Parameters<typeof OrganizationDetailsView>[0]> = {},
+  changes: { status?: string; lastSignIn?: string } = {},
+) =>
+  render(
+    <OrganizationDetailsView
+      view={{
+        kind: 'ready',
+        detail: {
+          ...detail,
+          account: { ...detail.account, status: changes.status ?? 'trial' },
+          owner: { ...detail.owner, last_sign_in_at: changes.lastSignIn ?? null },
+        },
+      }}
+      canManage
+      busy={null}
+      failure={null}
+      emailSent={false}
+      onAction={none}
+      onRetry={none}
+      {...props}
+    />,
+  )
+
+describe('OrganizationDetailsView', () => {
+  it('shows the four usage values and the login email', () => {
+    const html = details()
+    for (const text of ['Users', '>3<', 'Contacts', '>412<', 'Automations', '>7<']) {
+      expect(html).toContain(text)
+    }
+    expect(html).toContain('WhatsApp')
+    expect(html).toContain('Connected')
+    expect(html).toContain('login@example.com')
+    expect(html).toContain('Never signed in')
+  })
+
+  it('shows support no action buttons', () => {
+    expect(details({ canManage: false })).not.toContain('<button')
+  })
+
+  it('offers resend only while the owner has never signed in', () => {
+    expect(details()).toContain('Resend setup email')
+    expect(details({}, { lastSignIn: row.created_at })).not.toContain('Resend setup email')
+  })
+
+  it('offers no Suspend on a suspended organization', () => {
+    const html = details({}, { status: 'suspended' })
+    expect(html).not.toContain('>Suspend<')
+    expect(html).toContain('Reactivate')
+    expect(html).toContain('Restart trial')
+  })
+
+  it('shows a refusal, and that the email was sent', () => {
+    expect(details({ failure: 'resendLimit' })).toContain('3 an hour')
+    expect(details({ emailSent: true })).toContain('Setup email sent')
+  })
+
+  it('shows loading and a failed load', () => {
+    expect(details({ view: { kind: 'loading' } })).toContain('Loading organization')
+    const failed = details({ view: { kind: 'error' } })
+    expect(failed).toContain('Try again')
+    expect(failed).not.toContain('Resend setup email')
+  })
+})
+
+describe('StatusForm', () => {
+  const form = (props: Partial<Parameters<typeof StatusForm>[0]> = {}) =>
+    render(
+      <StatusForm
+        action="suspend"
+        sending={false}
+        failure={null}
+        onConfirm={none}
+        cancel={null}
+        {...props}
+      />,
+    )
+
+  it('cannot be confirmed before a reason is chosen', () => {
+    const html = form()
+    expect(html).toContain('Reason')
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Suspend organization<\/button>/)
+  })
+
+  it('shows the refusal', () => {
+    expect(form({ failure: 'platformAdmin' })).toContain('platform admin&#x27;s organization')
   })
 })
 

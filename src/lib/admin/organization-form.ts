@@ -58,7 +58,7 @@ export function createOutcome(status: number, body: unknown): CreateOutcome {
   return { kind: 'error', key, fields }
 }
 
-const STATUSES = [
+export const STATUSES = [
   'created', 'pending', 'trial', 'active', 'past_due', 'suspended', 'cancelled',
 ] as const
 

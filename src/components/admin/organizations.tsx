@@ -1,14 +1,26 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
 import { Plus } from '@/components/icons'
 import { CommandBar, PageHeader } from '@/components/layout/page-header'
 import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { listQuery, type ListFilters } from '@/lib/admin/organization-actions'
+import { STATUSES } from '@/lib/admin/organization-form'
 import { createClient } from '@/lib/supabase/client'
 
+import { goToMfa } from './admin-change'
+
 import { CreateOrganizationDialog, type Plan } from './create-organization-dialog'
+import { OrganizationDialog } from './organization-dialog'
 import { OrganizationsTable, type Organization } from './organizations-table'
 
 interface Page {
@@ -16,12 +28,12 @@ interface Page {
   next_cursor: string | null
 }
 
-async function fetchPage(cursor?: string): Promise<Page> {
-  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''
-  const response = await fetch(`/api/admin/organizations${query}`)
-  // The code went out of date while the page was open.
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the server decides again on a full load
-  if (response.status === 401) window.location.href = '/admin/mfa'
+const NO_FILTERS: ListFilters = { status: '', plan: '' }
+const ALL = 'all'
+
+async function fetchPage(filters: ListFilters, cursor?: string): Promise<Page> {
+  const response = await fetch(`/api/admin/organizations${listQuery(filters, cursor)}`)
+  if (response.status === 401) goToMfa()
   if (!response.ok) throw new Error('organizations not loaded')
   return response.json()
 }
@@ -42,18 +54,26 @@ export function Organizations({ canCreate }: { canCreate: boolean }) {
   const [plans, setPlans] = useState<Plan[]>([])
   const [plansFailed, setPlansFailed] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [opened, setOpened] = useState<Organization | null>(null)
+  const [filters, setFilters] = useState(NO_FILTERS)
+  // Only the answer to the latest question is shown.
+  const latest = useRef(0)
 
-  const load = useCallback(
-    () =>
-      fetchPage().then(
-        (first) => {
-          setPage(first)
-          setFailed(false)
-        },
-        () => setFailed(true),
-      ),
-    [],
-  )
+  const load = useCallback(() => {
+    const asked = ++latest.current
+    return fetchPage(filters).then(
+      (first) => {
+        if (asked !== latest.current) return
+        setPage(first)
+        setFailed(false)
+        setLoadingMore(false)
+        setMoreFailed(false)
+      },
+      () => {
+        if (asked === latest.current) setFailed(true)
+      },
+    )
+  }, [filters])
 
   const loadPlans = useCallback(
     () =>
@@ -69,16 +89,29 @@ export function Organizations({ canCreate }: { canCreate: boolean }) {
 
   useEffect(() => {
     void load()
+  }, [load])
+
+  useEffect(() => {
     void loadPlans()
-  }, [load, loadPlans])
+  }, [loadPlans])
+
+  const filter = (next: ListFilters) => {
+    setFailed(false)
+    setPage(null)
+    setFilters(next)
+  }
 
   const loadMore = async (cursor: string) => {
     setLoadingMore(true)
     setMoreFailed(false)
+    const asked = latest.current
     try {
-      const next = await fetchPage(cursor)
+      const next = await fetchPage(filters, cursor)
+      // The list was read again or filtered meanwhile.
+      if (asked !== latest.current) return
       setPage((current) => ({ ...next, items: [...(current?.items ?? []), ...next.items] }))
     } catch {
+      if (asked !== latest.current) return
       setMoreFailed(true)
     }
     setLoadingMore(false)
@@ -87,20 +120,64 @@ export function Organizations({ canCreate }: { canCreate: boolean }) {
   return (
     <div className="space-y-4">
       <PageHeader title={t('title')} description={t('description')} />
-      {canCreate ? (
-        <CommandBar>
+      <CommandBar
+        filters={
+          <>
+            <Select
+              value={filters.status || ALL}
+              onValueChange={(value) =>
+                value && filter({ ...filters, status: value === ALL ? '' : value })
+              }
+            >
+              <SelectTrigger aria-label={t('filters.status')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false} align="end">
+                <SelectItem value={ALL}>{t('filters.allStatuses')}</SelectItem>
+                {STATUSES.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {t(`status.${status}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={filters.plan || ALL}
+              onValueChange={(value) =>
+                value && filter({ ...filters, plan: value === ALL ? '' : value })
+              }
+            >
+              <SelectTrigger aria-label={t('filters.plan')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false} align="end">
+                <SelectItem value={ALL}>{t('filters.allPlans')}</SelectItem>
+                {plans.map((plan) => (
+                  <SelectItem key={plan.id} value={plan.id}>
+                    {plan.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </>
+        }
+      >
+        {canCreate ? (
           <Button variant="command" onClick={() => setCreating(true)}>
             <Plus />
             {t('new')}
           </Button>
-        </CommandBar>
-      ) : null}
+        ) : null}
+      </CommandBar>
 
       <OrganizationsTable
         items={page?.items ?? []}
         state={failed ? 'error' : page ? 'ready' : 'loading'}
         planNames={Object.fromEntries(plans.map((plan) => [plan.id, plan.name]))}
         canCreate={canCreate}
+        filtered={Boolean(filters.status || filters.plan)}
+        onOpen={setOpened}
+        onClearFilters={() => filter(NO_FILTERS)}
         onCreate={() => setCreating(true)}
         onRetry={() => {
           setFailed(false)
@@ -124,6 +201,21 @@ export function Organizations({ canCreate }: { canCreate: boolean }) {
             {loadingMore ? t('loading') : t('loadMore')}
           </Button>
         </div>
+      ) : null}
+
+      {opened ? (
+        <OrganizationDialog
+          key={opened.id}
+          id={opened.id}
+          name={opened.name}
+          // The routes check the role again; this only decides what to offer.
+          canManage={canCreate}
+          plans={plans}
+          plansFailed={plansFailed}
+          onRetryPlans={loadPlans}
+          onClose={() => setOpened(null)}
+          onListChanged={load}
+        />
       ) : null}
 
       {creating ? (

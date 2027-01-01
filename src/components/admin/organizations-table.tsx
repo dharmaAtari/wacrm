@@ -28,7 +28,7 @@ export interface Organization {
 }
 
 // The badge says the status in words; the color only repeats it.
-const STATUS_TONE: Record<string, string> = {
+export const STATUS_TONE: Record<string, string> = {
   trial: 'bg-status-good/10 text-status-good',
   active: 'bg-status-good/10 text-status-good',
   past_due: 'bg-status-warning/10 text-status-warning',
@@ -43,6 +43,9 @@ export function OrganizationsTable({
   state,
   planNames,
   canCreate,
+  filtered,
+  onOpen,
+  onClearFilters,
   onCreate,
   onRetry,
 }: {
@@ -50,6 +53,10 @@ export function OrganizationsTable({
   state: 'loading' | 'error' | 'ready'
   planNames: Record<string, string>
   canCreate: boolean
+  /** A status or plan filter is on. */
+  filtered: boolean
+  onOpen: (item: Organization) => void
+  onClearFilters: () => void
   onCreate: () => void
   onRetry: () => void
 }) {
@@ -70,6 +77,15 @@ export function OrganizationsTable({
             <p className="text-sm text-muted-foreground">{t('loadErrorBody')}</p>
             <Button variant="outline" onClick={onRetry}>
               {t('retry')}
+            </Button>
+          </>
+        ) : filtered ? (
+          <>
+            <Building2 className="size-12 text-muted-foreground" />
+            <h2 className="text-base font-semibold">{t('noMatchTitle')}</h2>
+            <p className="text-sm text-muted-foreground">{t('noMatchBody')}</p>
+            <Button variant="outline" onClick={onClearFilters}>
+              {t('clearFilters')}
             </Button>
           </>
         ) : (
@@ -102,7 +118,15 @@ export function OrganizationsTable({
         <TableBody>
           {items.map((item) => (
             <TableRow key={item.id}>
-              <TableCell className="font-semibold">{item.name}</TableCell>
+              <TableCell>
+                <button
+                  type="button"
+                  onClick={() => onOpen(item)}
+                  className="rounded-lg text-left font-semibold text-brand-text underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  {item.name}
+                </button>
+              </TableCell>
               <TableCell>{item.slug}</TableCell>
               <TableCell>{item.owner_email ?? t('noEmail')}</TableCell>
               <TableCell>

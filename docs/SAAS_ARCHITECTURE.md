@@ -2,6 +2,8 @@
 
 Written 31 December 2026 against branch `rebrand/fgito-wacrm` (app version 0.8.2, Next.js 16.4.6, database migrations 001 to 074). This document stands on its own. It replaces section 14 of [SAAS_PLAN.md](SAAS_PLAN.md), which was an earlier draft; sections 1 to 13 of that file remain the business plan.
 
+**Updated 1 January 2027, after phase 2** (account states and the write gate, migrations 077 to 079). Sections 4.1, 5.2, 5.3, 6.1, 7.1 and 17.3 were corrected to say what was built. The rest is still the plan as written on 31 December, and "new" in those parts may already exist.
+
 How to read it:
 
 - Everything marked **new** does not exist yet. Everything else was checked in the file named beside it.
@@ -287,9 +289,9 @@ The two arrows that matter most: **everything that sends goes through `sending/`
 
 | File | Today | Change |
 | --- | --- | --- |
-| `src/lib/auth/account.ts` | `getCurrentAccount()` loads `account_id`, `account_role`, account `id` and `name`; `requireRole(min)` | Also returns `state` from `account-state/`. New `requireWritable(min)` = `requireRole` plus "organization is writable". |
-| `src/lib/auth/api-context.ts` | `requireApiKey(request, scope)` returns a service-role client and the key's account | Loads the account state; refuses when not writable (`403 account_suspended`) or when the plan has no API access (`403 plan_feature_api`) |
-| `src/lib/auth/session-user.ts` | `getSessionUser()` for routes that skip `requireRole` | Unchanged, but routes that use it (`verify-registration`) add a call to `loadAccountState()` |
+| `src/lib/auth/account.ts` | Loads the account and its status as `lifecycleStatus`. `getCurrentAccount()` and `requireRole(min)` refuse a `cancelled` account. | Built in phase 2: `requireWritable(min)` = `requireRole` plus "the account is writable"; `getCurrentAccountAnyState()` and `requireRoleAnyState(min)` for the safety actions and the state route. Refusals are `403` with `account_pending`, `account_suspended` or `account_cancelled`. |
+| `src/lib/auth/api-context.ts` | `requireApiKey(request, scope)` returns a service-role client and the key's account | Built in phase 2: refuses a `cancelled` account for everything, and any other non-writable one for a writing scope or a method other than GET and HEAD (the webhook routes also let it switch off or delete an address). `plan_feature_api` is phase 4. |
+| `src/lib/auth/session-user.ts` | `getSessionUser()` for routes that skip `requireRole` | Unchanged. The routes that use it and act also call `requireWritable` (`verify-registration`, and `health` before it calls Meta). |
 | `src/lib/whatsapp/meta-api.ts` | Exports `sendTextMessage`, `sendMediaMessage`, `sendTemplateMessage`, `sendInteractiveButtons`, `sendInteractiveList`, `sendReactionMessage` | Unchanged. After work package 5 only `src/lib/sending/` may import those six. |
 | `src/lib/whatsapp/send-message.ts` | Sends inbox and API messages | Calls the gate instead of `meta-api.ts` |
 | `src/lib/automations/meta-send.ts`, `src/lib/flows/meta-send.ts` | Engine sends | Call the gate |
@@ -301,8 +303,8 @@ The two arrows that matter most: **everything that sends goes through `sending/`
 | `src/app/api/automations/cron/route.ts`, `src/app/api/flows/cron/route.ts` | Need an outside scheduler | Kept for manual use; the worker calls the same functions |
 | `src/lib/webhooks/deliver.ts` | One attempt, 5-second timeout | First failure queues a retry job |
 | `src/lib/rate-limit.ts` | Counters in the app's memory | Unchanged until a second `web` server exists |
-| `src/middleware.ts` | Login redirects for dashboard paths | Renamed `src/proxy.ts` (Next.js 16 deprecates the old name). Adds `/admin`, and answers 404 for web-only routes on the worker and for `/api/internal/*` on the web. |
-| `src/app/(dashboard)/dashboard-shell.tsx`, `src/hooks/use-auth.tsx` | Shell and session | Show status banners; send `pending`, `created` and `cancelled` organizations to their own pages |
+| `src/proxy.ts` | Login redirects for dashboard paths (renamed from `middleware.ts` in phase 1; phase 2 added the two status pages) | Adds `/admin`, and answers 404 for web-only routes on the worker and for `/api/internal/*` on the web. |
+| `src/app/(dashboard)/dashboard-shell.tsx`, `src/hooks/use-auth.tsx` | Shell and session | Built in phase 2: status banners; `pending`, `created` and `cancelled` accounts go to `/account/pending` or `/account/cancelled`. The state is read when the app is opened, not on each page change. |
 | `src/app/api/health/route.ts` | Database probe and version | Adds worker heartbeat age |
 | `docker-compose.yml`, `Dockerfile` | One `app` service; builds on the server | Section 15 |
 | `.github/workflows/ci.yml`, `migrations.yml` | Lint, unit tests, build; migration replay and SQL checks | Section 17 |
@@ -314,7 +316,7 @@ Five private copies of the service-role client exist today (`src/lib/flows/admin
 | Path | Responsibility | May import | Must not |
 | --- | --- | --- | --- |
 | `src/lib/supabase/admin.ts` | The only place that creates a service-role client | `@supabase/supabase-js` | Be imported from a client component |
-| `src/lib/account-state/index.ts` | `loadAccountState(db, accountId)` returns `{ status, planId, writable, limits, trialEndsAt, graceEndsAt, suspendedReason, features }`. `assertWritable(state)`. `limitError(code)` turns a database error into a message. The single TypeScript answer to "may this organization act". | `supabase/admin.ts` | Send anything |
+| `src/lib/account-state/` (built in phase 2) | `status.ts`: `isWritable`, `isReadable`, `writeRefusalCode`. `load.ts`: `loadAccountState(db, accountId)` returns `{ status, writable, readable }`, and `writableAccountIds(db, ids)` for sweeps; a failed load is not writable. `view.ts`: the shape of `GET /api/account/state`, and which page and banner the interface shows. Limit errors arrive in phase 4. | `errors.ts`; the caller passes the database client in | Send anything, or cache a status |
 | `src/lib/sending/gate.ts` | `sendGated(request)`: asks the database `authorize_send(...)`, then calls `meta-api.ts`. The only importer of the six send functions. | `whatsapp/meta-api.ts`, `account-state/` | Be bypassed (17.3 has the test) |
 | `src/lib/sending/opt-out.ts` | Recognises STOP and START words in an incoming message; sets or clears `contacts.opted_out_at` | `supabase/admin.ts` | – |
 | `src/lib/inbound/inbox.ts` | Insert, lease, complete and fail `webhook_inbox` rows | `supabase/admin.ts` | – |
@@ -365,17 +367,21 @@ These files use a service-role client. In them, only the `account_id` filter wri
 | Public API and keys | `src/lib/auth/api-context.ts`, `src/lib/api-keys/store.ts`, every route under `src/app/api/v1/` |
 | Other | `src/app/api/quick-replies/`, `src/app/api/health/route.ts` |
 
+Row-level security does not stop this role, so since phase 2 the code that uses it asks for the account status itself, through `src/lib/account-state/load.ts` or the route's own check: the webhook, the automation, flow and AI engines, outgoing webhooks, broadcast delivery, the cron sweeps, and the routes that read with this role (media, WhatsApp config, AI config).
+
 All new admin, billing, job and inbox code joins this list. Two controls keep it honest: one client module (4.2), and a test that compares the list of files importing it with an approved list (17.3).
 
 ### 5.3 What each organization status may do, and how the database enforces it
 
-Three database functions answer every access question.
+Three database functions answer every access question (built in migration 077).
 
 | Function | True when | Used by |
 | --- | --- | --- |
-| `is_account_member_any_state(account, role)` | The caller is a member with at least that role. This is today's `is_account_member` under a new name. | Policies that must work in every status: the caller's own `accounts` row, billing tables, export requests, and the safety actions below |
-| `is_account_member(account, role)` | As above **and** the organization is not `cancelled` | Every existing read policy, unchanged. A cancelled organization's data becomes unreadable through the database with no policy edits. |
-| `can_write_account(account, role)` | `is_account_member` **and** the organization is writable (`trial`, `active`, `past_due`) | Every write policy, through one mechanical rewrite |
+| `is_account_member_any_state(account, role)` | The caller is a member with at least that role. This is the old `is_account_member` under a new name. | Policies that must work in every status: the caller's own `accounts` row, later the billing tables and export requests, and the revoke and delete of migration 079 |
+| `is_account_member(account, role)` | As above **and** the organization is not `cancelled` | Every read policy, unchanged. A cancelled organization's data becomes unreadable through the database with no policy edits (two exceptions for admins, below). |
+| `can_write_account(account, role)` | `is_account_member` **and** the organization is writable (`trial`, `active`, `past_due`) | Every write policy, through one mechanical rewrite, except the named safety actions |
+
+Also built: `my_account_is_writable()` and `my_account_is_readable()` for storage policies, and `assert_account_writable()` and `account_transition()`, which only the server may call.
 
 What that gives:
 
@@ -383,17 +389,18 @@ What that gives:
 | --- | --- | --- | --- | --- | --- |
 | Log in | Owner, by setup email | Yes | Yes | Yes | Yes |
 | Page shown | Welcome, then dashboard | "Waiting for activation" | Dashboard (banner in trial and past_due) | Dashboard, read-only, "pay to continue" | "Reactivate or request export" only |
-| Read own data (all roles) | Empty | Empty | Yes | Yes | **No** |
-| Admin-only reads (invitations list, AI usage) | – | – | Yes | Yes | No |
+| Read own data (all roles) | Empty | Empty | Yes | Yes | **No**, except the own `accounts` row and profile; an owner or admin also keeps the API keys and invitations, to revoke them (079) |
+| Admin-only reads (invitations list, AI usage) | – | – | Yes | Yes | Invitations only (079) |
 | Create or edit contacts, deals, notes, templates, automations, flows | No | No | Yes | No | No |
 | Upload files | No | No | Yes, within the storage limit | No | No |
 | Send from inbox, API, automations, flows, AI, broadcasts | No | No | Yes, through the send gate | No | No |
-| Incoming WhatsApp messages | – | – | Stored and processed | **Stored, not answered** | Not stored |
-| Public API | No | No | If the plan allows | 403 | 403 |
+| Incoming WhatsApp messages | – | Stored, not answered | Stored and processed | **Stored, not answered** | Not stored |
+| Public API | No | Reads; may stop a webhook | If the plan allows (limits in phase 4) | Reads; may stop a webhook | 403 |
 | Outgoing webhooks to the customer's systems | No | No | Yes | No | No |
 | Connect or change the WhatsApp number | No | No | Yes | No | No |
 | Invite a team member | No | No | Yes | No | No |
-| **Safety actions**: revoke an API key, switch off or delete a webhook address, delete a pending invitation, remove a member, leave, transfer ownership | – | Yes | Yes | **Yes** | No |
+| **Safety actions**: revoke an API key, delete a pending invitation, remove a member, leave, transfer ownership | – | Yes | Yes | **Yes** | **Yes** (079 for the first two) |
+| Switch off or delete a webhook address | – | Yes | Yes | **Yes** | No |
 | Edit billing name, GSTIN, address | Yes | Yes | Yes | **Yes** | Yes |
 | See plan, payments, invoices | Yes | Yes | Yes | Yes | Yes (owner and admins) |
 | Ask for an export | – | – | Yes | Yes | Yes |
@@ -404,20 +411,22 @@ How each path is covered:
 
 | Path | Control | Where |
 | --- | --- | --- |
-| Browser writes to tables | Write policies call `can_write_account` | Migration 077, one `DO` block that rewrites every non-read policy, with a named exception list |
+| Browser writes to tables | Write policies call `can_write_account` | Migration 077, one `DO` block that rewrites every non-read policy, with a named exception list; 079 for a cancelled account's revoke and delete |
 | Browser changes to `accounts` | Column allow-list (`GRANT UPDATE (…)`) | 077 |
-| Browser-callable functions (RPCs) | `assert_account_writable()` added to `redeem_invitation`, `set_member_role`, `replace_flow_graph`, `replace_flow_nodes`, `acquire_broadcast_delivery_lease`, `renew_broadcast_delivery_lease`. Not added to `remove_account_member`, `leave_account`, `transfer_account_ownership` (safety actions). `dashboard_overview`, `filter_contacts_by_tags`, `match_ai_knowledge_*`, `broadcast_delivery_in_flight` only read and already check membership. | 077 |
+| Browser-callable functions (RPCs) | `assert_account_writable()` added to `redeem_invitation`, `set_member_role`, `replace_flow_nodes` (which `replace_flow_graph` calls first); the two broadcast delivery lease functions ask `can_write_account`. Not added to `remove_account_member`, `leave_account`, `transfer_account_ownership` (safety actions). `dashboard_overview` refuses a cancelled account; the other read functions already check membership. | 077 |
 | File uploads, changes, deletes, reads | Storage policies gain `my_account_is_writable()` or `my_account_is_readable()` | 077 |
-| Dashboard routes that change or send | `requireWritable(role)` | `src/lib/auth/account.ts` |
-| Routes that skip `requireRole` | `loadAccountState()` then `assertWritable()`: `config/verify-registration`, and any route found by the test in 17.3 | Work package 2 |
-| Template submit and sync | They use `requireTemplateAdmin()` → `requireRole`; switch that helper to `requireWritable` | `src/lib/whatsapp/template-route-helpers.ts` |
-| Media download route | Checks `state.status !== 'cancelled'` before signing a link | `src/app/api/media/[bucket]/[...path]/route.ts` |
+| Dashboard routes that change or send, and the GETs that call Meta to check or change | `requireWritable(role)` | `src/lib/auth/account.ts` |
+| WhatsApp connection check | `GET /api/whatsapp/config` answers from the stored row, without calling Meta, for an account that may not write | `src/app/api/whatsapp/config/route.ts` |
+| Template submit and sync | `requireTemplateAdmin()` uses `requireWritable` | `src/lib/whatsapp/template-route-helpers.ts` |
+| Reads made with the service role | Refuse a cancelled account | `media/[bucket]/[...path]`, `whatsapp/media/[mediaId]`, `whatsapp/config`, `ai/config` |
 | Public API | `requireApiKey` | `src/lib/auth/api-context.ts` |
 | Every send | Send gate | Section 10 |
 | Automation waits and flow timeouts | The two "what is due" functions return only writable organizations; waits are expired on suspension | 077 |
 | Jobs | `claim_jobs` skips non-writable organizations unless the job says otherwise | 081 |
-| Incoming messages | Inbox processing checks the state | `src/lib/inbound/process.ts` |
+| Incoming messages | The webhook applies the status after it has found the account; engines and outgoing webhooks check again (phase 6 moves this to inbox processing) | `src/app/api/whatsapp/webhook/route.ts`, `src/lib/account-state/load.ts` |
 | Live updates | Supabase Realtime applies the same read policies | – |
+
+A broadcast already being delivered when an account is suspended keeps sending until phase 5.
 
 ### 5.4 Rules for every new table and function
 
@@ -554,6 +563,14 @@ erDiagram
 `payments`, `invoices`, `webhook_inbox`, `platform_audit_log` and `account_deletions` are shown without relationship lines on purpose: they hold an organization ID but have no foreign key, so they survive the organization.
 
 ### 6.1 Migration 077: account state
+
+**Built.** The files in `supabase/migrations/` are what runs; the SQL below is the design they came from. Where they differ:
+
+- `077_account_state.sql` can run twice (existing accounts are set to `active` only on the first run), and `account_transition` also expires `running` automation waits and records an event on each flow run it ends.
+- `078_same_account_links.sql`: a contact note or a deal cannot point at another account's row; a cancelled account reads no notifications; a policy suspension can be recorded on an account already suspended and outlives a cancellation.
+- `079_cancelled_safety_actions.sql`: a cancelled account's owner or admin can still revoke an API key and delete an invitation, and for that can see those two tables.
+
+Running 077 again by hand puts back its own `account_transition` and invitation delete policy, so run 078 and 079 after it.
 
 ```sql
 -- 077_account_state.sql
@@ -2553,6 +2570,10 @@ stateDiagram-v2
   cancelled --> [*]: deleted 30 days later
 ```
 
+As of phase 2 only SQL changes a status: a self sign-up stays `pending` until `account_transition` is run. The triggers in the table below that name the admin pages, the worker, payments or emails arrive in later phases; `start_trial_if_created()` exists and nothing calls it yet.
+
+**Suspend for a rule breach first, then cancel.** Only a suspension records the `policy` reason. An account moved straight from `active` to `cancelled` with reason `policy` records no lock, so a payment could reactivate it.
+
 "Deleted" is not a stored status: the row is gone and `account_deletions` records it. Any status may also go to `suspended` by your hand; the diagram shows the common one.
 
 | From → to | What triggers it | Who calls `account_transition` |
@@ -3737,7 +3758,7 @@ Race tests need two database sessions. Use two `psql` processes from the workflo
 | Service-role allow-list | A file not on the approved list imports `src/lib/supabase/admin.ts` |
 | Send functions | A file outside `src/lib/sending/` imports one of the six send functions from `meta-api.ts` |
 | Route coverage | A route file under `src/app/api/` (other than the webhook, health and public peek routes) calls none of `requireRole`, `requireWritable`, `requireApiKey`, `requirePlatformAdmin`, `getSessionUser` |
-| Writable routes | A route exporting `POST`, `PUT`, `PATCH` or `DELETE` uses `requireRole` instead of `requireWritable` and is not on the safety-action list |
+| Writable routes (`src/guards/writable-routes.test.ts`) | A writing method, or a GET that calls Meta to check or change something, uses neither `requireWritable`, `requireApiKey` nor `requireTemplateAdmin` and is not named with a reason; an any-state check is used outside the named routes; a service-role read does not refuse a cancelled account |
 | Proxy rules | `/admin`, `/api/admin`, `/api/internal` are missing from `src/proxy.ts` handling (extends `src/middleware.test.ts`) |
 
 ### 17.4 Integration and end-to-end tests (new CI job)

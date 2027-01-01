@@ -69,12 +69,19 @@ export async function createInvitation(
   return { id: invitation.id, token }
 }
 
+/**
+ * An address of its own, from the range kept for documentation: the redeem
+ * route counts by address, and the tests redeem more often than a person.
+ */
+export const testIp = () => `203.0.113.${randomInt(1, 255)}`
+
 /** A second login inside the owner's account, joined the way a person would. */
 export async function addMember(owner: Login): Promise<Login> {
   const member = await createLogin()
   const { token } = await createInvitation(owner)
   await seedRequest(`/api/invitations/${token}/redeem`, member.cookie, {
     method: 'POST',
+    ip: testIp(),
   })
   return { ...member, accountId: owner.accountId }
 }

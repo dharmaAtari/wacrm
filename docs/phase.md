@@ -75,15 +75,17 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 
 ## Phase 2: Account states and the write gate (L)
 
-- [ ] **2.1** Write `supabase/migrations/077_account_state.sql` (§6, §7). Existing accounts become `active` on `internal`.
-- [ ] **2.2** Add `write-gate-checks.sql`, `account-columns-checks.sql` and `account-creation-checks.sql`. *Needs:* 2.1.
-- [ ] **2.3** Create `src/lib/account-state/`: status to "writable" and error code, with unit tests.
-- [ ] **2.4** Add `requireWritable` to `src/lib/auth/account.ts` and `api-context.ts`. *Needs:* 2.3.
-- [ ] **2.5** Switch every writing route under `src/app/api/` to it, including `template-route-helpers.ts`, `config/verify-registration/route.ts` and `media/[bucket]/[...path]/route.ts`. Keep safety actions such as revoking an API key allowed. *Done when:* the writable-routes guard test passes.
-- [ ] **2.6** Check that due automations and the flows cron skip suspended organizations.
-- [ ] **2.7** Add `GET /api/account/state`, types in `src/types/index.ts`, and the banners, pending page and cancelled page (`dashboard-shell.tsx`, `use-auth.tsx`).
-- [ ] **2.8** Run the sign-up, invite, remove-member and leave flows again. *Done when:* their tests pass.
-- [ ] **2.9** On the day 077 is applied, review every existing account and fix any that should not be `internal` (decision 22).
+Ticked items pass locally (1 January 2027). The CI workflows have not run, because nothing is pushed, and the branch review is still to come.
+
+- [x] **2.1** Write `supabase/migrations/077_account_state.sql` (§6, §7). Existing accounts become `active` on `internal`.
+- [x] **2.2** Add `write-gate-checks.sql`, `account-columns-checks.sql` and `account-creation-checks.sql`. *Needs:* 2.1.
+- [x] **2.3** Create `src/lib/account-state/`: status to "writable" and error code, with unit tests.
+- [x] **2.4** Add `requireWritable` to `src/lib/auth/account.ts` and `api-context.ts`. *Needs:* 2.3.
+- [x] **2.5** Switch every writing route under `src/app/api/` to it, including `template-route-helpers.ts`, `config/verify-registration/route.ts` and `media/[bucket]/[...path]/route.ts`. Keep safety actions such as revoking an API key allowed. *Done when:* the writable-routes guard test passes.
+- [x] **2.6** Check that due automations and the flows cron skip suspended organizations.
+- [x] **2.7** Add `GET /api/account/state`, types in `src/types/index.ts`, and the banners, pending page and cancelled page (`dashboard-shell.tsx`, `use-auth.tsx`). *Checked in a headless browser; your own look is still to come.*
+- [x] **2.8** Run the sign-up, invite, remove-member and leave flows again. *Done when:* their tests pass. *Sign-up is tested by creating the login directly, not through the sign-up page.*
+- [ ] **2.9** *(yours)* On the day 077 is applied, review every existing account and fix any that should not be `internal` (decision 22).
 
 **Exit check:** suspending an organization makes it read-only in the browser, dashboard API and public API; cancelled shows only the reactivate page; setting it back restores everything.
 

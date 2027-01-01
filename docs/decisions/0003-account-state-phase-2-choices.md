@@ -25,4 +25,4 @@ The architecture left some paths unnamed, and phase 1 changed what it assumed.
 ## Consequences
 
 - A broadcast already being delivered when an account is suspended keeps sending until phase 5.
-- SAAS_ARCHITECTURE.md needs the corrections listed in the plan, task 6.
+- SAAS_ARCHITECTURE.md was corrected in task 6 (sections 4.1, 5.2, 5.3, 6.1, 7.1 and 17.3).

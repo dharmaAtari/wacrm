@@ -1,5 +1,4 @@
-import { redirect } from 'next/navigation'
-
+import { Overview } from '@/components/admin/overview'
 import { refuseAdminPage } from '@/lib/admin/page-refusal'
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin'
 
@@ -9,5 +8,5 @@ export default async function AdminHome() {
   } catch (err) {
     refuseAdminPage(err)
   }
-  redirect('/admin/organizations')
+  return <Overview />
 }

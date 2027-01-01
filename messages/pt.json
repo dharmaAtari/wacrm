@@ -3117,7 +3117,11 @@
       "navigation": "Navegação do administrador",
       "openMenu": "Abrir menu",
       "closeMenu": "Fechar menu",
-      "signOut": "Sair"
+      "signOut": "Sair",
+      "overview": "Visão geral",
+      "plans": "Planos",
+      "audit": "Registro de atividades",
+      "settings": "Configurações"
     },
     "mfa": {
       "loading": "Carregando a verificação em duas etapas…",
@@ -3291,6 +3295,114 @@
         "chooseReason": "Escolha um motivo",
         "policyHint": "Somente um administrador pode reverter; um pagamento não.",
         "keep": "Voltar"
+      }
+    },
+    "common": {
+      "retry": "Tentar novamente",
+      "loadErrorBody": "Verifique sua conexão e tente novamente.",
+      "stale": "Isto pode estar desatualizado. Não foi possível ler de novo.",
+      "cancel": "Cancelar",
+      "save": "Salvar alterações",
+      "saving": "Salvando…",
+      "errors": {
+        "invalid": "Verifique os campos destacados.",
+        "internalPlan": "O plano interno não pode ser editado.",
+        "forbidden": "A solicitação foi recusada. Abra a administração no endereço do site configurado para esta instalação.",
+        "notAllowed": "Seu login não tem permissão para fazer isso.",
+        "rateLimited": "Muitas tentativas. Aguarde um minuto e tente novamente.",
+        "network": "Não foi possível acessar o servidor. Confira o que é exibido antes de tentar novamente.",
+        "unknown": "Algo deu errado. Confira o que é exibido antes de tentar novamente."
+      }
+    },
+    "overview": {
+      "title": "Visão geral",
+      "description": "Organizações por status e o que precisa de atenção.",
+      "loading": "Carregando a visão geral…",
+      "loadErrorTitle": "A visão geral não carregou",
+      "trialsTitle": "Testes que terminam em 7 dias",
+      "trialsEmpty": "Nenhum teste termina nos próximos 7 dias.",
+      "pastDueTitle": "Pagamento pendente",
+      "pastDueEmpty": "Nenhum pagamento está pendente."
+    },
+    "plans": {
+      "title": "Planos",
+      "description": "Os limites de cada plano. Os preços não são alterados aqui.",
+      "loading": "Carregando planos…",
+      "loadErrorTitle": "Os planos não carregaram",
+      "emptyTitle": "Nenhum plano",
+      "emptyBody": "Esta instalação não tem planos.",
+      "edit": "Editar",
+      "editNamed": "Editar {name}",
+      "unlimited": "Ilimitado",
+      "yes": "Sim",
+      "no": "Não",
+      "limitHint": "Deixe um limite vazio para não limitar.",
+      "fields": {
+        "name": "Plano",
+        "max_users": "Usuários",
+        "max_contacts": "Contatos",
+        "max_broadcast_recipients": "Destinatários de transmissão",
+        "max_active_automations": "Automações ativas",
+        "storage_mb": "Armazenamento (MB)",
+        "api_access": "Acesso à API",
+        "is_public": "Público"
+      }
+    },
+    "audit": {
+      "title": "Registro de atividades",
+      "description": "O que os administradores alteraram, do mais recente ao mais antigo.",
+      "loading": "Carregando atividades…",
+      "loadErrorTitle": "O registro de atividades não carregou",
+      "emptyTitle": "Nenhuma atividade ainda",
+      "emptyBody": "As alterações feitas por um administrador aparecem aqui.",
+      "loadMore": "Carregar mais",
+      "detailTitle": "Detalhes da atividade",
+      "recorded": "O que foi registrado",
+      "columns": {
+        "time": "Horário",
+        "action": "Ação",
+        "organization": "Organização",
+        "who": "Feito por"
+      },
+      "actions": {
+        "org_create": "Organização criada",
+        "org_update": "Organização alterada",
+        "org_status": "Status alterado",
+        "org_resend_setup": "E-mail de configuração reenviado",
+        "plan_update": "Plano alterado",
+        "settings_update": "Configurações alteradas"
+      }
+    },
+    "settings": {
+      "title": "Configurações",
+      "description": "Dados do vendedor para faturas e novos cadastros.",
+      "loading": "Carregando configurações…",
+      "loadErrorTitle": "As configurações não carregaram",
+      "edit": "Editar configurações",
+      "notSet": "Não definido",
+      "yes": "Sim",
+      "no": "Não",
+      "paused": "Pausadas",
+      "open": "Abertas",
+      "gstinHint": "Necessário se houver registro no GST.",
+      "pauseSwitch": "Pausar novas organizações",
+      "pauseHint": "Enquanto estiver ativado, nenhuma organização nova pode ser criada.",
+      "sections": {
+        "seller": "Vendedor",
+        "tax": "Impostos e faturas",
+        "signups": "Novas organizações"
+      },
+      "fields": {
+        "seller_name": "Nome do vendedor",
+        "seller_address": "Endereço do vendedor",
+        "seller_state_code": "Código do estado",
+        "support_email": "E-mail de suporte",
+        "gst_registered": "Registrado no GST",
+        "seller_gstin": "GSTIN",
+        "gst_rate": "Alíquota de GST (%)",
+        "sac_code": "Código SAC",
+        "invoice_prefix": "Prefixo da fatura",
+        "new_orgs": "Novas organizações"
       }
     }
   }

@@ -5,6 +5,9 @@ import { MfaRequiredError, NotFoundError } from '@/lib/auth/platform-admin'
 import AdminHome from './page'
 import MfaPage from './mfa/page'
 import OrganizationsPage from './organizations/page'
+import AuditPage from './audit/page'
+import PlansPage from './plans/page'
+import SettingsPage from './settings/page'
 
 const { requirePlatformAdmin, requirePlatformAdminEnrolment } = vi.hoisted(() => ({
   requirePlatformAdmin: vi.fn(),
@@ -28,6 +31,10 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/components/admin/mfa-setup', () => ({ MfaSetup: () => null }))
 vi.mock('@/components/admin/organizations', () => ({ Organizations: () => null }))
+vi.mock('@/components/admin/overview', () => ({ Overview: () => null }))
+vi.mock('@/components/admin/plans', () => ({ Plans: () => null }))
+vi.mock('@/components/admin/audit-log', () => ({ AuditLog: () => null }))
+vi.mock('@/components/admin/settings', () => ({ Settings: () => null }))
 
 const admin = { userId: 'u', email: 'a@example.com', role: 'owner' }
 
@@ -39,6 +46,9 @@ beforeEach(() => {
 describe.each([
   ['/admin', AdminHome],
   ['/admin/organizations', OrganizationsPage],
+  ['/admin/plans', PlansPage],
+  ['/admin/audit', AuditPage],
+  ['/admin/settings', SettingsPage],
 ])('%s', (_path, page) => {
   it('is not found for anyone else', async () => {
     requirePlatformAdmin.mockRejectedValue(new NotFoundError())
@@ -52,8 +62,18 @@ describe.each([
 })
 
 describe('the pages for a verified admin', () => {
-  it('sends /admin to the organizations', async () => {
-    await expect(AdminHome()).rejects.toThrow('NEXT_REDIRECT /admin/organizations')
+  it('shows the overview and the activity log', async () => {
+    await expect(AdminHome()).resolves.toBeTruthy()
+    await expect(AuditPage()).resolves.toBeTruthy()
+  })
+
+  it.each([
+    ['owner', true],
+    ['support', false],
+  ])('offers changing plans and settings to %s: %s', async (role, canManage) => {
+    requirePlatformAdmin.mockResolvedValue({ ...admin, role })
+    expect((await PlansPage()).props).toEqual({ canManage })
+    expect((await SettingsPage()).props).toEqual({ canManage })
   })
 
   it.each([

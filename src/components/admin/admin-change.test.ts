@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { sendChange } from './admin-change'
+import { sendChange, sendPlatformChange } from './admin-change'
 
 const fetchMock = vi.fn()
 let location: { href: string }
@@ -46,5 +46,30 @@ describe('sendChange', () => {
 
     await expect(sendChange('resend', '/x', 'POST', {})).resolves.toEqual({ kind: 'mfa' })
     expect(location.href).toBe('/admin/mfa')
+  })
+})
+
+describe('sendPlatformChange', () => {
+  it('patches with the changes and sends the browser to two-factor on mfa_required', async () => {
+    answer(401, { code: 'mfa_required' })
+
+    await expect(sendPlatformChange('/api/admin/settings', { sac_code: null })).resolves.toEqual({
+      kind: 'mfa',
+    })
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/admin/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"sac_code":null}',
+    })
+    expect(location.href).toBe('/admin/mfa')
+  })
+
+  it('says the server was not reached', async () => {
+    fetchMock.mockRejectedValue(new TypeError('offline'))
+    await expect(sendPlatformChange('/x', {})).resolves.toEqual({
+      kind: 'error',
+      key: 'network',
+      fields: [],
+    })
   })
 })

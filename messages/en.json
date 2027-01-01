@@ -3117,7 +3117,11 @@
       "navigation": "Platform admin navigation",
       "openMenu": "Open menu",
       "closeMenu": "Close menu",
-      "signOut": "Sign out"
+      "signOut": "Sign out",
+      "overview": "Overview",
+      "plans": "Plans",
+      "audit": "Activity log",
+      "settings": "Settings"
     },
     "mfa": {
       "loading": "Loading two-factor settings…",
@@ -3291,6 +3295,114 @@
         "chooseReason": "Choose a reason",
         "policyHint": "Only an admin can lift this; a payment will not.",
         "keep": "Go back"
+      }
+    },
+    "common": {
+      "retry": "Try again",
+      "loadErrorBody": "Check your connection and try again.",
+      "stale": "This may be out of date. It could not be read again.",
+      "cancel": "Cancel",
+      "save": "Save changes",
+      "saving": "Saving…",
+      "errors": {
+        "invalid": "Check the highlighted fields.",
+        "internalPlan": "The internal plan cannot be edited.",
+        "forbidden": "The request was refused. Open the admin at the site address this installation is set up with.",
+        "notAllowed": "Your login is not allowed to do this.",
+        "rateLimited": "Too many attempts. Wait a minute and try again.",
+        "network": "The server could not be reached. Check what is shown before you try again.",
+        "unknown": "Something went wrong. Check what is shown before you try again."
+      }
+    },
+    "overview": {
+      "title": "Overview",
+      "description": "Organizations by status, and what needs attention.",
+      "loading": "Loading overview…",
+      "loadErrorTitle": "The overview did not load",
+      "trialsTitle": "Trials ending in 7 days",
+      "trialsEmpty": "No trial ends in the next 7 days.",
+      "pastDueTitle": "Payment due",
+      "pastDueEmpty": "No payment is due."
+    },
+    "plans": {
+      "title": "Plans",
+      "description": "The limits of each plan. Prices are not changed here.",
+      "loading": "Loading plans…",
+      "loadErrorTitle": "Plans did not load",
+      "emptyTitle": "No plans",
+      "emptyBody": "This installation has no plans.",
+      "edit": "Edit",
+      "editNamed": "Edit {name}",
+      "unlimited": "Unlimited",
+      "yes": "Yes",
+      "no": "No",
+      "limitHint": "Leave a limit empty for no limit.",
+      "fields": {
+        "name": "Plan",
+        "max_users": "Users",
+        "max_contacts": "Contacts",
+        "max_broadcast_recipients": "Broadcast recipients",
+        "max_active_automations": "Active automations",
+        "storage_mb": "Storage (MB)",
+        "api_access": "API access",
+        "is_public": "Public"
+      }
+    },
+    "audit": {
+      "title": "Activity log",
+      "description": "What admins changed, newest first.",
+      "loading": "Loading activity…",
+      "loadErrorTitle": "The activity log did not load",
+      "emptyTitle": "No activity yet",
+      "emptyBody": "Changes made by an admin appear here.",
+      "loadMore": "Load more",
+      "detailTitle": "Activity details",
+      "recorded": "What was recorded",
+      "columns": {
+        "time": "Time",
+        "action": "Action",
+        "organization": "Organization",
+        "who": "Done by"
+      },
+      "actions": {
+        "org_create": "Organization created",
+        "org_update": "Organization changed",
+        "org_status": "Status changed",
+        "org_resend_setup": "Setup email resent",
+        "plan_update": "Plan changed",
+        "settings_update": "Settings changed"
+      }
+    },
+    "settings": {
+      "title": "Settings",
+      "description": "Seller details for invoices, and sign-ups.",
+      "loading": "Loading settings…",
+      "loadErrorTitle": "Settings did not load",
+      "edit": "Edit settings",
+      "notSet": "Not set",
+      "yes": "Yes",
+      "no": "No",
+      "paused": "Paused",
+      "open": "Open",
+      "gstinHint": "Needed when registered for GST.",
+      "pauseSwitch": "Pause new organizations",
+      "pauseHint": "While on, no new organization can be created.",
+      "sections": {
+        "seller": "Seller",
+        "tax": "Tax and invoices",
+        "signups": "New organizations"
+      },
+      "fields": {
+        "seller_name": "Seller name",
+        "seller_address": "Seller address",
+        "seller_state_code": "State code",
+        "support_email": "Support email",
+        "gst_registered": "Registered for GST",
+        "seller_gstin": "GSTIN",
+        "gst_rate": "GST rate (%)",
+        "sac_code": "SAC code",
+        "invoice_prefix": "Invoice prefix",
+        "new_orgs": "New organizations"
       }
     }
   }

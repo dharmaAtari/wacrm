@@ -3117,7 +3117,11 @@
       "navigation": "플랫폼 관리자 메뉴",
       "openMenu": "메뉴 열기",
       "closeMenu": "메뉴 닫기",
-      "signOut": "로그아웃"
+      "signOut": "로그아웃",
+      "overview": "개요",
+      "plans": "요금제",
+      "audit": "활동 기록",
+      "settings": "설정"
     },
     "mfa": {
       "loading": "2단계 인증 설정을 불러오는 중…",
@@ -3291,6 +3295,114 @@
         "chooseReason": "사유를 선택하세요",
         "policyHint": "관리자만 해제할 수 있으며 결제로는 해제되지 않습니다.",
         "keep": "돌아가기"
+      }
+    },
+    "common": {
+      "retry": "다시 시도",
+      "loadErrorBody": "연결을 확인한 뒤 다시 시도하세요.",
+      "stale": "최신 정보가 아닐 수 있습니다. 다시 읽지 못했습니다.",
+      "cancel": "취소",
+      "save": "변경 사항 저장",
+      "saving": "저장 중…",
+      "errors": {
+        "invalid": "표시된 입력란을 확인하세요.",
+        "internalPlan": "내부 요금제는 편집할 수 없습니다.",
+        "forbidden": "요청이 거부되었습니다. 이 설치에 설정된 사이트 주소에서 관리 화면을 여세요.",
+        "notAllowed": "현재 계정으로는 이 작업을 할 수 없습니다.",
+        "rateLimited": "시도가 너무 많습니다. 1분 후 다시 시도하세요.",
+        "network": "서버에 연결할 수 없습니다. 다시 시도하기 전에 표시된 내용을 확인하세요.",
+        "unknown": "문제가 발생했습니다. 다시 시도하기 전에 표시된 내용을 확인하세요."
+      }
+    },
+    "overview": {
+      "title": "개요",
+      "description": "상태별 조직과 확인이 필요한 항목입니다.",
+      "loading": "개요 불러오는 중…",
+      "loadErrorTitle": "개요를 불러오지 못했습니다",
+      "trialsTitle": "7일 안에 끝나는 체험",
+      "trialsEmpty": "앞으로 7일 안에 끝나는 체험이 없습니다.",
+      "pastDueTitle": "결제 필요",
+      "pastDueEmpty": "결제가 필요한 곳이 없습니다."
+    },
+    "plans": {
+      "title": "요금제",
+      "description": "요금제별 한도입니다. 가격은 여기서 바꾸지 않습니다.",
+      "loading": "요금제 불러오는 중…",
+      "loadErrorTitle": "요금제를 불러오지 못했습니다",
+      "emptyTitle": "요금제 없음",
+      "emptyBody": "이 설치에는 요금제가 없습니다.",
+      "edit": "편집",
+      "editNamed": "{name} 편집",
+      "unlimited": "무제한",
+      "yes": "예",
+      "no": "아니요",
+      "limitHint": "한도를 비워 두면 제한이 없습니다.",
+      "fields": {
+        "name": "요금제",
+        "max_users": "사용자",
+        "max_contacts": "연락처",
+        "max_broadcast_recipients": "브로드캐스트 수신자",
+        "max_active_automations": "활성 자동화",
+        "storage_mb": "저장 공간(MB)",
+        "api_access": "API 접근",
+        "is_public": "공개"
+      }
+    },
+    "audit": {
+      "title": "활동 기록",
+      "description": "관리자가 변경한 내용을 최신순으로 보여 줍니다.",
+      "loading": "활동 불러오는 중…",
+      "loadErrorTitle": "활동 기록을 불러오지 못했습니다",
+      "emptyTitle": "아직 활동이 없습니다",
+      "emptyBody": "관리자가 변경한 내용이 여기에 표시됩니다.",
+      "loadMore": "더 보기",
+      "detailTitle": "활동 세부 정보",
+      "recorded": "기록된 내용",
+      "columns": {
+        "time": "시각",
+        "action": "작업",
+        "organization": "조직",
+        "who": "수행자"
+      },
+      "actions": {
+        "org_create": "조직 생성",
+        "org_update": "조직 변경",
+        "org_status": "상태 변경",
+        "org_resend_setup": "설정 이메일 재전송",
+        "plan_update": "요금제 변경",
+        "settings_update": "설정 변경"
+      }
+    },
+    "settings": {
+      "title": "설정",
+      "description": "청구서에 넣을 판매자 정보와 신규 가입을 관리합니다.",
+      "loading": "설정 불러오는 중…",
+      "loadErrorTitle": "설정을 불러오지 못했습니다",
+      "edit": "설정 편집",
+      "notSet": "설정 안 함",
+      "yes": "예",
+      "no": "아니요",
+      "paused": "일시 중지",
+      "open": "가능",
+      "gstinHint": "GST에 등록한 경우 필요합니다.",
+      "pauseSwitch": "신규 조직 일시 중지",
+      "pauseHint": "켜져 있는 동안에는 새 조직을 만들 수 없습니다.",
+      "sections": {
+        "seller": "판매자",
+        "tax": "세금 및 청구서",
+        "signups": "신규 조직"
+      },
+      "fields": {
+        "seller_name": "판매자 이름",
+        "seller_address": "판매자 주소",
+        "seller_state_code": "주 코드",
+        "support_email": "지원 이메일",
+        "gst_registered": "GST 등록",
+        "seller_gstin": "GSTIN",
+        "gst_rate": "GST 세율(%)",
+        "sac_code": "SAC 코드",
+        "invoice_prefix": "청구서 접두사",
+        "new_orgs": "신규 조직"
       }
     }
   }

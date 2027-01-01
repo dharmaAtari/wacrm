@@ -5,7 +5,17 @@ import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { Building2, LogOut, Menu, MessageSquare, X } from '@/components/icons'
+import {
+  Building2,
+  Coins,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Settings,
+  X,
+} from '@/components/icons'
 import { ModeToggle } from '@/components/layout/mode-toggle'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
@@ -13,12 +23,19 @@ import { cn } from '@/lib/utils'
 const TOPBAR_BUTTON =
   'flex h-8 items-center justify-center gap-2 rounded-md px-2 text-sm font-semibold transition-colors hover:bg-white/15'
 
-/** Top bar and one-item menu for /admin. It shows no business's data. */
+const NAV = [
+  { href: '/admin', key: 'overview', icon: LayoutDashboard },
+  { href: '/admin/organizations', key: 'organizations', icon: Building2 },
+  { href: '/admin/plans', key: 'plans', icon: Coins },
+  { href: '/admin/audit', key: 'audit', icon: History },
+  { href: '/admin/settings', key: 'settings', icon: Settings },
+] as const
+
+/** Top bar and one-level menu for /admin. It shows no business's data. */
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations('Admin.shell')
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
-  const active = pathname.startsWith('/admin/organizations')
 
   const signOut = async () => {
     await createClient().auth.signOut()
@@ -79,21 +96,28 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           >
             <X className="size-5" />
           </button>
-          <nav>
-            <Link
-              href="/admin/organizations"
-              onClick={() => setOpen(false)}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'relative flex h-9 items-center gap-2 rounded-lg px-3 text-sm',
-                active
-                  ? 'bg-sidebar-accent font-semibold text-foreground before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-sm before:bg-brand-text'
-                  : 'text-sidebar-foreground hover:bg-accent',
-              )}
-            >
-              <Building2 className={cn('size-5', active && 'text-brand-text')} />
-              {t('organizations')}
-            </Link>
+          <nav className="flex flex-col gap-1">
+            {NAV.map(({ href, key, icon: Icon }) => {
+              // Every admin address starts with /admin, so the overview is exact.
+              const active = href === '/admin' ? pathname === href : pathname.startsWith(href)
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => setOpen(false)}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'relative flex h-9 items-center gap-2 rounded-lg px-3 text-sm',
+                    active
+                      ? 'bg-sidebar-accent font-semibold text-foreground before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-sm before:bg-brand-text'
+                      : 'text-sidebar-foreground hover:bg-accent',
+                  )}
+                >
+                  <Icon className={cn('size-5', active && 'text-brand-text')} />
+                  {t(key)}
+                </Link>
+              )
+            })}
           </nav>
         </aside>
         <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:px-6">{children}</main>

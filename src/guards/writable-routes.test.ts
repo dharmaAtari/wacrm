@@ -72,6 +72,9 @@ function inspect(files: Map<string, string>) {
   }
   const has = (key: string, names: string[]) =>
     names.some((name) => calls.get(key)?.has(name))
+  // The admin API belongs to no account, so no account status applies to it.
+  const isAdmin = (key: string) =>
+    key.startsWith('admin/') && has(key, ['requirePlatformAdmin'])
   const writing = [...calls.keys()].filter(
     (key) => WRITING.test(key.slice(key.lastIndexOf(' ') + 1)) || ACTING_GETS.includes(key),
   )
@@ -80,7 +83,11 @@ function inspect(files: Map<string, string>) {
     writing,
     /** Writing methods that no writable check covers. */
     open: writing.filter(
-      (key) => !has(key, WRITABLE) && !(key in ANY_STATE_ROUTES) && !(key in GATED_ELSEWHERE),
+      (key) =>
+        !has(key, WRITABLE) &&
+        !isAdmin(key) &&
+        !(key in ANY_STATE_ROUTES) &&
+        !(key in GATED_ELSEWHERE),
     ),
     /** Methods that skip the status without being named. */
     anyState: [...calls.keys()].filter(
@@ -105,6 +112,10 @@ const IMPORTS = `
     getCurrentAccountAnyState,
     requireRoleAnyState,
   } from '@/lib/auth/account'
+  import {
+    requirePlatformAdmin,
+    requirePlatformAdminEnrolment,
+  } from '@/lib/auth/platform-admin'
 `
 
 describe('writable-routes guard', () => {
@@ -136,6 +147,25 @@ describe('writable-routes guard', () => {
     ])
 
     expect(inspect(fixture).anyState).toEqual(['a/route.ts GET'])
+  })
+
+  it('takes the platform-admin check for a write under admin/ only', () => {
+    const fixture = new Map([
+      [
+        'admin/a/route.ts',
+        `${IMPORTS}
+         export async function POST() { await requirePlatformAdmin({ role: 'owner' }) }
+         export async function PUT() { await requirePlatformAdminEnrolment() }
+         export async function DELETE() { await requireRole('owner') }`,
+      ],
+      ['a/route.ts', `${IMPORTS}\n export async function POST() { await requirePlatformAdmin() }`],
+    ])
+
+    expect(inspect(fixture).open).toEqual([
+      'admin/a/route.ts PUT',
+      'admin/a/route.ts DELETE',
+      'a/route.ts POST',
+    ])
   })
 
   describe('the API routes', () => {

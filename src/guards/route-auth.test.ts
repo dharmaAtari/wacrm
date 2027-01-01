@@ -101,6 +101,17 @@ function problems(
   }
 }
 
+/** Admin API methods that do not check for a platform admin. */
+function adminUnchecked(files: Map<string, string>): string[] {
+  return [...files]
+    .filter(([path]) => path.startsWith('admin/'))
+    .flatMap(([path, source]) =>
+      [...methodCalls(path, source)]
+        .filter(([, { checks }]) => !checks.has('requirePlatformAdmin'))
+        .map(([method]) => `${path} ${method}`),
+    )
+}
+
 const IMPORTS = `
   import {
     requireRole,
@@ -112,6 +123,10 @@ const IMPORTS = `
   import { requireApiKey } from '@/lib/auth/api-context'
   import { getSessionUser } from '@/lib/auth/session-user'
   import { requireTemplateAdmin } from '@/lib/whatsapp/template-route-helpers'
+  import {
+    requirePlatformAdmin,
+    requirePlatformAdminEnrolment,
+  } from '@/lib/auth/platform-admin'
 `
 
 const checkAlone = (source: string) => Object.fromEntries(methodChecks('route.ts', source))
@@ -350,6 +365,29 @@ describe('route-auth guard', () => {
     ).toEqual(['a/route.ts POST', 'a/route.ts PUT', 'a/route.ts GET', 'gone/route.ts GET'])
   })
 
+  it('fails an admin method with any check but requirePlatformAdmin', () => {
+    const fixture = new Map([
+      [
+        'admin/a/route.ts',
+        `${IMPORTS}
+         export async function GET() { await requirePlatformAdmin() }
+         export async function POST() { await requirePlatformAdmin({ role: 'owner' }) }
+         export async function PUT() { await requireRole('owner') }
+         export async function PATCH() { await requirePlatformAdminEnrolment() }
+         export async function DELETE() {}`,
+      ],
+      ['admin/b/route.ts', 'export async function GET() { await supabase.auth.getUser() }'],
+      ['administrator/route.ts', 'export async function GET() {}'],
+    ])
+
+    expect(adminUnchecked(fixture)).toEqual([
+      'admin/a/route.ts PUT',
+      'admin/a/route.ts PATCH',
+      'admin/a/route.ts DELETE',
+      'admin/b/route.ts GET',
+    ])
+  })
+
   describe('the API routes', () => {
     let files: Map<string, string>
     let found: ReturnType<typeof problems>
@@ -365,6 +403,10 @@ describe('route-auth guard', () => {
 
     it('has no method that skips the check without being listed', () => {
       expect(found.unlisted.sort()).toEqual([])
+    })
+
+    it('has no admin method that skips the platform-admin check', () => {
+      expect(adminUnchecked(files)).toEqual([])
     })
 
     it('has no stale entry on either list', () => {

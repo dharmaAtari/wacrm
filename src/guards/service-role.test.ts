@@ -29,6 +29,9 @@ const APPROVED: Record<string, string> = {
   'lib/automations/admin-client.ts': REEXPORT,
   'lib/flows/admin-client.ts': REEXPORT,
 
+  'lib/auth/platform-admin.ts':
+    'Reads only the platform_admins row of the verified caller; no account data (decision 0004).',
+
   'app/api/ai/config/route.ts': SESSION,
   'app/api/ai/draft/route.ts': 'Session route: only writes a usage row for the caller\'s account.',
   'app/api/ai/test/route.ts': SESSION,
@@ -184,7 +187,26 @@ function problems(files: Map<string, string>, approved: string[]) {
   }
 }
 
+/** Admin routes that import the client, which none may, approved or not. */
+function adminRouteImporters(files: Map<string, string>): string[] {
+  return adminImporters(files).filter((path) => path.startsWith('app/api/admin/'))
+}
+
 describe('service-role guard', () => {
+  it('fails an admin route that imports the client', () => {
+    const fixture = new Map([
+      ['app/api/admin/a/route.ts', "import { supabaseAdmin } from '@/lib/supabase/admin'"],
+      ['app/api/admin/b/route.ts', "import { supabaseAdmin } from '@/lib/flows/admin-client'"],
+      ['app/api/admin/c/route.ts', "import { x } from '@/lib/admin/organizations'"],
+      ['app/api/flows/route.ts', "import { supabaseAdmin } from '@/lib/supabase/admin'"],
+    ])
+
+    expect(adminRouteImporters(fixture)).toEqual([
+      'app/api/admin/a/route.ts',
+      'app/api/admin/b/route.ts',
+    ])
+  })
+
   it('finds every way of importing the client', () => {
     const fixture = new Map([
       ['alias.ts', "import { supabaseAdmin } from '@/lib/supabase/admin'"],
@@ -290,6 +312,10 @@ describe('service-role guard', () => {
 
     it('has no importer outside the approved list', () => {
       expect(found.unapproved.sort()).toEqual([])
+    })
+
+    it('has no admin route that imports the client', () => {
+      expect(adminRouteImporters(files)).toEqual([])
     })
 
     it('has no computed import beyond the one exception', () => {

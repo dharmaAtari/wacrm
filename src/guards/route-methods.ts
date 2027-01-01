@@ -18,9 +18,12 @@ export const CHECKS = new Map([
   ['requireApiKey', '@/lib/auth/api-context'],
   ['getSessionUser', '@/lib/auth/session-user'],
   ['requireTemplateAdmin', '@/lib/whatsapp/template-route-helpers'],
+  ['requirePlatformAdmin', '@/lib/auth/platform-admin'],
+  ['requirePlatformAdminEnrolment', '@/lib/auth/platform-admin'],
 ])
 
 const API = fileURLToPath(new URL('../app/api/', import.meta.url))
+const SRC = fileURLToPath(new URL('../', import.meta.url))
 const METHODS = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/
 
 // Reading and parsing every route can pass the 5 s default under load.
@@ -33,6 +36,17 @@ export function routeFiles(): Map<string, string> {
     const path = entry.replaceAll('\\', '/')
     if (!isRoute(path)) continue
     files.set(path, readFileSync(join(API, path), 'utf8'))
+  }
+  return files
+}
+
+/** Every non-test source file under src/, keyed by its path from there. */
+export function sourceFiles(): Map<string, string> {
+  const files = new Map<string, string>()
+  for (const entry of readdirSync(SRC, { recursive: true, encoding: 'utf8' })) {
+    const path = entry.replaceAll('\\', '/')
+    if (!/\.[cm]?[jt]sx?$/.test(path) || /\.test\.[cm]?[jt]sx?$/.test(path)) continue
+    files.set(path, readFileSync(join(SRC, path), 'utf8'))
   }
   return files
 }
@@ -186,10 +200,19 @@ export function methodCalls(
       ts.canHaveModifiers(statement) &&
       ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
 
-    if (ts.isFunctionDeclaration(statement) && statement.name) {
-      const name = statement.name.text
+    if (ts.isFunctionDeclaration(statement)) {
+      // A default export is read under the name 'default', named or not.
+      const isDefault = !!(ts.getCombinedModifierFlags(statement) & ts.ModifierFlags.Default)
+      const name = statement.name?.text ?? 'default'
       locals.set(name, statement)
-      if (isExported) exported.set(name, name)
+      if (isExported) exported.set(isDefault ? 'default' : name, name)
+    } else if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
+      const value = unwrap(statement.expression)
+      if (ts.isIdentifier(value)) exported.set('default', value.text)
+      else {
+        locals.set('default', value)
+        exported.set('default', 'default')
+      }
     } else if (ts.isVariableStatement(statement)) {
       for (const { name, initializer } of statement.declarationList.declarations) {
         if (ts.isIdentifier(name)) {

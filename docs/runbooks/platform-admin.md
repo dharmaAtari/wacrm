@@ -346,3 +346,25 @@ Whoever can read that mailbox can ask for a new password link.
    If you kept a code, enter it and add a second one. If you removed both,
    set up two as in section 4. Then run the check in section 4, step 5: it
    must show exactly your two.
+
+## 7. Suspend, reactivate, resend
+
+These are buttons, so no SQL is needed. Your admin login needs the `owner`
+role. Open `http://localhost:5600/admin/organizations` and click the
+organization's name. A button shows only in the statuses where it applies.
+Every change is listed under **Activity log**.
+
+**Suspend.** Click **Suspend**, choose a reason and confirm with **Suspend
+organization**. Its users can then view their data, but cannot change it or
+send messages. Choose **Breaks the rules** if a payment must not lift it.
+
+**Reactivate.** For a suspended or cancelled organization, **Reactivate**
+makes it active. For a suspended one, **Restart trial** puts it back on trial
+instead: a trial end date still ahead is kept, and a passed one is replaced by
+a new trial of the same length. Both act at once, with no confirmation.
+
+**Resend setup email.** Shown only while the owner has never signed in (not
+for a pending organization). It sends a new link to the owner's login email;
+the link works once, for 24 hours. The limit is 3 an hour for each
+organization, and failed attempts count. An owner who has signed in before
+uses **Forgot password?** on the sign-in page.

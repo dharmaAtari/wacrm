@@ -108,6 +108,14 @@ function LoginPageInner() {
             {linkErrorMessage && !error && (
               <div className="rounded-lg border border-status-warning/20 bg-status-warning/10 px-4 py-3 text-sm text-status-warning">
                 {linkErrorMessage}
+                {linkError === "link_expired" && (
+                  <Link
+                    href="/forgot-password"
+                    className="mt-2 block font-semibold underline underline-offset-4"
+                  >
+                    {t('sendNewLink')}
+                  </Link>
+                )}
               </div>
             )}
             {error && (

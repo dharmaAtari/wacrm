@@ -101,6 +101,8 @@ Ticked items pass locally (1 January 2027). The CI workflows have not run, becau
 - [ ] **3.8** Reword the "Reset password" email template; add "Send me a new link" to the login page for `link_expired`.
 - [ ] **3.9** Add the end-to-end test (create owner, set password, log in) and the expired-link and admin-access tests.
 
+*Note:* 3.6, 3.7 and 3.8 are built and tested locally. They have not run in CI and have not been used live yet, so their boxes stay unticked.
+
 **Exit check:** you create a customer in `/admin`; they receive the email, set a password and land in a 14-day trial; you can suspend and reactivate them without touching the database.
 
 ## Phase 4: Plan limits (M)

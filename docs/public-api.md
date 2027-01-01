@@ -303,7 +303,9 @@ Invalid phone numbers — including any without a leading `+` and country
 code — are dropped and counted as `rejected`; if none are valid the
 request fails with `400 bad_request`. Recipients that resolve to a
 contact already listed earlier in the same request are messaged once and
-counted as `duplicates`. Response (202):
+counted as `duplicates`. Response (202) — `status` is `pending` instead of
+`sending` when the delivery could not be started, in which case nothing has
+been sent and the campaign can be resumed from the dashboard:
 
 ```json
 {

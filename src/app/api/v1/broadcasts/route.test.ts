@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   tasks: [] as (() => Promise<unknown>)[],
   claim: vi.fn(),
   release: vi.fn(),
+  renew: vi.fn(),
   deliver: vi.fn(),
 }))
 
@@ -36,9 +37,12 @@ vi.mock('@/lib/whatsapp/broadcast-core', () => ({
 vi.mock('@/lib/whatsapp/broadcast-resume', () => ({
   claimBroadcastDelivery: state.claim,
   releaseBroadcastDelivery: state.release,
+  renewBroadcastDelivery: state.renew,
 }))
 
 import { POST } from './route'
+
+const lock = { accountId: 'acc-1', broadcastId: 'b-1', heldAt: 'then' }
 
 const create = () =>
   POST(
@@ -53,8 +57,9 @@ beforeEach(() => {
   state.tasks.length = 0
   state.claim.mockReset().mockImplementation(async () => {
     state.steps.push('claim')
-    return true
+    return lock
   })
+  state.renew.mockReset().mockResolvedValue(true)
   state.release.mockReset().mockImplementation(async () => {
     state.steps.push('release')
   })
@@ -74,7 +79,15 @@ describe('POST /api/v1/broadcasts delivery lock', () => {
     await state.tasks[0]()
 
     expect(state.steps).toEqual(['claim', 'after', 'deliver', 'release'])
-    expect(state.release).toHaveBeenCalledWith({ db: true }, 'b-1')
+    expect(state.release).toHaveBeenCalledWith({ db: true }, lock)
+  })
+
+  it('hands the delivery the renewal of the lock it claimed', async () => {
+    await create()
+    await state.tasks[0]()
+    await state.deliver.mock.calls[0][2]()
+
+    expect(state.renew).toHaveBeenCalledWith({ db: true }, lock)
   })
 
   it('releases when the delivery throws', async () => {
@@ -83,15 +96,22 @@ describe('POST /api/v1/broadcasts delivery lock', () => {
     await create()
     await expect(state.tasks[0]()).rejects.toThrow('boom')
 
-    expect(state.release).toHaveBeenCalledWith({ db: true }, 'b-1')
+    expect(state.release).toHaveBeenCalledWith({ db: true }, lock)
   })
 
-  it('does not deliver when another pass holds the broadcast', async () => {
-    state.claim.mockResolvedValue(false)
+  it('API says when not claimed', async () => {
+    state.claim.mockResolvedValue(null)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const res = await create()
 
     expect(res.status).toBe(202)
+    expect((await res.json()).data.status).toBe('pending')
+    // The id only: no template, recipient or message text.
+    expect(logged.mock.calls).toEqual([
+      ['[api/v1/broadcasts] delivery not claimed, nothing sent:', 'b-1'],
+    ])
+    logged.mockRestore()
     expect(state.tasks).toHaveLength(0)
     expect(state.deliver).not.toHaveBeenCalled()
     expect(state.release).not.toHaveBeenCalled()

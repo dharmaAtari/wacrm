@@ -264,6 +264,9 @@ export async function createBroadcast(
  * Best-effort per recipient — one failure never aborts the rest.
  * Designed to run inside `after()`.
  *
+ * `keepLock` renews the caller's delivery lock during the pass; when it
+ * answers false the pass stops and leaves the campaign to its new owner.
+ *
  * The per-status count columns on `broadcasts` are owned by the DB
  * aggregate trigger (migrations 003/005): each recipient-row update
  * below advances them automatically, and later Meta delivery/read
@@ -273,7 +276,8 @@ export async function createBroadcast(
  */
 export async function deliverBroadcast(
   db: SupabaseClient,
-  plan: BroadcastPlan
+  plan: BroadcastPlan,
+  keepLock: () => Promise<boolean>
 ): Promise<void> {
   // Asked at the start and again during the pass. Stopping mirrors
   // account_transition: unsent recipients stay 'pending', so the campaign
@@ -293,6 +297,7 @@ export async function deliverBroadcast(
   for (const [index, recipient] of plan.planned.entries()) {
     if (index > 0 && index % STATUS_RECHECK_EVERY === 0) {
       if (await stopIfNotWritable()) return;
+      if (!(await keepLock())) return;
     }
 
     const variants = phoneVariants(recipient.phone);

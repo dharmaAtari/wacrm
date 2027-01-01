@@ -6,6 +6,17 @@ const h = vi.hoisted(() => ({
   /** What the lookup fails with, if anything. */
   error: null as { code: string; message: string } | null,
   filters: [] as [string, unknown][],
+  /** What claiming the broadcast returns. */
+  lock: null as object | null,
+  tasks: [] as (() => Promise<unknown>)[],
+  deliver: vi.fn(),
+  renew: vi.fn(),
+  release: vi.fn(),
+}))
+
+vi.mock('next/server', async (original) => ({
+  ...(await original<typeof import('next/server')>()),
+  after: (task: () => Promise<unknown>) => h.tasks.push(task),
 }))
 
 vi.mock('@/lib/auth/account', () => ({
@@ -22,15 +33,16 @@ vi.mock('@/lib/auth/account', () => ({
 
 vi.mock('@/lib/whatsapp/broadcast-resume', () => ({
   RESUME_SCOPES: ['pending', 'failed', 'all'],
-  claimBroadcastDelivery: async () => false,
+  claimBroadcastDelivery: async () => h.lock,
   markBroadcastSending: vi.fn(),
-  planBroadcastResume: vi.fn(),
-  releaseBroadcastDelivery: vi.fn(),
+  planBroadcastResume: async () => ({ plan: { planned: [{}] }, remaining: 0, unsendable: 0 }),
+  releaseBroadcastDelivery: h.release,
+  renewBroadcastDelivery: h.renew,
 }))
 
 vi.mock('@/lib/whatsapp/broadcast-core', () => ({
   BroadcastError: class extends Error {},
-  deliverBroadcast: vi.fn(),
+  deliverBroadcast: h.deliver,
   finalizeBroadcastStatus: vi.fn(),
 }))
 
@@ -51,6 +63,8 @@ beforeEach(() => {
   h.row = null
   h.error = null
   h.filters = []
+  h.lock = null
+  h.tasks = []
 })
 
 describe('POST /api/whatsapp/broadcast/[id]/resume when the claim fails', () => {
@@ -81,5 +95,18 @@ describe('POST /api/whatsapp/broadcast/[id]/resume when the claim fails', () => 
     h.error = { code: '22P02', message: 'invalid input syntax for type uuid' }
 
     expect((await resume()).status).toBe(404)
+  })
+})
+
+describe('POST /api/whatsapp/broadcast/[id]/resume delivery lock', () => {
+  it('renews and releases the lock it claimed', async () => {
+    h.lock = { broadcastId: 'b-1' }
+
+    expect((await resume()).status).toBe(202)
+    await h.tasks[0]()
+    await h.deliver.mock.calls[0][2]()
+
+    expect(h.renew.mock.calls[0][1]).toBe(h.lock)
+    expect(h.release.mock.calls[0][1]).toBe(h.lock)
   })
 })

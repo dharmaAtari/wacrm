@@ -40,8 +40,6 @@ These are not solved by the SaaS phases.
 | No marketing opt-out (frontend M13) | 5 |
 | Shared rate limits (backend M18; security M4) | 12, consider earlier |
 
-**Broadcast warning:** until phase 6 is done, a delivery pass that runs longer than 30 minutes loses its lock, so do not press Resume on a campaign that may still be sending.
-
 ## Open follow-ups from phase 1 (1 January 2027)
 
 | Finding | When |

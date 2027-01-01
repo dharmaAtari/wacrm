@@ -1,17 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { BroadcastError } from './broadcast-core';
+import { BroadcastError, deliverBroadcast } from './broadcast-core';
 import {
   claimBroadcastDelivery,
   planBroadcastResume,
   releaseBroadcastDelivery,
+  renewBroadcastDelivery,
   RESUME_MAX_PER_REQUEST,
   RESUME_MAX_SCAN_PAGES,
 } from './broadcast-resume';
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (v: string) => `decrypted:${v}`,
+}));
+
+const sendTemplate = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/whatsapp/meta-api', () => ({
+  sendTemplateMessage: sendTemplate,
 }));
 
 let lastPlanFx: { config?: unknown } | null = null;
@@ -76,7 +82,11 @@ describe('claimBroadcastDelivery', () => {
       new Date('2026-08-11T12:00:00Z'),
     );
 
-    expect(ok).toBe(true);
+    expect(ok).toEqual({
+      accountId: 'acct-1',
+      broadcastId: 'bc-1',
+      heldAt: '2026-08-11T12:00:00.000Z',
+    });
     expect(calls[0].filters).toEqual({ id: 'bc-1', account_id: 'acct-1' });
     expect(calls[0].update.delivery_locked_at).toBe(
       '2026-08-11T12:00:00.000Z',
@@ -90,7 +100,7 @@ describe('claimBroadcastDelivery', () => {
       'acct-1',
       'bc-1',
     );
-    expect(ok).toBe(false);
+    expect(ok).toBeNull();
   });
 
   it('treats a lock older than the staleness window as abandoned', async () => {
@@ -127,12 +137,124 @@ describe('claimBroadcastDelivery', () => {
   });
 });
 
+/** One broadcasts row that honours the filters of an UPDATE. */
+function lockDb() {
+  const row: Record<string, unknown> = {
+    id: 'bc-1',
+    account_id: 'acct-1',
+    delivery_locked_at: null,
+    delivery_lease_until: null,
+  };
+  const db = {
+    from(table: string) {
+      let patch: Record<string, unknown> | null = null;
+      const wanted: [string, unknown][] = [];
+      const run = () => {
+        const hit =
+          table === 'broadcasts' && wanted.every(([c, v]) => row[c] === v);
+        if (hit && patch) Object.assign(row, patch);
+        return { data: hit ? [{ id: row.id }] : [], count: 0, error: null };
+      };
+      const b: Record<string, unknown> = {
+        update: (p: Record<string, unknown>) => ((patch = p), b),
+        eq: (c: string, v: unknown) => (wanted.push([c, v]), b),
+        is: (c: string, v: unknown) => (wanted.push([c, v]), b),
+        or: () => b,
+        select: () => b,
+        maybeSingle: async () => ({ data: { status: 'active' }, error: null }),
+        then: (resolve: (r: unknown) => unknown) => resolve(run()),
+      };
+      return b;
+    },
+  } as unknown as SupabaseClient;
+  return { db, row };
+}
+
+const claimedAt = new Date('2026-08-11T12:00:00.000Z');
+
+describe('renewBroadcastDelivery', () => {
+  it('moves the lock forward while this pass holds it', async () => {
+    const { db, row } = lockDb();
+    const lock = await claimBroadcastDelivery(db, 'acct-1', 'bc-1', claimedAt);
+
+    const first = new Date('2026-08-11T12:10:00.000Z');
+    expect(await renewBroadcastDelivery(db, lock!, first)).toBe(true);
+    expect(row.delivery_locked_at).toBe(first.toISOString());
+    const second = new Date('2026-08-11T12:20:00.000Z');
+    expect(await renewBroadcastDelivery(db, lock!, second)).toBe(true);
+    expect(row.delivery_locked_at).toBe(second.toISOString());
+  });
+
+  it('is refused once the dashboard wizard holds a lease', async () => {
+    const { db, row } = lockDb();
+    const lock = await claimBroadcastDelivery(db, 'acct-1', 'bc-1', claimedAt);
+    row.delivery_lease_until = '2026-08-11T13:00:00.000Z';
+
+    expect(await renewBroadcastDelivery(db, lock!)).toBe(false);
+    expect(row.delivery_locked_at).toBe(claimedAt.toISOString());
+  });
+
+  it('is refused when the database cannot answer', async () => {
+    const b: Record<string, unknown> = {
+      from: () => b,
+      update: () => b,
+      eq: () => b,
+      is: () => b,
+      select: async () => ({ data: null, error: { code: '57014' } }),
+    };
+
+    expect(
+      await renewBroadcastDelivery(b as unknown as SupabaseClient, {
+        accountId: 'acct-1',
+        broadcastId: 'bc-1',
+        heldAt: claimedAt.toISOString(),
+      }),
+    ).toBe(false);
+  });
+});
+
 describe('releaseBroadcastDelivery', () => {
-  it('clears the lock', async () => {
-    const calls: ClaimCall[] = [];
-    await releaseBroadcastDelivery(claimDb([], calls), 'bc-1');
-    expect(calls[0].update).toEqual({ delivery_locked_at: null });
-    expect(calls[0].filters).toEqual({ id: 'bc-1' });
+  it('clears its own lock', async () => {
+    const { db, row } = lockDb();
+    const lock = await claimBroadcastDelivery(db, 'acct-1', 'bc-1', claimedAt);
+
+    await releaseBroadcastDelivery(db, lock!);
+
+    expect(row.delivery_locked_at).toBeNull();
+  });
+
+  it("release leaves another owner's lease", async () => {
+    const { db, row } = lockDb();
+    const lock = await claimBroadcastDelivery(db, 'acct-1', 'bc-1', claimedAt);
+    const theirs = '2026-08-11T12:31:00.000Z';
+    sendTemplate.mockReset().mockImplementation(async () => {
+      row.delivery_locked_at = theirs;
+      return { messageId: 'wamid.1' };
+    });
+
+    await deliverBroadcast(
+      db,
+      {
+        broadcastId: 'bc-1',
+        accountId: 'acct-1',
+        templateName: 'promo',
+        templateLanguage: 'en_US',
+        phoneNumberId: 'pn-1',
+        accessToken: 'token',
+        templateRow: null,
+        planned: Array.from({ length: 30 }, (_, i) => ({
+          recipientRowId: `r-${i}`,
+          phone: '14155550123',
+          params: [],
+        })),
+        rejected: 0,
+      },
+      () => renewBroadcastDelivery(db, lock!),
+    );
+    await releaseBroadcastDelivery(db, lock!);
+
+    expect(sendTemplate).toHaveBeenCalledTimes(25);
+    expect(row.delivery_locked_at).toBe(theirs);
   });
 });
 

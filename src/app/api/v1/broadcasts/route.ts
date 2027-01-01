@@ -20,6 +20,7 @@
 // Response (202):
 //   { "data": { "broadcast_id", "status": "sending",
 //               "total_recipients", "accepted", "rejected" } }
+// `status` is "pending" when this request could not start the delivery.
 // ============================================================
 
 import { after } from 'next/server';
@@ -45,6 +46,7 @@ import {
 import {
   claimBroadcastDelivery,
   releaseBroadcastDelivery,
+  renewBroadcastDelivery,
 } from '@/lib/whatsapp/broadcast-resume';
 
 export async function POST(request: Request) {
@@ -81,8 +83,8 @@ export async function POST(request: Request) {
     // Take the delivery lock before the fan-out, so a Resume of this
     // broadcast cannot send to the same recipients while it runs. Not
     // getting it means nothing is sent from here; the recipients stay
-    // 'pending' for a resume.
-    const claimed = await claimBroadcastDelivery(
+    // 'pending' for a resume, and the response says so.
+    const lock = await claimBroadcastDelivery(
       ctx.supabase,
       ctx.accountId,
       plan.broadcastId
@@ -91,20 +93,27 @@ export async function POST(request: Request) {
     // Fan out after the response is sent. Uses the same service-role
     // client — no request-scoped auth needed for the Meta calls or
     // the account-scoped row updates.
-    if (claimed) {
+    if (lock) {
       after(async () => {
         try {
-          await deliverBroadcast(ctx.supabase, plan);
+          await deliverBroadcast(ctx.supabase, plan, () =>
+            renewBroadcastDelivery(ctx.supabase, lock)
+          );
         } finally {
-          await releaseBroadcastDelivery(ctx.supabase, plan.broadcastId);
+          await releaseBroadcastDelivery(ctx.supabase, lock);
         }
       });
+    } else {
+      console.error(
+        '[api/v1/broadcasts] delivery not claimed, nothing sent:',
+        plan.broadcastId
+      );
     }
 
     return ok(
       {
         broadcast_id: plan.broadcastId,
-        status: 'sending',
+        status: lock ? 'sending' : 'pending',
         total_recipients: plan.planned.length,
         accepted: plan.planned.length,
         rejected: plan.rejected,

@@ -28,7 +28,9 @@ import {
   markBroadcastSending,
   planBroadcastResume,
   releaseBroadcastDelivery,
+  renewBroadcastDelivery,
   RESUME_SCOPES,
+  type BroadcastDeliveryLock,
   type ResumeScope,
 } from '@/lib/whatsapp/broadcast-resume';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
@@ -49,7 +51,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  let claimedId: string | null = null;
+  let held: BroadcastDeliveryLock | null = null;
 
   try {
     // Same gate as the batch send endpoint: running a broadcast is a
@@ -74,8 +76,8 @@ export async function POST(
     // from the same 'pending' rows and message everyone twice — and a
     // WhatsApp message cannot be recalled. The claim is one conditional
     // UPDATE, so exactly one caller wins.
-    const claimed = await claimBroadcastDelivery(supabase, accountId, id);
-    if (!claimed) {
+    const lock = await claimBroadcastDelivery(supabase, accountId, id);
+    if (!lock) {
       // The claim also fails for an id this account does not have, which
       // must not read as a campaign of its own that is busy.
       const { data: own, error: ownError } = await supabase
@@ -103,7 +105,7 @@ export async function POST(
         { status: 409 }
       );
     }
-    claimedId = id;
+    held = lock;
 
     const { plan, remaining, unsendable } = await planBroadcastResume(
       supabase,
@@ -113,7 +115,7 @@ export async function POST(
     );
 
     await markBroadcastSending(supabase, id);
-    claimedId = null; // ownership passes to the after() block
+    held = null; // ownership passes to the after() block
 
     // Service-role client for the fan-out: it outlives the request, and
     // every id in the plan was already resolved through an
@@ -121,7 +123,9 @@ export async function POST(
     const admin = supabaseAdmin();
     after(async () => {
       try {
-        await deliverBroadcast(admin, plan);
+        await deliverBroadcast(admin, plan, () =>
+          renewBroadcastDelivery(admin, lock)
+        );
       } catch (err) {
         console.error(
           '[broadcast-resume] delivery threw:',
@@ -130,7 +134,7 @@ export async function POST(
         // Don't leave it mid-flight — settle whatever did land.
         await finalizeBroadcastStatus(admin, id).catch(() => {});
       } finally {
-        await releaseBroadcastDelivery(admin, id);
+        await releaseBroadcastDelivery(admin, lock);
       }
     });
 
@@ -151,8 +155,8 @@ export async function POST(
   } catch (error) {
     // Planning failed after the claim — release it, or the campaign is
     // locked out of resuming until the staleness window expires.
-    if (claimedId) {
-      await releaseBroadcastDelivery(supabaseAdmin(), claimedId).catch(() => {});
+    if (held) {
+      await releaseBroadcastDelivery(supabaseAdmin(), held).catch(() => {});
     }
     if (error instanceof BroadcastError) {
       return NextResponse.json(

@@ -53,11 +53,19 @@ function scopeStatuses(scope: ResumeScope): string[] {
   return ['pending', 'failed'];
 }
 
+/** A claimed delivery lock. The stamp says which pass owns it. */
+export interface BroadcastDeliveryLock {
+  accountId: string;
+  broadcastId: string;
+  /** The `delivery_locked_at` this pass last wrote. */
+  heldAt: string;
+}
+
 /**
  * Take the delivery lock for a broadcast.
  *
  * One conditional UPDATE, so the claim is atomic: a concurrent caller's
- * WHERE no longer matches and it gets `false`. Returns false when the
+ * WHERE no longer matches and it gets `null`. Returns null when the
  * broadcast doesn't exist on this account, too — the caller treats both
  * as "not yours to run".
  */
@@ -66,14 +74,15 @@ export async function claimBroadcastDelivery(
   accountId: string,
   broadcastId: string,
   now: Date = new Date()
-): Promise<boolean> {
+): Promise<BroadcastDeliveryLock | null> {
   const staleCutoff = new Date(
     now.getTime() - DELIVERY_LOCK_STALE_MS
   ).toISOString();
+  const heldAt = now.toISOString();
 
   const { data, error } = await db
     .from('broadcasts')
-    .update({ delivery_locked_at: now.toISOString(), delivery_lease_until: null })
+    .update({ delivery_locked_at: heldAt, delivery_lease_until: null })
     .eq('id', broadcastId)
     .eq('account_id', accountId)
     .or(
@@ -82,23 +91,62 @@ export async function claimBroadcastDelivery(
     .select('id');
 
   if (error) {
-    console.error('[broadcast-resume] claim failed:', error.message);
-    return false;
+    console.error('[broadcast-resume] claim failed:', error.code);
+    return null;
   }
-  return Array.isArray(data) && data.length > 0;
+  return Array.isArray(data) && data.length > 0
+    ? { accountId, broadcastId, heldAt }
+    : null;
 }
 
-/** Release the delivery lock. Best-effort; a stale lock self-expires. */
+/**
+ * Keep the lock for another stretch of a pass. False means it is not
+ * ours any more (or that cannot be told), so the pass must stop.
+ *
+ * Not `renew_broadcast_delivery_lease`: that function asks who is signed
+ * in, and a server pass runs with the service role. A lease set by the
+ * dashboard wizard also means the broadcast has another owner.
+ */
+export async function renewBroadcastDelivery(
+  db: SupabaseClient,
+  lock: BroadcastDeliveryLock,
+  now: Date = new Date()
+): Promise<boolean> {
+  const heldAt = now.toISOString();
+  const { data, error } = await db
+    .from('broadcasts')
+    .update({ delivery_locked_at: heldAt })
+    .eq('id', lock.broadcastId)
+    .eq('account_id', lock.accountId)
+    .eq('delivery_locked_at', lock.heldAt)
+    .is('delivery_lease_until', null)
+    .select('id');
+
+  if (error) {
+    console.error('[broadcast-resume] renew failed:', error.code);
+    return false;
+  }
+  if (!Array.isArray(data) || data.length === 0) return false;
+  lock.heldAt = heldAt;
+  return true;
+}
+
+/**
+ * Release the delivery lock, only if this pass still holds it.
+ * Best-effort; a stale lock self-expires.
+ */
 export async function releaseBroadcastDelivery(
   db: SupabaseClient,
-  broadcastId: string
+  lock: BroadcastDeliveryLock
 ): Promise<void> {
   const { error } = await db
     .from('broadcasts')
     .update({ delivery_locked_at: null })
-    .eq('id', broadcastId);
+    .eq('id', lock.broadcastId)
+    .eq('account_id', lock.accountId)
+    .eq('delivery_locked_at', lock.heldAt);
   if (error) {
-    console.error('[broadcast-resume] release failed:', error.message);
+    console.error('[broadcast-resume] release failed:', error.code);
   }
 }
 

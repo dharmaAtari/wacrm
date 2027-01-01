@@ -24,6 +24,8 @@ vi.mock('@/lib/api/v1/contacts', () => ({
 // any Supabase call — a bare stub is enough.
 const db = {} as SupabaseClient;
 
+const keptLock = async () => true;
+
 describe('createBroadcast validation', () => {
   it('rejects a missing template_name', async () => {
     await expect(
@@ -355,7 +357,7 @@ describe('deliverBroadcast — account status', () => {
       templateRow: null,
       planned: [{ recipientRowId: 'r-1', phone: '14155550123', params: [] }],
       rejected: 0,
-    });
+    }, keptLock);
 
     expect(sendTemplate).not.toHaveBeenCalled();
     expect(writes).toEqual([
@@ -414,7 +416,7 @@ describe('deliverBroadcast — status changes during a pass', () => {
       sendTemplate.mockResolvedValue({ messageId: 'wamid.1' });
       const { db, writes } = runningDb(['active', later]);
 
-      await deliverBroadcast(db, plan(60));
+      await deliverBroadcast(db, plan(60), keptLock);
 
       expect(sendTemplate).toHaveBeenCalledTimes(25);
       // The rest stay pending for a later resume; the campaign is stopped,
@@ -431,8 +433,34 @@ describe('deliverBroadcast — status changes during a pass', () => {
     sendTemplate.mockResolvedValue({ messageId: 'wamid.1' });
     const { db } = runningDb(['active', 'active', 'suspended']);
 
-    await deliverBroadcast(db, plan(80));
+    await deliverBroadcast(db, plan(80), keptLock);
 
     expect(sendTemplate).toHaveBeenCalledTimes(50);
+  });
+
+  it('lost lease stops the pass', async () => {
+    sendTemplate.mockReset();
+    sendTemplate.mockResolvedValue({ messageId: 'wamid.1' });
+    const { db, writes } = runningDb(['active']);
+    const renew = vi.fn(async () => false);
+
+    await deliverBroadcast(db, plan(60), renew);
+
+    expect(renew).toHaveBeenCalledTimes(1);
+    expect(sendTemplate).toHaveBeenCalledTimes(25);
+    // The campaign belongs to whoever holds the lock now: not settled here.
+    expect(writes.filter((w) => w.table === 'broadcasts')).toEqual([]);
+  });
+
+  it('renewed each step', async () => {
+    sendTemplate.mockReset();
+    sendTemplate.mockResolvedValue({ messageId: 'wamid.1' });
+    const { db } = runningDb(['active']);
+    const renew = vi.fn(async () => true);
+
+    await deliverBroadcast(db, plan(60), renew);
+
+    expect(renew).toHaveBeenCalledTimes(2);
+    expect(sendTemplate).toHaveBeenCalledTimes(60);
   });
 });

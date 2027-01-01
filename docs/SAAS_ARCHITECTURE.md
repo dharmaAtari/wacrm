@@ -916,6 +916,8 @@ Notes on the block above:
 
 The rest of migration 077:
 
+> The `account_transition` body below is older than the deployed one. Start any change from `supabase/migrations/080_policy_lock_and_key_hash.sql`, or the `policy` lock on cancellation is lost.
+
 ```sql
 -- ---------- storage: six write policies and two read policies ----------
 -- Each policy is dropped and created again with its existing text from 043 and 055
@@ -2576,7 +2578,7 @@ stateDiagram-v2
 
 As of phase 2 only SQL changes a status: a self sign-up stays `pending` until `account_transition` is run. The triggers in the table below that name the admin pages, the worker, payments or emails arrive in later phases; `start_trial_if_created()` exists and nothing calls it yet.
 
-**Suspend for a rule breach first, then cancel.** Only a suspension records the `policy` reason. An account moved straight from `active` to `cancelled` with reason `policy` records no lock, so a payment could reactivate it.
+**The `policy` lock (080).** A suspension or a cancellation with reason `policy` records the lock, and an admin may add it to an account already suspended or cancelled. Only an admin can then change that account's status, so a payment cannot reactivate it.
 
 "Deleted" is not a stored status: the row is gone and `account_deletions` records it. Any status may also go to `suspended` by your hand; the diagram shows the common one.
 

@@ -80,6 +80,31 @@ describe('GET /auth/callback', () => {
     expect(console.warn).toHaveBeenCalled();
   });
 
+  it('reports an expired or spent token_hash link as link_expired', async () => {
+    mocks.verifyOtp.mockResolvedValue({
+      error: { code: 'otp_expired', message: 'Email link is invalid or has expired' },
+    });
+
+    const res = await GET(
+      request('token_hash=old&type=recovery&next=%2Freset-password'),
+    );
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/login?error=link_expired');
+  });
+
+  it('reports any other token_hash failure as link_invalid', async () => {
+    mocks.verifyOtp.mockResolvedValue({
+      error: { code: 'unexpected_failure', message: 'boom' },
+    });
+
+    const res = await GET(
+      request('token_hash=th-1&type=recovery&next=%2Freset-password'),
+    );
+
+    expect(res.headers.get('location')).toBe('/login?error=link_invalid');
+  });
+
   it('reports a link Supabase already rejected as expired, without touching the client', async () => {
     const res = await GET(
       request(

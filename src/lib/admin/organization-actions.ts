@@ -65,8 +65,9 @@ export function availableActions({
     ['reactivate', status === 'suspended' || status === 'cancelled'],
     ['restartTrial', status === 'suspended'],
     ['resend', !ownerSignedIn && status !== 'pending'],
-    // From cancelled, suspending would give read access back.
-    ['suspend', status !== 'suspended' && status !== 'cancelled'],
+    // From cancelled, suspending would give read access back. From pending,
+    // reactivating afterwards would land on active and skip the trial.
+    ['suspend', !['pending', 'suspended', 'cancelled'].includes(status)],
     ['cancel', ['trial', 'active', 'past_due', 'suspended'].includes(status)],
   ]
   return offered.flatMap(([action, allowed]) => (allowed ? [action] : []))

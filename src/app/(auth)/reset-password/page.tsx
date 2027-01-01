@@ -30,6 +30,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { CheckCircle, KeyRound, Loader2, MailX } from "@/components/icons";
+import { AccountLine, sessionState } from "./account";
 
 type Status = "checking" | "ready" | "expired" | "done";
 
@@ -38,6 +39,7 @@ export default function ResetPasswordPage() {
   const supabase = createClient();
 
   const [status, setStatus] = useState<Status>("checking");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +50,10 @@ export default function ResetPasswordPage() {
     // The callback wrote the session cookies server-side; the browser
     // client reads them here. No user → the link didn't yield a session.
     supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!cancelled) setStatus(user ? "ready" : "expired");
+      if (cancelled) return;
+      const session = sessionState(user);
+      if (session.status === "ready") setEmail(session.email);
+      setStatus(session.status);
     });
     return () => {
       cancelled = true;
@@ -172,6 +177,7 @@ export default function ResetPasswordPage() {
           <CardDescription className="text-muted-foreground">
             {t("desc")}
           </CardDescription>
+          <AccountLine email={email} />
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">

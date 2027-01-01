@@ -21,7 +21,7 @@ export const LOGIN_PATH = '/login';
  * emitted here must get a message in `LoginPage`.
  */
 export type CallbackFailure =
-  /** Supabase itself reported the link expired (`error_code=otp_expired`). */
+  /** Supabase answered `otp_expired`: in the redirect or for a `token_hash`. */
   | 'link_expired'
   /** No `code` / `token_hash` at all, a bad `type`, or the exchange failed. */
   | 'link_invalid';

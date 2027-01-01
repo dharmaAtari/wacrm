@@ -19,7 +19,8 @@
 //      `?token_hash=&type=` → verifyOtp (templates using {{ .TokenHash }}).
 //   3. success              → 303 to the validated `next` path
 //                             (/dashboard, /reset-password, /join/<t>).
-//      failure              → 303 to /login?error=link_invalid.
+//      failure              → 303 to /login?error=link_invalid, or
+//                             link_expired for a spent token_hash.
 //
 // The session cookies are written by `@supabase/ssr` through the
 // server client's cookie adapter, so the redirected-to page (and the
@@ -65,7 +66,7 @@ export async function GET(request: Request) {
         });
 
   if (error) {
-    // Most common cause in practice: the PKCE code verifier cookie is
+    // Most common cause for a `code`: the PKCE code verifier cookie is
     // missing because the link was opened in a different browser than
     // the one that requested it. The email itself was still verified
     // by Supabase, so /login's message tells the user to just sign in.
@@ -73,7 +74,12 @@ export async function GET(request: Request) {
       kind: link.kind,
       message: error.message,
     });
-    return relativeRedirect(loginFailurePath('link_invalid'));
+    // A token_hash needs no verifier cookie, so this code means the link
+    // itself is old or used, and /login can offer a new one.
+    const expired = link.kind === 'token_hash' && error.code === 'otp_expired';
+    return relativeRedirect(
+      loginFailurePath(expired ? 'link_expired' : 'link_invalid'),
+    );
   }
 
   return relativeRedirect(next);

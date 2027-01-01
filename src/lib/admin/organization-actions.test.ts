@@ -43,7 +43,8 @@ describe('availableActions', () => {
 
   it('offers what the status allows', () => {
     expect(actions('created')).toEqual(['edit', 'suspend'])
-    expect(actions('pending')).toEqual(['edit', 'activate', 'suspend'])
+    // Suspend then Reactivate would land on active and skip the trial.
+    expect(actions('pending')).toEqual(['edit', 'activate'])
     expect(actions('trial')).toEqual(['edit', 'suspend', 'cancel'])
     expect(actions('active')).toEqual(['edit', 'suspend', 'cancel'])
     expect(actions('past_due')).toEqual(['edit', 'suspend', 'cancel'])

@@ -2351,6 +2351,7 @@
   "ResetPasswordPage": {
     "title": "Escolha uma nova senha",
     "desc": "Informe uma nova senha para a sua conta.",
+    "forAccount": "Você está definindo a senha de {email}. Se esse não é o seu endereço de e-mail, não continue.",
     "passwordLabel": "Nova senha",
     "passwordPlaceholder": "Pelo menos 6 caracteres",
     "confirmPasswordLabel": "Confirmar nova senha",

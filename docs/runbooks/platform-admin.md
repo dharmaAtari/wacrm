@@ -141,10 +141,10 @@ The admin screens ask for a code again after 12 hours.
 ## 5. Changing the admin password
 
 Once two-factor is on, a password reset link alone cannot change the
-password: a code is needed first. (To be confirmed when the `/admin/mfa`
-screen exists.)
+password: a code is needed first. (Not yet confirmed on a running stack.)
 
-1. Sign out first (your name at the top right, then **Sign out**), then ask
+1. Sign out first (on `/admin`, the **Sign out** button at the top right;
+   in the CRM, your name, then **Sign out**), then ask
    for a link on `http://localhost:5600/forgot-password`.
 2. Open the link from the mail catcher at `http://127.0.0.1:45324`, in the
    same browser. Do not save on the page it shows yet.
@@ -250,9 +250,9 @@ Whoever can read that mailbox can ask for a new password link.
    press Enter. Leave `$1` and the last line, `\bind :pw \g`, exactly as they
    are, with no quotes around `:pw` and no semicolon before that line. They
    send the password apart from the statement, so a statement that fails does
-   not write it to the database log. Keep the first line, `SET`, too: the
+   not write it to the database log. Keep the two `SET` lines too: the
    database logs any statement that takes more than 10 seconds, and without
-   that line the log would include the password:
+   them the log could include the password:
 
    ```sql
    SET auto_explain.log_parameter_max_length = 0;
@@ -265,8 +265,9 @@ Whoever can read that mailbox can ask for a new password link.
    \bind :pw \g
    ```
 
-   It must show `SET`, then **one row** and `UPDATE 1`. If `SET` shows an error
-   instead, the password may be in the database log: once the error is fixed,
+   It must show `SET` twice, then **one row** and `UPDATE 1`. If either `SET`
+   shows an error instead, the password may be in the database log: once the
+   error is fixed,
    do this step again with a new password. `UPDATE 0` means nothing was
    changed: the password is shorter than 12 characters, or the `\prompt` line
    was not run in this window (do both again), or the id is wrong. Type `\q`
@@ -362,6 +363,10 @@ send messages. Choose **Breaks the rules** if a payment must not lift it.
 makes it active. For a suspended one, **Restart trial** puts it back on trial
 instead: a trial end date still ahead is kept, and a passed one is replaced by
 a new trial of the same length. Both act at once, with no confirmation.
+
+Both also erase the **Breaks the rules** mark. On a suspended organization the
+mark can only be added by cancelling it with that reason; on a cancelled one
+the screen cannot add it. **Suspend** is not offered for a pending organization.
 
 **Resend setup email.** Shown only while the owner has never signed in (not
 for a pending organization). It sends a new link to the owner's login email;

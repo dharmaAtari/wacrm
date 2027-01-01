@@ -2351,6 +2351,7 @@
   "ResetPasswordPage": {
     "title": "Elige una nueva contraseña",
     "desc": "Ingresa una nueva contraseña para tu cuenta.",
+    "forAccount": "Estás definiendo la contraseña de {email}. Si esa no es tu dirección de correo, no continúes.",
     "passwordLabel": "Nueva contraseña",
     "passwordPlaceholder": "Al menos 6 caracteres",
     "confirmPasswordLabel": "Confirmar nueva contraseña",

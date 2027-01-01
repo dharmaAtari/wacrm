@@ -82,7 +82,22 @@ These are not solved by the SaaS phases.
 
 | Finding | When |
 | --- | --- |
-| A send to Meta has no timeout, and the broadcast delivery lease is renewed by count of sends, not by time, so a send that hangs for 30 minutes can still be sent twice | Before a second business |
-| Default grants still give `service_role` `TRUNCATE`, `REFERENCES`, `TRIGGER` and `MAINTAIN` on tables, and new tables start with privileges for `authenticated` | Before a second business |
+| A send to Meta has no timeout, and the broadcast delivery lease is renewed by count of sends, not by time, so a send that hangs for 30 minutes can still be sent twice | Before hosting |
+| Default grants still give `service_role` `TRUNCATE`, `REFERENCES`, `TRIGGER` and `MAINTAIN` on tables, and new tables start with privileges for `authenticated` | Before hosting |
 | The launcher in `docker-compose.supabase.yml` likely cannot mount the recovery email template (found by reading, not run); `README.md`, `docs/docker.md` and the `local-stack` skill now say to use the CLI on the host, and the launcher itself is not fixed | Later |
-| `/reset-password` does not show which account's password is being changed; it should show the account's email | Phase 3 |
+| `/reset-password` does not show which account's password is being changed; it should show the account's email | Fixed in phase 3 |
+
+## Open follow-ups from the phase 3 final review (2 January 2027)
+
+The Meta send timeout and the leftover default grants are in the table above and are also needed before hosting.
+
+| Finding | When |
+| --- | --- |
+| The admin two-factor freshness rule needs strengthening against a stolen session. Details are held privately by the owner | Needs the owner's decision, before the admin is used on a hosted system |
+| `TRUSTED_CLIENT_IP_HEADER` must be set before hosting | Before hosting |
+| Not yet tested live: two-factor login, changing the admin password, and creating an organization (new, repeated and taken slug) | Before hosting |
+| Rate limits are counted per process | Before hosting |
+| Admin reads are neither rate limited nor written to the audit log | Before a support admin is added |
+| SQL does not refuse an edit of the `internal` plan | Next migration |
+| SQL does not refuse bad values inside `limit_overrides` and `features` | Next migration |
+| The account deletion job must require `status = cancelled` as well as `delete_after` | Phase 9 |

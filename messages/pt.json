@@ -2851,6 +2851,16 @@
     }
   },
   "Api": {
+    "admin": {
+      "organizations": {
+        "invalid": "Verifique os campos destacados.",
+        "emailInUse": "Este e-mail já tem um login. Um e-mail pertence a uma única organização.",
+        "slugTaken": "Este slug já está em uso.",
+        "slugReserved": "Este slug é reservado. Escolha outro.",
+        "newOrgsPaused": "A criação de novas organizações está pausada.",
+        "emailFailed": "A organização foi criada, mas não foi possível enviar o e-mail de configuração."
+      }
+    },
     "common": {
       "notFound": "Não encontrado",
       "invalidJson": "JSON inválido",

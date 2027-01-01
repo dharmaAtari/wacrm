@@ -2851,6 +2851,16 @@
     }
   },
   "Api": {
+    "admin": {
+      "organizations": {
+        "invalid": "Check the highlighted fields.",
+        "emailInUse": "This email address already has a login. One email belongs to one organization.",
+        "slugTaken": "This slug is already taken.",
+        "slugReserved": "This slug is reserved. Choose another one.",
+        "newOrgsPaused": "Creating new organizations is paused.",
+        "emailFailed": "The organization was created, but the setup email could not be sent."
+      }
+    },
     "common": {
       "notFound": "Not found",
       "invalidJson": "Invalid JSON",

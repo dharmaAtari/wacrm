@@ -2851,6 +2851,16 @@
     }
   },
   "Api": {
+    "admin": {
+      "organizations": {
+        "invalid": "표시된 항목을 확인하세요.",
+        "emailInUse": "이 이메일 주소에는 이미 로그인 계정이 있습니다. 이메일 하나는 하나의 조직에만 속합니다.",
+        "slugTaken": "이미 사용 중인 슬러그입니다.",
+        "slugReserved": "예약된 슬러그입니다. 다른 슬러그를 선택하세요.",
+        "newOrgsPaused": "새 조직 생성이 일시 중지되었습니다.",
+        "emailFailed": "조직은 생성되었지만 설정 이메일을 보내지 못했습니다."
+      }
+    },
     "common": {
       "notFound": "찾을 수 없습니다",
       "invalidJson": "잘못된 JSON입니다",

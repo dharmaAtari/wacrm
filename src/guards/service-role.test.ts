@@ -32,6 +32,9 @@ const APPROVED: Record<string, string> = {
   'lib/auth/platform-admin.ts':
     'Reads only the platform_admins row of the verified caller; no account data (decision 0004).',
 
+  'lib/admin/organizations.ts':
+    'Platform admin, across accounts on purpose: the caller passed requirePlatformAdmin; reads platform tables and head counts only (decision 0004).',
+
   'app/api/ai/config/route.ts': SESSION,
   'app/api/ai/draft/route.ts': 'Session route: only writes a usage row for the caller\'s account.',
   'app/api/ai/test/route.ts': SESSION,

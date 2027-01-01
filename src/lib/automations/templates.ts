@@ -154,5 +154,8 @@ export function templateSteps(
 }
 
 export function getTemplate(slug: string): AutomationTemplateDefinition | null {
-  return AUTOMATION_TEMPLATES[slug as TemplateSlug] ?? null
+  // The slug comes from a request: "constructor" must not match.
+  return typeof slug === 'string' && Object.hasOwn(AUTOMATION_TEMPLATES, slug)
+    ? AUTOMATION_TEMPLATES[slug as TemplateSlug]
+    : null
 }

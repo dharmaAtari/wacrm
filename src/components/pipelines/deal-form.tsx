@@ -58,7 +58,9 @@ export function DealForm({
 }: DealFormProps) {
   const t = useTranslations("Pipelines.form");
   const supabase = createClient();
-  const { accountId, defaultCurrency } = useAuth();
+  const { account, accountId, defaultCurrency } = useAuth();
+  // Until the account is here, defaultCurrency is only the USD fallback.
+  const accountMissing = !deal && !account;
 
   const [title, setTitle] = useState("");
   const [value, setValue] = useState("");
@@ -178,6 +180,10 @@ export function DealForm({
   }, [open, contactId, supabase]);
 
   async function handleSave() {
+    if (accountMissing) {
+      toast.error(t("accountNotLoaded"));
+      return;
+    }
     if (!title.trim() || !contactId || !stageId) {
       toast.error(t("toastRequired"));
       return;
@@ -345,7 +351,7 @@ export function DealForm({
               <div className="grid gap-2">
                 <Label className="text-muted-foreground">{t("currency")}</Label>
                 <p className="flex h-9 items-center text-sm text-foreground">
-                  {deal?.currency || defaultCurrency}
+                  {accountMissing ? "—" : deal?.currency || defaultCurrency}
                 </p>
               </div>
             </div>
@@ -454,6 +460,11 @@ export function DealForm({
           </div>
 
           <div className="border-t border-border/50 bg-popover/80 p-4">
+            {accountMissing && (
+              <p role="status" className="mb-2 text-xs text-muted-foreground">
+                {t("accountNotLoaded")}
+              </p>
+            )}
             <div className="flex gap-2">
               <Button
                 variant="outline"
@@ -464,7 +475,7 @@ export function DealForm({
               </Button>
               <Button
                 onClick={handleSave}
-                disabled={saving || !title.trim() || !contactId || !stageId}
+                disabled={saving || accountMissing || !title.trim() || !contactId || !stageId}
                 className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 {saving ? t("saving") : deal ? t("saveChanges") : t("createDeal")}

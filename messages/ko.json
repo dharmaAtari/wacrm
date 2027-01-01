@@ -866,6 +866,7 @@
       "toastRequired": "제목, 연락처, 단계는 필수입니다",
       "toastFailedSave": "딜을 저장하지 못했습니다",
       "toastNotSignedIn": "로그인되어 있지 않습니다",
+      "accountNotLoaded": "계정을 아직 불러오는 중이라 거래를 만들 수 없습니다. 계속되면 페이지를 새로고침하세요.",
       "toastNotLinked": "프로필이 계정에 연결되어 있지 않습니다.",
       "toastFailedCreate": "딜을 만들지 못했습니다",
       "toastUpdated": "딜이 업데이트되었습니다",

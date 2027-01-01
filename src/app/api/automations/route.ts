@@ -75,7 +75,7 @@ export async function POST(request: Request) {
   const { name, description, trigger_type, trigger_config, is_active, steps, template, timezone } = body
 
   // A named zone only: newer runtimes also accept offsets such as +05:30.
-  if (timezone != null && (!isValidTimeZone(timezone) || /^[+-]/.test(timezone))) {
+  if (timezone != null && (!isValidTimeZone(timezone) || !/^[A-Za-z]/.test(timezone))) {
     return NextResponse.json({ error: t('automations.invalidTimeZone') }, { status: 422 })
   }
 

@@ -866,6 +866,7 @@
       "toastRequired": "Title, contact, and stage are required",
       "toastFailedSave": "Failed to save deal",
       "toastNotSignedIn": "Not signed in",
+      "accountNotLoaded": "Your account is still loading, so the deal cannot be created yet. If this stays, reload the page.",
       "toastNotLinked": "Your profile is not linked to an account.",
       "toastFailedCreate": "Failed to create deal",
       "toastUpdated": "Deal updated",

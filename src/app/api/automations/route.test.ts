@@ -162,12 +162,29 @@ describe('POST /api/automations time zone', () => {
     expect(seededZone()).toBe('Asia/Kolkata')
   })
 
-  it.each(['Mars/Olympus', '', '+05:30', 42])(
+  it.each(['Mars/Olympus', '', '+05:30', '\u221205:30', 42])(
     'answers 422 for the zone %j and creates nothing',
     async (timezone) => {
       expect((await create({ timezone })).status).toBe(422)
       expect(h.inserts).toBe(0)
       expect(h.insertSteps).not.toHaveBeenCalled()
+    }
+  )
+})
+
+describe('POST /api/automations unknown template', () => {
+  it.each(['constructor', '__proto__', 'toString', 'nope', { toString: 1, valueOf: 1 }])(
+    'answers 400 for the template %j and creates nothing',
+    async (template) => {
+      h.inserts = 0
+      const response = await POST(
+        new Request('http://t/api/automations', {
+          method: 'POST',
+          body: JSON.stringify({ template }),
+        })
+      )
+      expect(response.status).toBe(400)
+      expect(h.inserts).toBe(0)
     }
   )
 })

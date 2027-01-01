@@ -866,6 +866,7 @@
       "toastRequired": "Título, contato e etapa são obrigatórios",
       "toastFailedSave": "Falha ao salvar o negócio",
       "toastNotSignedIn": "Você não está conectado",
+      "accountNotLoaded": "Sua conta ainda está carregando, então o negócio ainda não pode ser criado. Se isso continuar, recarregue a página.",
       "toastNotLinked": "Seu perfil não está vinculado a uma conta.",
       "toastFailedCreate": "Falha ao criar o negócio",
       "toastUpdated": "Negócio atualizado",

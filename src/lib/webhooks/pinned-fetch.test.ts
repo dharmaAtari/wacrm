@@ -182,6 +182,9 @@ describe('DNS rebinding after the up-front check (GHSA-4439-gv39-j8j4)', () => {
     const db = {
       from: () => builder,
       rpc: (name: string) => {
+        if (name === 'account_has_api_access') {
+          return Promise.resolve({ data: true, error: null })
+        }
         rpcs.push(name)
         return Promise.resolve({ data: null, error: null })
       },

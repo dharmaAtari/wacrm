@@ -29,7 +29,12 @@ interface Calls {
   rpcs: { name: string; args: Record<string, unknown> }[];
 }
 
-function makeDb(rows: Row[], calls: Calls, accountStatus = 'active') {
+function makeDb(
+  rows: Row[],
+  calls: Calls,
+  accountStatus = 'active',
+  access: { data: unknown; error: unknown } = { data: true, error: null }
+) {
   const from = (table: string) => {
     if (table === 'accounts') {
       const account = {
@@ -63,6 +68,10 @@ function makeDb(rows: Row[], calls: Calls, accountStatus = 'active') {
     return b;
   };
   const rpc = (name: string, args: Record<string, unknown>) => {
+    if (name === 'account_has_api_access') {
+      expect(args).toEqual({ p_account_id: 'acct-1' });
+      return Promise.resolve(access);
+    }
     calls.rpcs.push({ name, args });
     return Promise.resolve({ data: null, error: null });
   };
@@ -144,6 +153,27 @@ describe('dispatchWebhookEvent', () => {
 
     await dispatchWebhookEvent(
       makeDb([{ id: 'a', url: 'https://a.test/hook', secret: 's1' }], calls, 'suspended'),
+      'acct-1',
+      'message.received',
+      {}
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(calls.rpcs).toHaveLength(0);
+    expect(calls.updates).toHaveLength(0);
+  });
+
+  it.each([
+    ['on a plan without API access', { data: false, error: null }],
+    ['when the access check fails', { data: null, error: { code: '57014' } }],
+  ])('sends no webhook %s', async (_name, access) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const calls = emptyCalls();
+
+    await dispatchWebhookEvent(
+      makeDb([{ id: 'a', url: 'https://a.test/hook', secret: 's1' }], calls, 'active', access),
       'acct-1',
       'message.received',
       {}

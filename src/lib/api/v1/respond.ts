@@ -23,6 +23,7 @@ export type ApiErrorCode =
   | 'unauthorized' // missing / malformed / unknown / revoked / expired key
   | 'forbidden' // valid key, but missing the required scope
   | AccountRefusalCode // the account's status does not allow it
+  | 'plan_feature_api' // the plan has no API access
   | 'rate_limited' // per-key budget exhausted
   | 'bad_request' // malformed input
   | 'not_found'

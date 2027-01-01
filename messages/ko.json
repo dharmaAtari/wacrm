@@ -2663,6 +2663,7 @@
       "accountPending": "조직이 활성화를 기다리고 있습니다.",
       "accountSuspended": "조직이 일시 정지되었습니다.",
       "accountCancelled": "조직이 해지되었습니다.",
+      "planNoApi": "현재 요금제에는 API 액세스가 포함되어 있지 않습니다.",
       "roleNames": {
         "owner": "소유자",
         "admin": "관리자",

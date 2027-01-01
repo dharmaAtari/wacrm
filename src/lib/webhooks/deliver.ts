@@ -29,6 +29,7 @@ import { pinnedFetch } from '@/lib/webhooks/pinned-fetch';
 import type { WebhookEvent } from '@/lib/webhooks/events';
 import { errorForLog } from '@/lib/errors';
 import { loadAccountState } from '@/lib/account-state/load';
+import { accountHasApiAccess } from '@/lib/api-keys/store';
 
 /** Per-endpoint HTTP timeout. Kept short — this runs in `after()`. */
 export const DELIVERY_TIMEOUT_MS = 5000;
@@ -62,6 +63,8 @@ export async function dispatchWebhookEvent(
 
     if (error || !rows || rows.length === 0) return;
     if (!(await loadAccountState(db, accountId)).writable) return;
+    // A plan without API access gets no outgoing webhooks either.
+    if (!(await accountHasApiAccess(db, accountId))) return;
 
     // Sign the exact bytes we send so a receiver can recompute the
     // HMAC over the raw request body. `id` is a per-delivery uuid the

@@ -11,10 +11,12 @@
 // and read-only here makes it easy to audit.
 // ============================================================
 
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { after } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { ApiError } from '@/lib/api/v1/respond';
+import { errorForLog } from '@/lib/errors';
 import type { AccountLifecycleStatus } from '@/types';
 
 /** Shape of an `api_keys` row as the auth path consumes it. */
@@ -71,6 +73,31 @@ export async function findActiveKeyByHash(
     'account_status'
   > & { account: { status: AccountLifecycleStatus } | null };
   return { ...key, account_status: account?.status ?? null };
+}
+
+/**
+ * Whether the account's plan (or its override) includes API access. Only a
+ * plain `true` from the database counts: an error refuses. `db` must be a
+ * service-role client, and `accountId` must come from a verified key or
+ * webhook.
+ */
+export async function accountHasApiAccess(
+  db: SupabaseClient,
+  accountId: string
+): Promise<boolean> {
+  try {
+    const { data, error } = await db.rpc('account_has_api_access', {
+      p_account_id: accountId,
+    });
+    if (error) {
+      console.error('[api-keys/store] access check failed:', error.code);
+      return false;
+    }
+    return data === true;
+  } catch (err) {
+    console.error('[api-keys/store] access check failed:', errorForLog(err));
+    return false;
+  }
 }
 
 /**

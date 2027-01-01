@@ -2663,6 +2663,7 @@
       "accountPending": "A sua organização está aguardando ativação.",
       "accountSuspended": "A sua organização está suspensa.",
       "accountCancelled": "A sua organização está cancelada.",
+      "planNoApi": "Seu plano não inclui acesso à API.",
       "roleNames": {
         "owner": "Proprietário",
         "admin": "Administrador",

@@ -6,16 +6,22 @@ import { API_SCOPES } from "@/lib/api-keys/scopes";
 import { ApiError } from "@/lib/api/v1/respond";
 import { __resetRateLimitForTests, RATE_LIMITS } from "@/lib/rate-limit";
 
-// Mock the service-role client factory — requireApiKey only stashes
-// the returned client in the context; tests never call through it.
+// Mock the service-role client factory. The only call made through it here
+// is the plan's API access check.
+const rpc = vi.fn<
+  (name: string, args: unknown) => Promise<{ data: unknown; error: unknown }>
+>();
 vi.mock("@/lib/flows/admin-client", () => ({
-  supabaseAdmin: () => ({ __isMockAdminClient: true }),
+  supabaseAdmin: () => ({
+    rpc: (name: string, args: unknown) => rpc(name, args),
+  }),
 }));
 
 // Mock the store so we control which row a hash resolves to.
 const findActiveKeyByHash = vi.fn<(hash: string) => Promise<ApiKeyRow | null>>();
 const touchLastUsed = vi.fn();
-vi.mock("@/lib/api-keys/store", () => ({
+vi.mock("@/lib/api-keys/store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api-keys/store")>()),
   findActiveKeyByHash: (hash: string) => findActiveKeyByHash(hash),
   touchLastUsed: (id: string, accountId: string) => touchLastUsed(id, accountId),
 }));
@@ -49,6 +55,8 @@ beforeEach(() => {
   __resetRateLimitForTests();
   findActiveKeyByHash.mockReset();
   touchLastUsed.mockReset();
+  rpc.mockReset();
+  rpc.mockResolvedValue({ data: true, error: null });
 });
 
 afterEach(() => {
@@ -259,5 +267,51 @@ describe('requireApiKey and the account status', () => {
       'forbidden',
       403,
     );
+  });
+});
+
+describe('requireApiKey and the plan', () => {
+  const send = (method: string) =>
+    new Request('https://crm.example.com/api/v1/x', {
+      method,
+      headers: { authorization: `Bearer ${KEY}` },
+    });
+
+  beforeEach(() => {
+    findActiveKeyByHash.mockResolvedValue(row());
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it('refuses every method on a plan without API access', async () => {
+    rpc.mockResolvedValue({ data: false, error: null });
+    for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']) {
+      await expectApiError(requireApiKey(send(method)), 'plan_feature_api', 403);
+    }
+    await expectApiError(
+      requireApiKey(send('DELETE'), undefined, { allowNotWritable: true }),
+      'plan_feature_api',
+      403,
+    );
+    expect(touchLastUsed).not.toHaveBeenCalled();
+  });
+
+  it("allows the key when the database grants its account access", async () => {
+    await expect(requireApiKey(send('GET'))).resolves.toMatchObject({
+      accountId: 'acct-1',
+    });
+    expect(rpc).toHaveBeenCalledWith('account_has_api_access', {
+      p_account_id: 'acct-1',
+    });
+  });
+
+  it.each([
+    ['answers an error', () => rpc.mockResolvedValue({ data: null, error: { code: '57014' } })],
+    ['answers an error beside true', () => rpc.mockResolvedValue({ data: true, error: { code: '57014' } })],
+    ['answers nothing', () => rpc.mockResolvedValue({ data: null, error: null })],
+    ['throws', () => rpc.mockRejectedValue(new Error('offline'))],
+  ])('refuses when the check %s', async (_name, arrange) => {
+    arrange();
+    await expectApiError(requireApiKey(send('GET')), 'plan_feature_api', 403);
+    expect(touchLastUsed).not.toHaveBeenCalled();
   });
 });

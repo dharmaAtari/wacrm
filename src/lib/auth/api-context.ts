@@ -30,7 +30,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { supabaseAdmin } from '@/lib/flows/admin-client';
-import { findActiveKeyByHash, touchLastUsed } from '@/lib/api-keys/store';
+import {
+  accountHasApiAccess,
+  findActiveKeyByHash,
+  touchLastUsed,
+} from '@/lib/api-keys/store';
 import { hashApiKey, looksLikeApiKey } from '@/lib/api-keys/keys';
 import { hasScope, isWriteScope, type ApiScope } from '@/lib/api-keys/scopes';
 import {
@@ -101,6 +105,8 @@ function extractKey(request: Request): string | null {
  *   403 forbidden    — valid key without the required scope
  *   403 account_*    — the account is cancelled, or is not writable and
  *                      the scope or the request method writes
+ *   403 plan_feature_api — the plan has no API access, or that could not
+ *                      be checked; every method, safety actions included
  *   429 rate_limited — per-key budget exhausted
  *
  * `allowNotWritable` is only for safety actions (stopping a webhook): the
@@ -146,6 +152,10 @@ export async function requireApiKey(
   const status = row.account_status;
   if (!isReadable(status) || (writes && !allowNotWritable && !isWritable(status))) {
     refuse(status);
+  }
+
+  if (!(await accountHasApiAccess(supabaseAdmin(), row.account_id))) {
+    throw new ApiError('plan_feature_api', t('planNoApi'), 403);
   }
 
   touchLastUsed(row.id, row.account_id);

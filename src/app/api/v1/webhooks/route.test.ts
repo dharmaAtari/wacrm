@@ -12,7 +12,8 @@ const h = vi.hoisted(() => ({
   writes: [] as { op: string; values?: unknown }[],
 }))
 
-vi.mock('@/lib/api-keys/store', () => ({
+vi.mock('@/lib/api-keys/store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api-keys/store')>()),
   findActiveKeyByHash: async () => ({
     id: 'key-1',
     account_id: 'acct-1',
@@ -25,6 +26,7 @@ vi.mock('@/lib/api-keys/store', () => ({
 
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({
+    rpc: async () => ({ data: true, error: null }),
     from: () => {
       const row = { id: ID, url: 'https://example.com/hook', events: [] }
       const b: Record<string, unknown> = {}

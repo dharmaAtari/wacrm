@@ -2668,7 +2668,8 @@
       "conversationLookupFailed": "falha ao buscar a conversa",
       "conversationNotFound": "conversa não encontrada nesta conta",
       "requestFailed": "a solicitação ao WhatsApp falhou",
-      "metaUnreachable": "Não foi possível acessar a Graph API da Meta. Verifique se este servidor tem acesso à internet para graph.facebook.com e tente novamente."
+      "metaUnreachable": "Não foi possível acessar a Graph API da Meta. Verifique se este servidor tem acesso à internet para graph.facebook.com e tente novamente.",
+      "accountNotWritable": "Esta conta não pode enviar mensagens no momento"
     },
     "engine": {
       "needsContact": "{step} precisa de um contato",
@@ -2983,7 +2984,8 @@
       "recipientsRequired": "Informe `recipients` (preferencial) ou `phone_numbers` — deve ser uma lista não vazia",
       "templateNameRequired": "O nome do modelo é obrigatório",
       "templateMalformed": "O registro local do modelo está corrompido — use \"Sincronizar da Meta\" em Configurações para corrigi-lo antes de disparar.",
-      "invalidPhoneFormat": "Formato de número de telefone inválido"
+      "invalidPhoneFormat": "Formato de número de telefone inválido",
+      "tooManyRecipients": "Uma solicitação pode ter no máximo {max} destinatários. Divida envios maiores."
     },
     "whatsappConfig": {
       "fetchFailed": "Falha ao buscar a configuração",

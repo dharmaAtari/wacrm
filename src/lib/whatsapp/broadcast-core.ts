@@ -28,7 +28,10 @@ import {
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
-import { loadAccountState } from '@/lib/account-state/load';
+import {
+  loadAccountState,
+  STATUS_RECHECK_EVERY,
+} from '@/lib/account-state/load';
 import { UserFacingError, publicErrorText } from '@/lib/errors'
 import { getT } from '@/lib/i18n/translate'
 
@@ -81,7 +84,7 @@ export interface CreatedBroadcastPlan extends BroadcastPlan {
   duplicates: number;
 }
 
-const MAX_RECIPIENTS = 1000;
+export const MAX_RECIPIENTS = 1000;
 
 /**
  * Validate + persist a broadcast, resolving each recipient to a
@@ -272,19 +275,26 @@ export async function deliverBroadcast(
   db: SupabaseClient,
   plan: BroadcastPlan
 ): Promise<void> {
-  // Checked once, at the start: a pass already sending runs to its end.
-  // Stopping mirrors account_transition, so it can be resumed later.
-  if (!(await loadAccountState(db, plan.accountId)).writable) {
+  // Asked at the start and again during the pass. Stopping mirrors
+  // account_transition: unsent recipients stay 'pending', so the campaign
+  // can be resumed later.
+  const stopIfNotWritable = async (): Promise<boolean> => {
+    if ((await loadAccountState(db, plan.accountId)).writable) return false;
     await db
       .from('broadcasts')
       .update({ status: 'failed', updated_at: new Date().toISOString() })
       .eq('id', plan.broadcastId)
       .eq('account_id', plan.accountId)
       .eq('status', 'sending');
-    return;
-  }
+    return true;
+  };
+  if (await stopIfNotWritable()) return;
 
-  for (const recipient of plan.planned) {
+  for (const [index, recipient] of plan.planned.entries()) {
+    if (index > 0 && index % STATUS_RECHECK_EVERY === 0) {
+      if (await stopIfNotWritable()) return;
+    }
+
     const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
     let lastError: string | null = null;

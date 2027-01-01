@@ -39,6 +39,9 @@ export async function loadAccountState(
   return { status, writable: isWritable(status), readable: isReadable(status) }
 }
 
+/** A send loop asks for the status again after this many recipients. */
+export const STATUS_RECHECK_EVERY = 25
+
 /** The accounts among `accountIds` that may write, for the cron sweeps. */
 export async function writableAccountIds(
   db: SupabaseClient,

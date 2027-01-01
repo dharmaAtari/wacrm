@@ -2668,7 +2668,8 @@
       "conversationLookupFailed": "conversation lookup failed",
       "conversationNotFound": "conversation not found for this account",
       "requestFailed": "the request to WhatsApp failed",
-      "metaUnreachable": "Could not reach the Meta Graph API. Check that this server has outbound internet access to graph.facebook.com and try again."
+      "metaUnreachable": "Could not reach the Meta Graph API. Check that this server has outbound internet access to graph.facebook.com and try again.",
+      "accountNotWritable": "This account cannot send messages at the moment"
     },
     "engine": {
       "needsContact": "{step} needs a contact",
@@ -2983,7 +2984,8 @@
       "recipientsRequired": "Provide either `recipients` (preferred) or `phone_numbers` — must be a non-empty array",
       "templateNameRequired": "template_name is required",
       "templateMalformed": "Template row is malformed locally — run \"Sync from Meta\" in Settings to repair it before broadcasting.",
-      "invalidPhoneFormat": "Invalid phone number format"
+      "invalidPhoneFormat": "Invalid phone number format",
+      "tooManyRecipients": "A request can have at most {max} recipients. Split larger sends."
     },
     "whatsappConfig": {
       "fetchFailed": "Failed to fetch configuration",

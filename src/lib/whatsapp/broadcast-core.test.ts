@@ -12,6 +12,10 @@ import {
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: () => 'plain-access-token',
 }));
+const sendTemplate = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/whatsapp/meta-api', () => ({
+  sendTemplateMessage: sendTemplate,
+}));
 vi.mock('@/lib/api/v1/contacts', () => ({
   findOrCreateContact: vi.fn(async () => ({ id: 'c1' })),
 }));
@@ -359,5 +363,74 @@ describe('deliverBroadcast — account status', () => {
         filters: [['id', 'b-1'], ['account_id', 'acc-1'], ['status', 'sending']],
       },
     ]);
+  });
+});
+
+describe('deliverBroadcast — status changes during a pass', () => {
+  function runningDb(statuses: (string | null)[]) {
+    const writes: { table: string; row: Record<string, unknown> }[] = [];
+    let loads = 0;
+    const db = {
+      from(table: string) {
+        const b: Record<string, unknown> = {
+          select: () => b,
+          eq: () => b,
+          update: (row: Record<string, unknown>) => (writes.push({ table, row }), b),
+          maybeSingle: () => {
+            const status = statuses[Math.min(loads++, statuses.length - 1)];
+            return Promise.resolve({ data: status ? { status } : null, error: null });
+          },
+          then: (resolve: (r: { count: number; error: null }) => unknown) =>
+            resolve({ count: 0, error: null }),
+        };
+        return b;
+      },
+    } as unknown as SupabaseClient;
+    return { db, writes };
+  }
+
+  const plan = (count: number) => ({
+    broadcastId: 'b-1',
+    accountId: 'acc-1',
+    templateName: 'promo',
+    templateLanguage: 'en_US',
+    phoneNumberId: 'pn-1',
+    accessToken: 'token',
+    templateRow: null,
+    planned: Array.from({ length: count }, (_, i) => ({
+      recipientRowId: `r-${i}`,
+      phone: '14155550123',
+      params: [],
+    })),
+    rejected: 0,
+  });
+
+  it.each([['suspended'], [null]])(
+    'stops after 25 sends once the status reads %s',
+    async (later) => {
+      sendTemplate.mockReset();
+      sendTemplate.mockResolvedValue({ messageId: 'wamid.1' });
+      const { db, writes } = runningDb(['active', later]);
+
+      await deliverBroadcast(db, plan(60));
+
+      expect(sendTemplate).toHaveBeenCalledTimes(25);
+      // The rest stay pending for a later resume; the campaign is stopped,
+      // not settled.
+      expect(writes.filter((w) => w.table === 'broadcast_recipients')).toHaveLength(25);
+      expect(
+        writes.filter((w) => w.table === 'broadcasts').map((w) => w.row.status),
+      ).toEqual(['failed']);
+    },
+  );
+
+  it('asks again every 25 recipients', async () => {
+    sendTemplate.mockReset();
+    sendTemplate.mockResolvedValue({ messageId: 'wamid.1' });
+    const { db } = runningDb(['active', 'active', 'suspended']);
+
+    await deliverBroadcast(db, plan(80));
+
+    expect(sendTemplate).toHaveBeenCalledTimes(50);
   });
 });

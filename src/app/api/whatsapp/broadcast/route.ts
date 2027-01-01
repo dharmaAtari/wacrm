@@ -3,6 +3,11 @@ import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { requireWritable, toErrorResponse } from '@/lib/auth/account'
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import {
+  loadAccountState,
+  STATUS_RECHECK_EVERY,
+} from '@/lib/account-state/load'
+import { MAX_RECIPIENTS } from '@/lib/whatsapp/broadcast-core'
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import {
@@ -118,6 +123,13 @@ export async function POST(request: Request) {
       )
     }
 
+    if (recipients.length > MAX_RECIPIENTS) {
+      return NextResponse.json(
+        { error: t('broadcast.tooManyRecipients', { max: MAX_RECIPIENTS }) },
+        { status: 400 }
+      )
+    }
+
     if (!template_name) {
       return NextResponse.json(
         { error: t('broadcast.templateNameRequired') },
@@ -170,6 +182,21 @@ export async function POST(request: Request) {
     let failedCount = 0
 
     for (const [index, recipient] of recipients.entries()) {
+      // A suspension during the request stops the rest of it. A status
+      // that cannot be loaded counts as not writable.
+      if (
+        index > 0 &&
+        index % STATUS_RECHECK_EVERY === 0 &&
+        !(await loadAccountState(supabaseAdmin(), accountId)).writable
+      ) {
+        const error = getT('LibErrors.send')('accountNotWritable')
+        for (const unsent of recipients.slice(index)) {
+          results.push({ phone: unsent.phone, status: 'failed', error })
+          failedCount++
+        }
+        break
+      }
+
       const sanitized = sanitizePhoneForMeta(recipient.phone)
 
       if (!isValidE164(sanitized)) {

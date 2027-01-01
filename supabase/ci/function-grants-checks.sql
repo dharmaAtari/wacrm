@@ -25,6 +25,7 @@ DECLARE
     'my_account_is_writable() authenticated',
     'my_account_is_readable() authenticated',
     'my_account_has_storage_room() authenticated',
+    'my_avatar_folder_has_room() authenticated',
     -- Called by CHECK constraints on accounts, which run as the writer.
     'valid_limit_overrides(jsonb) authenticated',
     'valid_account_features(jsonb) authenticated',

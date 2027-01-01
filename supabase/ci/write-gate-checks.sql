@@ -378,7 +378,10 @@ BEGIN
         v_state := NULL; v_message := NULL; v_count := 0;
         BEGIN
           IF v_op <> 'INSERT' THEN
-            INSERT INTO storage.objects (bucket_id, name) VALUES (f.bucket, f.folder || '/gate.png');
+            -- With a size, as the storage service writes it: without one the
+            -- account's total is unknown and nothing more may be written (084).
+            INSERT INTO storage.objects (bucket_id, name, metadata)
+            VALUES (f.bucket, f.folder || '/gate.png', '{"size":1}');
           END IF;
           PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user, 'role', 'authenticated')::text, true);
           SET LOCAL ROLE authenticated;
@@ -404,6 +407,9 @@ BEGIN
         END;
 
         v_expected := CASE
+          -- Nothing is written to a person's own folder in flow-media (084):
+          -- it counts towards no account. Old files stay readable.
+          WHEN f.bucket = 'flow-media' AND f.folder = v_user AND v_op IN ('INSERT', 'UPDATE') THEN false
           WHEN f.bucket = 'avatars' THEN v_op IN ('SELECT', 'DELETE') OR v_writable
           WHEN v_op = 'SELECT' THEN v_status <> 'cancelled'
           ELSE v_writable

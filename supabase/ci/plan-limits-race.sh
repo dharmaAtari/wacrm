@@ -157,4 +157,16 @@ case $returned in
 esac
 expect_count quota "SELECT sum(value) FROM public.usage_counters WHERE account_id = '$account';" 1
 
+# Again with the counter row already there, and one place freed: the second
+# session now waits on the row, not on its creation.
+ask "UPDATE public.accounts SET limit_overrides = limit_overrides || '{\"max_broadcast_recipients\":2}'
+     WHERE id = '$account';" >/dev/null
+returned=$(race quota_again "$reserve" "SELECT coalesce(($reserve)::text, 'refused')") \
+  || fail "quota_again: the second reservation failed: $returned"
+case $returned in
+  *refused) ;;
+  *) fail "quota_again: both sessions reserved the last recipient" ;;
+esac
+expect_count quota_again "SELECT sum(value) FROM public.usage_counters WHERE account_id = '$account';" 2
+
 echo "plan limit race check passed"

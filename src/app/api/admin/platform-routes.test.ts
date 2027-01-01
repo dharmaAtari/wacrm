@@ -328,6 +328,15 @@ describe('PATCH plans/[id]', () => {
     expect(db.rpc).not.toHaveBeenCalled()
   })
 
+  it('tells the admin the same when the database is the one to refuse it', async () => {
+    rpcFails('internal_plan_locked', '22023')
+
+    const response = await patchPlan()
+
+    expect(response.status).toBe(422)
+    expect(await response.json()).toMatchObject({ code: 'internal_plan' })
+  })
+
   it('answers 404 for a malformed id', async () => {
     expect((await patchPlan(undefined, undefined, 'No Plan')).status).toBe(404)
     nothingDone()

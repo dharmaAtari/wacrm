@@ -6,6 +6,7 @@ import { Loader2, Upload, Trash2, Mail, CircleAlert } from '@/components/icons';
 
 import { createClient } from '@/lib/supabase/client';
 import { mediaProxyUrl } from '@/lib/storage/media-ref';
+import { removeOldAvatars } from '@/lib/storage/remove-old-avatars';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -119,6 +120,7 @@ export function ProfileForm() {
       let nextAvatarUrl: string | null = profile.avatar_url ?? null;
 
       // Upload a newly-staged image, if any.
+      let uploadedPath: string | null = null;
       if (pendingAvatar) {
         const ext =
           pendingAvatar.name.split('.').pop()?.toLowerCase() || 'png';
@@ -134,6 +136,7 @@ export function ProfileForm() {
           throw new Error(t('uploadFailed', { message: uploadError.message }));
         }
         nextAvatarUrl = mediaProxyUrl('avatars', path);
+        uploadedPath = path;
       } else if (removeAvatar) {
         nextAvatarUrl = null;
       }
@@ -148,6 +151,11 @@ export function ProfileForm() {
         .eq('user_id', user.id);
       if (updateError) {
         throw new Error(t('saveFailed', { message: updateError.message }));
+      }
+      // Only now: until the profile points at the new file, the old one is
+      // still in use. A person may keep only ten (migration 084).
+      if (uploadedPath) {
+        await removeOldAvatars(supabase, user.id, uploadedPath);
       }
 
       // Email change goes through Supabase Auth, which emails a

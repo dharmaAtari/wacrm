@@ -328,6 +328,16 @@ BEGIN
     RAISE EXCEPTION 'the upload policies do not check storage room — migration 084 did not apply';
   END IF;
   IF (
+    SELECT COUNT(*) FROM pg_policies
+    WHERE schemaname = 'storage' AND tablename = 'objects'
+      AND with_check ~ 'sign_upload_url'
+  ) <> 6 THEN
+    RAISE EXCEPTION 'the upload policies allow upload links — migration 084 did not apply';
+  END IF;
+  IF to_regprocedure('public.my_avatar_folder_has_room()') IS NULL THEN
+    RAISE EXCEPTION 'the avatar cap is missing — migration 084 did not apply';
+  END IF;
+  IF (
     SELECT COUNT(*) FROM pg_constraint
     WHERE conname IN ('accounts_limit_overrides_valid', 'accounts_features_valid')
   ) <> 2 THEN

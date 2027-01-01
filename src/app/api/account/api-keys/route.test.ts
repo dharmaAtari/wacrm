@@ -68,8 +68,8 @@ beforeEach(() => {
 })
 
 describe('POST /api/account/api-keys', () => {
-  it('refuses a viewer and writes nothing', async () => {
-    h.role = 'viewer'
+  it.each(['viewer', 'agent'] as const)('refuses the %s role and writes nothing', async (role) => {
+    h.role = role
 
     const res = await post({ name: 'Key' })
 

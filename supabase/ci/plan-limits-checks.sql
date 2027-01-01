@@ -299,6 +299,7 @@ DECLARE
   v_insert CONSTANT text := format(
     'INSERT INTO public.api_keys (account_id, created_by, name, key_prefix, key_hash) VALUES (%L, %L, ''K'', ''ci'', ',
     current_setting('ci.a'), 'a0000000-0000-4000-8000-000000000084');
+  v_status text;
 BEGIN
   -- 10. Starter has no API access.
   IF public.account_has_api_access(v_a) IS DISTINCT FROM false
@@ -323,6 +324,16 @@ BEGIN
     RAISE EXCEPTION 'an override did not take API access away';
   END IF;
 
+  -- An account that may not write gets no key, even with access.
+  UPDATE public.accounts SET limit_overrides = limit_overrides || '{"api_access":true}' WHERE id = v_a;
+  FOREACH v_status IN ARRAY ARRAY['suspended', 'pending', 'created', 'cancelled'] LOOP
+    UPDATE public.accounts SET status = v_status::public.account_status_enum WHERE id = v_a;
+    SET LOCAL ROLE service_role;
+    PERFORM pg_temp.refused(v_insert || '''ci-limits-4'')', 'account_not_writable');
+    RESET ROLE;
+  END LOOP;
+  UPDATE public.accounts SET status = 'active' WHERE id = v_a;
+
   -- 9. A browser cannot create a key, with or without access.
   UPDATE public.accounts SET limit_overrides = limit_overrides - 'api_access' WHERE id = v_a;
   PERFORM pg_temp.act_as(v_user);
@@ -339,20 +350,43 @@ BEGIN
 END
 $$;
 
--- 11. Storage: 1 MB for this account.
+-- 11. Storage: 1 MB for this account. The storage service first tries the row
+-- as the member, with no size yet, and rolls that back; the row it keeps is
+-- written by itself, with the size.
+CREATE FUNCTION pg_temp.try_upload(p_bucket text, p_name text, p_upsert boolean DEFAULT false)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  BEGIN
+    IF p_upsert THEN
+      INSERT INTO storage.objects (bucket_id, name, metadata)
+      VALUES (p_bucket, p_name, '{"mimetype":"image/png","contentLength":10}')
+      ON CONFLICT (bucket_id, name) DO UPDATE SET metadata = EXCLUDED.metadata;
+    ELSE
+      INSERT INTO storage.objects (bucket_id, name, metadata)
+      VALUES (p_bucket, p_name, '{"mimetype":"image/png","contentLength":10}');
+    END IF;
+    RAISE SQLSTATE 'CI000';
+  EXCEPTION WHEN SQLSTATE 'CI000' THEN NULL;
+  END;
+END
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.try_upload(text, text, boolean) TO authenticated;
+
 DO $$
 DECLARE
   v_a CONSTANT uuid := current_setting('ci.a')::uuid;
   v_user CONSTANT uuid := 'a0000000-0000-4000-8000-000000000084';
   v_folder CONSTANT text := 'account-' || current_setting('ci.a');
   v_bucket text;
-  v_upload text;
+  v_try text;
 BEGIN
   PERFORM set_config('storage.allow_delete_query', 'true', true);
-  -- Avatars and other accounts' files are not counted.
+  -- Avatars, other accounts' files and names that only start alike are not counted.
   INSERT INTO storage.objects (bucket_id, name, metadata) VALUES
     ('avatars', v_folder || '/big.png', '{"size":9000000}'),
     ('chat-media', 'account-' || current_setting('ci.b') || '/big.png', '{"size":9000000}'),
+    ('chat-media', v_folder || '0/big.png', '{"size":9000000}'),
+    ('chat-media', v_folder || '-x/big.png', '{"size":9000000}'),
     ('chat-media', v_folder || '/one.png', '{"size":524288}'),
     ('flow-media', v_folder || '/sub/two.png', '{"size":524287}');
   IF public.account_storage_bytes(v_a) IS DISTINCT FROM 1048575 THEN
@@ -360,25 +394,34 @@ BEGIN
   END IF;
 
   FOREACH v_bucket IN ARRAY ARRAY['chat-media', 'flow-media'] LOOP
-    v_upload := format('INSERT INTO storage.objects (bucket_id, name) VALUES (%L, %L)',
-                       v_bucket, v_folder || '/new.png');
-    -- Room for one more byte: allowed, even if the file then overshoots.
+    v_try := format('SELECT pg_temp.try_upload(%L, %L)', v_bucket, v_folder || '/new.png');
+    -- One byte of room: a new file and a replacement are allowed.
     PERFORM pg_temp.act_as(v_user);
     IF NOT public.my_account_has_storage_room() THEN
       RAISE EXCEPTION 'an account under its limit has no room';
     END IF;
-    EXECUTE v_upload;
-    UPDATE storage.objects SET metadata = '{"size":1}' WHERE bucket_id = v_bucket AND name = v_folder || '/new.png';
-    IF NOT FOUND THEN
-      RAISE EXCEPTION '%: a file could not be replaced with room to spare', v_bucket;
-    END IF;
+    EXECUTE v_try;
+    PERFORM pg_temp.try_upload(v_bucket, v_folder || CASE v_bucket WHEN 'chat-media' THEN '/one.png' ELSE '/sub/two.png' END, true);
+
+    -- A link to upload later is never given out, room or not.
+    PERFORM set_config('storage.operation', 'storage.object.sign_upload_url', true);
+    PERFORM pg_temp.refused(v_try, '%row-level security%');
+    PERFORM pg_temp.refused(format('SELECT pg_temp.try_upload(%L, %L, true)', v_bucket,
+      v_folder || CASE v_bucket WHEN 'chat-media' THEN '/one.png' ELSE '/sub/two.png' END), '%row-level security%');
+    PERFORM set_config('storage.operation', 'storage.object.upload', true);
+    EXECUTE v_try;
 
     -- Full.
+    RESET ROLE;
+    INSERT INTO storage.objects (bucket_id, name, metadata) VALUES (v_bucket, v_folder || '/new.png', '{"size":1}');
+    PERFORM pg_temp.act_as(v_user);
     IF public.my_account_has_storage_room() THEN
       RAISE EXCEPTION 'a full account has room';
     END IF;
-    PERFORM pg_temp.refused(format('INSERT INTO storage.objects (bucket_id, name) VALUES (%L, %L)',
-      v_bucket, v_folder || '/more.png'), '%row-level security%');
+    PERFORM pg_temp.refused(format('SELECT pg_temp.try_upload(%L, %L)', v_bucket, v_folder || '/more.png'),
+      '%row-level security%');
+    PERFORM pg_temp.refused(format('SELECT pg_temp.try_upload(%L, %L, true)', v_bucket, v_folder || '/new.png'),
+      '%row-level security%');
     PERFORM pg_temp.refused(format('UPDATE storage.objects SET metadata = ''{"size":2}'' WHERE bucket_id = %L AND name = %L',
       v_bucket, v_folder || '/new.png'), '%row-level security%');
     -- A full account can still delete.
@@ -386,8 +429,26 @@ BEGIN
     IF NOT FOUND THEN
       RAISE EXCEPTION '%: a file could not be deleted from a full account', v_bucket;
     END IF;
+    PERFORM set_config('storage.operation', '', true);
     RESET ROLE;
   END LOOP;
+
+  -- A file whose size cannot be told leaves the total unknown: no room.
+  FOREACH v_try IN ARRAY ARRAY[NULL, '{}', '{"size":null}', '{"size":"5"}', '{"mimetype":"image/png","contentLength":5}'] LOOP
+    INSERT INTO storage.objects (bucket_id, name, metadata) VALUES ('flow-media', v_folder || '/odd.png', v_try::jsonb);
+    IF public.account_storage_bytes(v_a) IS NOT NULL THEN
+      RAISE EXCEPTION 'storage used was told with a file of unknown size: %', v_try;
+    END IF;
+    PERFORM pg_temp.act_as(v_user);
+    IF public.my_account_has_storage_room() THEN
+      RAISE EXCEPTION 'there is room with a file of unknown size';
+    END IF;
+    RESET ROLE;
+    DELETE FROM storage.objects WHERE bucket_id = 'flow-media' AND name = v_folder || '/odd.png';
+  END LOOP;
+  IF public.account_storage_bytes(gen_random_uuid()) IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'an account with no files does not use 0 bytes';
+  END IF;
 
   -- Somebody with no profile has no room.
   PERFORM pg_temp.act_as(gen_random_uuid());
@@ -395,6 +456,52 @@ BEGIN
     RAISE EXCEPTION 'a user with no account has room';
   END IF;
   RESET ROLE;
+END
+$$;
+
+-- Avatars are not counted, so a person may keep ten files at most.
+DO $$
+DECLARE
+  v_user CONSTANT uuid := 'a0000000-0000-4000-8000-000000000084';
+  v_folder CONSTANT text := 'a0000000-0000-4000-8000-000000000084';
+  v_account CONSTANT text := 'account-' || current_setting('ci.a');
+  v_try CONSTANT text := format('SELECT pg_temp.try_upload(''avatars'', %L)',
+                                'a0000000-0000-4000-8000-000000000084/next.png');
+BEGIN
+  INSERT INTO storage.objects (bucket_id, name, metadata)
+  SELECT 'avatars', v_folder || '/' || n || '.png', '{"size":1}' FROM generate_series(1, 9) AS n;
+  -- Somebody else's files do not use up this person's places.
+  INSERT INTO storage.objects (bucket_id, name, metadata)
+  SELECT 'avatars', 'b0000000-0000-4000-8000-000000000084/' || n || '.png', '{"size":1}'
+  FROM generate_series(1, 20) AS n;
+
+  PERFORM pg_temp.act_as(v_user);
+  EXECUTE v_try;
+  PERFORM set_config('storage.operation', 'storage.object.sign_upload_url', true);
+  PERFORM pg_temp.refused(v_try, '%row-level security%');
+  PERFORM pg_temp.refused(format('SELECT pg_temp.try_upload(''avatars'', %L, true)', v_folder || '/1.png'),
+    '%row-level security%');
+  PERFORM set_config('storage.operation', '', true);
+  RESET ROLE;
+
+  INSERT INTO storage.objects (bucket_id, name, metadata) VALUES ('avatars', v_folder || '/10.png', '{"size":1}');
+  PERFORM pg_temp.act_as(v_user);
+  PERFORM pg_temp.refused(v_try, '%row-level security%');
+  RESET ROLE;
+  -- Nor by moving a file in from another bucket.
+  UPDATE public.accounts SET limit_overrides = limit_overrides || '{"storage_mb":100}' WHERE id = current_setting('ci.a')::uuid;
+  PERFORM pg_temp.act_as(v_user);
+  PERFORM pg_temp.refused(format(
+    'UPDATE storage.objects SET bucket_id = ''avatars'', name = %L WHERE bucket_id = ''chat-media'' AND name = %L',
+    v_folder || '/moved.png', v_account || '/one.png'), '%row-level security%');
+  -- Removing one makes a place.
+  DELETE FROM storage.objects WHERE bucket_id = 'avatars' AND name = v_folder || '/1.png';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'a person could not remove their own avatar';
+  END IF;
+  EXECUTE v_try;
+  RESET ROLE;
+  UPDATE public.accounts SET limit_overrides = limit_overrides || '{"storage_mb":1}' WHERE id = current_setting('ci.a')::uuid;
 END
 $$;
 

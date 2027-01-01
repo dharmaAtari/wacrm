@@ -13,7 +13,10 @@ the code found places where it fails open, can be bypassed, or never refuses.
    resume). Single marketing templates stay uncounted until the phase 5 send gate.
 2. A recipient is charged once it is handed to Meta, even if Meta rejects it. A retry is charged again.
 3. Storage used is summed live from `storage.objects` under `account-<id>/` in chat-media and
-   flow-media, not from a nightly counter. One file of overshoot is accepted. Avatars are not counted.
+   flow-media, not from a nightly counter. The check cannot know the size of a file still being
+   sent, so the overshoot is the number of uploads in flight at once, not one file. Upload links
+   are refused, because a file sent to one is not checked. Avatars are not counted; instead a
+   person may keep ten of them.
 4. Incoming messages, contacts and media are counted and never refused. Manual adds and uploads are
    refused while over the limit. Nothing is deleted.
 5. `limit_overrides` may hold the five limit keys (whole numbers) and `api_access` (boolean).
@@ -28,5 +31,7 @@ the code found places where it fails open, can be bypassed, or never refuses.
 
 ## Consequences
 
+- Migration 084 must ship together with Task 2's code. Without it the webhook does not mark incoming
+  contacts as `inbound`, and an account at its contact limit would refuse messages from new numbers.
 - The phase 4 exit check reads "every limit except single marketing sends".
 - A crash between reserving and sending loses quota. That is the safe direction.

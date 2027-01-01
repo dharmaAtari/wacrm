@@ -370,6 +370,11 @@ CREATE TRIGGER flows_limit_update
 
 -- ---------- storage ----------
 -- Summed from the files themselves each time. Avatars are not counted.
+-- NULL when a counted file has no recorded size: the total is then unknown and
+-- nothing more may be written. The storage service records the size on every
+-- file it keeps; only the row it tries and rolls back has none.
+-- '0' is the character after '/', so the two names bound the account's folder
+-- and the index on (bucket_id, name COLLATE "C") is used.
 CREATE OR REPLACE FUNCTION public.account_storage_bytes(p_account_id uuid)
 RETURNS bigint
 LANGUAGE sql
@@ -377,10 +382,15 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT coalesce(sum((o.metadata ->> 'size')::bigint), 0)::bigint
+  SELECT CASE
+    WHEN coalesce(bool_and(coalesce(jsonb_typeof(o.metadata -> 'size') = 'number', false)), true)
+    THEN coalesce(sum(CASE WHEN jsonb_typeof(o.metadata -> 'size') = 'number'
+                           THEN (o.metadata ->> 'size')::numeric END), 0)::bigint
+  END
   FROM storage.objects o
   WHERE o.bucket_id IN ('chat-media', 'flow-media')
-    AND o.name LIKE 'account-' || p_account_id::text || '/%';
+    AND o.name COLLATE "C" >= 'account-' || p_account_id::text || '/'
+    AND o.name COLLATE "C" <  'account-' || p_account_id::text || '0';
 $$;
 REVOKE ALL ON FUNCTION public.account_storage_bytes(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.account_storage_bytes(uuid) TO service_role;
@@ -405,7 +415,13 @@ $$;
 REVOKE ALL ON FUNCTION public.my_account_has_storage_room() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.my_account_has_storage_room() TO authenticated, service_role;
 
--- The policies of 077 with the storage check on what is written.
+-- The policies of 077 with, on what is written:
+--   * room in the account's storage;
+--   * no upload link: a file sent to a link given out earlier is not checked
+--     again, so links are refused (the app makes none);
+--   * only the account's own folder. 055 also allowed <user id>/ in
+--     flow-media, which counts towards no account. Old files there can still
+--     be read and deleted.
 DROP POLICY IF EXISTS "Members can upload chat media" ON storage.objects;
 CREATE POLICY "Members can upload chat media"
   ON storage.objects FOR INSERT
@@ -413,6 +429,7 @@ CREATE POLICY "Members can upload chat media"
     bucket_id = 'chat-media'
     AND public.my_account_is_writable()
     AND public.my_account_has_storage_room()
+    AND storage.operation() IS DISTINCT FROM 'storage.object.sign_upload_url'
     AND EXISTS (
       SELECT 1 FROM public.profiles p
       WHERE p.user_id = auth.uid()
@@ -438,6 +455,7 @@ CREATE POLICY "Members can update chat media"
     bucket_id = 'chat-media'
     AND public.my_account_is_writable()
     AND public.my_account_has_storage_room()
+    AND storage.operation() IS DISTINCT FROM 'storage.object.sign_upload_url'
     AND EXISTS (
       SELECT 1 FROM public.profiles p
       WHERE p.user_id = auth.uid()
@@ -453,14 +471,12 @@ CREATE POLICY "Members can upload flow media"
     bucket_id = 'flow-media'
     AND public.my_account_is_writable()
     AND public.my_account_has_storage_room()
+    AND storage.operation() IS DISTINCT FROM 'storage.object.sign_upload_url'
     AND EXISTS (
       SELECT 1 FROM public.profiles p
       WHERE p.user_id = auth.uid()
         AND p.account_role IN ('owner', 'admin', 'agent')
-        AND (
-          ('account-' || p.account_id::text) = (storage.foldername(name))[1]
-          OR auth.uid()::text = (storage.foldername(name))[1]
-        )
+        AND ('account-' || p.account_id::text) = (storage.foldername(name))[1]
     )
   );
 
@@ -474,25 +490,68 @@ CREATE POLICY "Members can update flow media"
       SELECT 1 FROM public.profiles p
       WHERE p.user_id = auth.uid()
         AND p.account_role IN ('owner', 'admin', 'agent')
-        AND (
-          ('account-' || p.account_id::text) = (storage.foldername(name))[1]
-          OR auth.uid()::text = (storage.foldername(name))[1]
-        )
+        AND ('account-' || p.account_id::text) = (storage.foldername(name))[1]
     )
   )
   WITH CHECK (
     bucket_id = 'flow-media'
     AND public.my_account_is_writable()
     AND public.my_account_has_storage_room()
+    AND storage.operation() IS DISTINCT FROM 'storage.object.sign_upload_url'
     AND EXISTS (
       SELECT 1 FROM public.profiles p
       WHERE p.user_id = auth.uid()
         AND p.account_role IN ('owner', 'admin', 'agent')
-        AND (
-          ('account-' || p.account_id::text) = (storage.foldername(name))[1]
-          OR auth.uid()::text = (storage.foldername(name))[1]
-        )
+        AND ('account-' || p.account_id::text) = (storage.foldername(name))[1]
     )
+  );
+
+-- Avatars count towards no limit, so a person may keep ten files at most.
+-- The UPDATE policy asks too, or a file moved in from another bucket would not
+-- be counted.
+CREATE OR REPLACE FUNCTION public.my_avatar_folder_has_room()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT (SELECT auth.uid()) IS NOT NULL AND (
+    SELECT count(*) < 10
+    FROM storage.objects o
+    WHERE o.bucket_id = 'avatars'
+      AND o.name COLLATE "C" >= (SELECT auth.uid())::text || '/'
+      AND o.name COLLATE "C" <  (SELECT auth.uid())::text || '0'
+  );
+$$;
+REVOKE ALL ON FUNCTION public.my_avatar_folder_has_room() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.my_avatar_folder_has_room() TO authenticated, service_role;
+
+DROP POLICY IF EXISTS "Users can upload their own avatar" ON storage.objects;
+CREATE POLICY "Users can upload their own avatar"
+  ON storage.objects FOR INSERT
+  WITH CHECK (
+    bucket_id = 'avatars'
+    AND public.my_account_is_writable()
+    AND auth.uid()::text = (storage.foldername(name))[1]
+    AND public.my_avatar_folder_has_room()
+    AND storage.operation() IS DISTINCT FROM 'storage.object.sign_upload_url'
+  );
+
+DROP POLICY IF EXISTS "Users can update their own avatar" ON storage.objects;
+CREATE POLICY "Users can update their own avatar"
+  ON storage.objects FOR UPDATE
+  USING (
+    bucket_id = 'avatars'
+    AND public.my_account_is_writable()
+    AND auth.uid()::text = (storage.foldername(name))[1]
+  )
+  WITH CHECK (
+    bucket_id = 'avatars'
+    AND public.my_account_is_writable()
+    AND auth.uid()::text = (storage.foldername(name))[1]
+    AND public.my_avatar_folder_has_room()
+    AND storage.operation() IS DISTINCT FROM 'storage.object.sign_upload_url'
   );
 
 -- ---------- API keys ----------
@@ -503,6 +562,8 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
+  -- The server writes with the service role, which no policy stops.
+  PERFORM public.assert_account_writable(NEW.account_id);
   IF public.account_has_api_access(NEW.account_id) IS NOT TRUE THEN
     RAISE EXCEPTION 'plan_feature_api'
       USING ERRCODE = 'check_violation', HINT = 'plan_feature_api';

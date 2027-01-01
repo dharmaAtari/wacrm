@@ -117,6 +117,8 @@ function refusal(what: string, error: { code?: string; message?: string }): Erro
     return new OrganizationError('invalid', ['seller_gstin'])
   }
   switch (error.message) {
+    case 'internal_plan_locked':
+      return new OrganizationError('internal_plan')
     case 'plan_not_found':
     case 'not_platform_admin':
       return new NotFoundError()

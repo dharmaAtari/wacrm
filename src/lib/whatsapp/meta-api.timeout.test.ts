@@ -185,6 +185,7 @@ describe('a send with no clear answer', () => {
     ['there is no message id', async () => Response.json({ messages: [] })],
     ['the answer is empty', async () => Response.json(null)],
     ['a gateway fails without Meta', async () => new Response('<html>502</html>', { status: 502 })],
+    ['the request times out upstream', async () => new Response('', { status: 408 })],
   ])('is of unknown delivery when %s', async (_name, answer) => {
     fetchMock.mockImplementation(answer)
 
@@ -221,5 +222,18 @@ describe('a send with no clear answer', () => {
 
     expect(error).not.toBeInstanceOf(MetaUnknownDeliveryError)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('a 408 that carries a Meta error code', () => {
+  it('is Meta refusing, not unknown delivery', async () => {
+    fetchMock.mockImplementation(async () =>
+      Response.json({ error: { message: 'no', code: 131000 } }, { status: 408 }),
+    )
+
+    const error = await failure()
+
+    expect(error).not.toBeInstanceOf(MetaUnknownDeliveryError)
+    expect(error).toHaveProperty('code', 131000)
   })
 })

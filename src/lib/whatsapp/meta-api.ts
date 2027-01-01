@@ -511,8 +511,9 @@ async function postToMessagesEndpoint(
   }
   if (!response.ok) {
     const error = await readMetaError(response, `Meta API error: ${response.status}`, accessToken)
-    // A gateway's own 5xx is not Meta saying no.
-    if (response.status >= 500 && error.code === null) throw unknownDelivery()
+    // A gateway's own 5xx or 408 is not Meta saying no.
+    const gateway = response.status >= 500 || response.status === 408
+    if (gateway && error.code === null) throw unknownDelivery()
     throw error
   }
   return response

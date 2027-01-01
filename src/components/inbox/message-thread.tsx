@@ -49,6 +49,7 @@ import {
   type SendMediaPayload,
 } from "./message-composer";
 import { deleteAccountMedia } from "@/lib/storage/upload-media";
+import { definitelyNotSent } from "@/lib/inbox/send-outcome";
 import { TemplatePicker } from "./template-picker";
 import { AiThreadBanner } from "./ai-thread-banner";
 import { buildReplyPreview } from "./reply-quote";
@@ -706,9 +707,11 @@ export function MessageThread({
           console.error("Failed to send media:", res.status);
           toast.error(t("sendFailed", { reason }));
           onUpdateMessage(tempId, { status: "failed" });
-          // The upload never reached the recipient — GC the orphaned
-          // object rather than leaving it in the bucket forever.
-          void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(() => {});
+          // Delete the upload only if the message cannot arrive; otherwise
+          // Meta may still need to fetch it.
+          if (definitelyNotSent(res.status, data)) {
+            void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(() => {});
+          }
           return;
         }
 
@@ -718,7 +721,7 @@ export function MessageThread({
         const reason = err instanceof Error ? err.message : t("networkError");
         toast.error(t("sendFailed", { reason }));
         onUpdateMessage(tempId, { status: "failed" });
-        void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(() => {});
+        // The upload stays: the answer was lost, so the message may have gone.
       }
     },
     [conversation, onNewMessage, onUpdateMessage, t],

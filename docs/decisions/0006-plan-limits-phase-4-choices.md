@@ -33,5 +33,8 @@ the code found places where it fails open, can be bypassed, or never refuses.
 
 - Migration 084 must ship together with Task 2's code. Without it the webhook does not mark incoming
   contacts as `inbound`, and an account at its contact limit would refuse messages from new numbers.
+- Migration 084 is applied before the API access code runs. Without it the check errors, so every
+  API key is refused and event webhooks stop.
+- Item 6 covers the automation "send webhook" step too: it sends nothing and the step fails.
 - The phase 4 exit check reads "every limit except single marketing sends".
 - A crash between reserving and sending loses quota. That is the safe direction.

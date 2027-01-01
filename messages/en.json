@@ -2700,6 +2700,7 @@
       "scheduleWaitFailed": "could not schedule the wait",
       "supersededByNewerRun": "superseded by a newer run of this automation for the same contact",
       "destinationNotAllowed": "send_webhook: destination not allowed",
+      "webhookPlanNoApi": "send_webhook: your plan does not include API access",
       "webhookStatus": "webhook returned {status}",
       "conversationNotInAccount": "conversation does not belong to this account",
       "noContactForConversation": "cannot resolve conversation: no contact",

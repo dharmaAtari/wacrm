@@ -75,7 +75,7 @@ may be reworded.
 | 403    | `forbidden`    | Valid key, but missing the required scope        |
 | 403    | `account_pending` | The organization is waiting for activation; writes are refused |
 | 403    | `account_suspended` | The organization is suspended; writes are refused |
-| 403    | `plan_feature_api` | The plan has no API access; every request is refused and no webhooks are sent |
+| 403    | `plan_feature_api` | The plan has no API access; every request is refused and no webhooks are sent, from event subscriptions or automation steps |
 | 403    | `account_cancelled` | The organization is cancelled; every request is refused |
 | 429    | `rate_limited` | Per-key rate limit exceeded                      |
 | 400    | `bad_request`  | Malformed input                                  |

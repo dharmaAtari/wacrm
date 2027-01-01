@@ -20,6 +20,7 @@ import type {
 } from '@/types'
 import { supabaseAdmin } from './admin-client'
 import { loadAccountState, writableAccountIds } from '@/lib/account-state/load'
+import { accountHasApiAccess } from '@/lib/api-keys/store'
 import { addContactTagIfAbsent } from '@/lib/contacts/tag-write'
 import { MAX_TAG_CHAIN_DEPTH, getTagChainDepth } from '@/lib/contacts/tag-chain'
 import { engineSendText, engineSendTemplate, engineSendInteractive } from './meta-send'
@@ -1075,6 +1076,10 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
     case 'send_webhook': {
       const cfg = step.step_config as SendWebhookStepConfig
       if (!cfg.url) throw new UserFacingError(tErr('needsUrl'))
+      // A plan without API access gets no outgoing webhooks (decision 0006).
+      if (!(await accountHasApiAccess(db, args.automation.account_id))) {
+        throw new UserFacingError(tErr('webhookPlanNoApi'))
+      }
       // SSRF guard: the URL and headers are account-controlled and the
       // server makes the request, so refuse any destination that resolves
       // to a private / loopback / link-local / reserved address. Mirrors

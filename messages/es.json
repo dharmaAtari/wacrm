@@ -2700,6 +2700,7 @@
       "scheduleWaitFailed": "no se pudo programar la espera",
       "supersededByNewerRun": "reemplazada por una ejecución más reciente de esta automatización para el mismo contacto",
       "destinationNotAllowed": "send_webhook: destino no permitido",
+      "webhookPlanNoApi": "send_webhook: tu plan no incluye acceso a la API",
       "webhookStatus": "el webhook devolvió {status}",
       "conversationNotInAccount": "la conversación no pertenece a esta cuenta",
       "noContactForConversation": "no se pudo resolver la conversación: sin contacto",

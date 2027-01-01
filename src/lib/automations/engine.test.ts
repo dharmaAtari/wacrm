@@ -14,6 +14,11 @@ const h = vi.hoisted(() => ({
     accountStatus: "active",
     statusByAccount: {} as Record<string, string>,
     accountLoadFails: false,
+    /** What `account_has_api_access` answers, or the error it throws. */
+    apiAccess: { data: true, error: null } as
+      | { data: unknown; error: unknown }
+      | Error,
+    apiAccessCalls: [] as unknown[],
     ownedCustomField: null as { id: string } | null,
     /** Row the account-scoped `conversations` lookup resolves. */
     ownedConversation: null as { id: string } | null,
@@ -181,7 +186,15 @@ vi.mock("./admin-client", () => {
         state.fromCalls.push(t);
         return builder(t);
       },
-      rpc: () => Promise.resolve({ error: null }),
+      rpc: (name: string, args: unknown) => {
+        if (name !== "account_has_api_access") {
+          return Promise.resolve({ error: null });
+        }
+        state.apiAccessCalls.push(args);
+        return state.apiAccess instanceof Error
+          ? Promise.reject(state.apiAccess)
+          : Promise.resolve(state.apiAccess);
+      },
     }),
   };
 });
@@ -214,6 +227,8 @@ beforeEach(() => {
   h.state.accountStatus = "active";
   h.state.statusByAccount = {};
   h.state.accountLoadFails = false;
+  h.state.apiAccess = { data: true, error: null };
+  h.state.apiAccessCalls = [];
   h.state.ownedCustomField = null;
   h.state.ownedConversation = null;
   h.state.automations = [];
@@ -447,6 +462,49 @@ describe("send_webhook — SSRF guard (GHSA-8jqh-598v-rfxc)", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
+  });
+});
+
+describe("send_webhook — plan without API access", () => {
+  async function run() {
+    const fetchSpy = vi.fn(async () => ({ ok: true, status: 200 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep()];
+    // A public address literal: the SSRF guard passes it without a lookup.
+    h.state.steps = [webhookStep("http://93.184.216.34/hook")];
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: {},
+    });
+    vi.unstubAllGlobals();
+    return fetchSpy;
+  }
+
+  it("sends when the account has API access", async () => {
+    const fetchSpy = await run();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(h.state.apiAccessCalls).toEqual([{ p_account_id: ACCOUNT }]);
+  });
+
+  it.each([
+    ["the plan has no API access", { data: false, error: null }],
+    ["the check answers an error", { data: null, error: { code: "57014" } }],
+    ["the check throws", new Error("offline")],
+  ])("sends nothing and fails the step when %s", async (_name, access) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.state.apiAccess = access;
+
+    const fetchSpy = await run();
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(JSON.stringify(h.state.logUpdates)).toContain(
+      "send_webhook: your plan does not include API access",
+    );
   });
 });
 

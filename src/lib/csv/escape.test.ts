@@ -19,12 +19,21 @@ describe('escapeCsvCell', () => {
     },
   )
 
-  it.each([' =1+1', '\n=1+1', '  @SUM(A1)', '\n+SUM(A1)', ' -A1', '\r\n=1', '\u00a0=1', ' -42'])(
+  it.each([' =1+1', '  @SUM(A1)', ' -A1', '\u00a0=1', ' -42'])(
     'does not let leading white space hide a formula: %j',
     (value) => {
       expect(escapeCsvCell(value)).toBe(cell(`'${value}`))
     },
   )
+
+  // A newline also starts a new cell, so the formula after it is defused too.
+  it.each([
+    ['\n=1+1', "'\n'=1+1"],
+    ['\n+SUM(A1)', "'\n'+SUM(A1)"],
+    ['\r\n=1', "'\r\n'=1"],
+  ])('defuses both ends of a leading newline in %j', (value, expected) => {
+    expect(escapeCsvCell(value)).toBe(cell(expected))
+  })
 
   it.each(['+91 98765 43210', '-42', '+1 (555) 010-9999', '+44.20.7946.0958', '-3.5'])(
     'leaves the number or phone number %j unchanged',
@@ -37,6 +46,35 @@ describe('escapeCsvCell', () => {
     'leaves ordinary text %j unchanged',
     (value) => {
       expect(escapeCsvCell(value)).toBe(cell(value))
+    },
+  )
+
+  // Excel in a semicolon locale, and a paste, split one value into cells.
+  it.each([
+    ['x;=cmd', "x;'=cmd"],
+    ['x; @SUM(A1)', "x;' @SUM(A1)"],
+    ['x\t+SUM(A1)', "x\t'+SUM(A1)"],
+    ['x\n-A1', "x\n'-A1"],
+    ['x\r\n=1', "x\r\n'=1"],
+    ['a;=1;=2', "a;'=1;'=2"],
+    [';=1', ";'=1"],
+    ['x;＝1', "x;'＝1"],
+    ['=x;=y', "'=x;'=y"],
+  ])('defuses a formula after a cell break in %j', (value, expected) => {
+    expect(escapeCsvCell(value)).toBe(cell(expected))
+  })
+
+  it.each(['x;-42', 'Home; +91 98765 43210', 'x;+44 20;+1 (555) 010', 'a;b', 'x,=1', 'a\nLisbon'])(
+    'leaves %j unchanged',
+    (value) => {
+      expect(escapeCsvCell(value)).toBe(cell(value))
+    },
+  )
+
+  it.each(['＝1+1', '＋SUM(A1)', '－A1', '＠SUM(A1)', ' ＝1', ' ＋1'])(
+    'treats full-width signs like the plain ones: %j',
+    (value) => {
+      expect(escapeCsvCell(value)).toBe(cell(`'${value}`))
     },
   )
 

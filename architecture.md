@@ -186,7 +186,7 @@ npx supabase@2.113.0 migration list
 npx supabase@2.113.0 db push --dry-run
 ```
 
-3. For a **new, empty target**, apply all **72 files** in [supabase/migrations](supabase/migrations) in numeric order from 001 through 074. **050 and 056 are absent by design.** The CLI tracks applications. The following command writes to the linked database.
+3. For a **new, empty target**, apply all **78 files** in [supabase/migrations](supabase/migrations) in numeric order from 001 through 080. **050 and 056 are absent by design.** The CLI tracks applications. The following command writes to the linked database.
 
 ```bash
 npx supabase@2.113.0 db push
@@ -235,10 +235,9 @@ The [release notes](CHANGELOG.md) override the generic migration advice for this
 | Current state | Order for this release |
 | --- | --- |
 | Brand new project | Apply the complete chain before bringing traffic online. |
-| Existing installation current through 070 | Deploy and restart the 0.8.2 code across all instances **first**. Then apply 071, 072, 073 and 074 in order. Old clients still read columns that 074 revokes. |
-| Older installation missing files before 071 | Stop the app and pause scheduled traffic, update the code, apply every missing migration in number order, then start the updated app. Reconcile history if applied versions have gaps. |
-| Already through 074 | Deploy the current code first, then apply 075 and 076. Then run `supabase/ci/rls-coverage-checks.sql` and `supabase/ci/function-grants-checks.sql` (both read-only). |
-| Already through 076 | Apply 077 and 078 **first**, then deploy the new code, which needs the account state they add. Existing accounts become `active` on the `internal` plan; new sign-ups start `pending`. 078 stops, changing nothing, if a contact note or a deal points to another account's contact or conversation. |
+| Any existing installation (current through 070, 074 or 076, or missing earlier files) | Stop the app and pause scheduled traffic. Apply every pending migration in number order through 080. Then start the new code. Reconcile history if applied versions have gaps. |
+
+This one order is safe from every starting point: the new code needs the account state that 077 and 078 add, and older code still reads columns that 074 and 080 revoke. Existing accounts become `active` on the `internal` plan and new sign-ups start `pending`. 078 stops, changing nothing, if a contact note or a deal points to another account's contact or conversation. Afterwards run `supabase/ci/rls-coverage-checks.sql` and `supabase/ci/function-grants-checks.sql` (both read-only).
 
 - [071](supabase/migrations/071_guard_automation_loops.sql) guards parent cycles and distributes due work across accounts. [072](supabase/migrations/072_same_account_row_links.sql) can halt on existing cross-account conversation links. Inspect the reported rows, correct their ownership and rerun that migration.
 - [073](supabase/migrations/073_former_admin_access.sql) removes invalid open invitations and disables certain former members' webhooks. Review warnings about **pre-existing** keys from former admins. Some stay active until revoked. Future membership changes trigger cleanup.
@@ -249,7 +248,7 @@ The [release notes](CHANGELOG.md) override the generic migration advice for this
 | Workflow | Trigger | Steps and limits |
 | --- | --- | --- |
 | [CI](.github/workflows/ci.yml) | Pull requests targeting `main` and pushes to `main` | Ubuntu, Node 22, npm cache, `npm ci`, lint, root typecheck, separate `mcp-server` install and typecheck, Vitest, Next build. Uses dummy values. The root [tsconfig](tsconfig.json) excludes MCP. |
-| [Migrations](.github/workflows/migrations.yml) | Pull requests on any branch and pushes to `main`, only for changes in `supabase/**` or the workflow file itself. | Ubuntu, Supabase CLI 2.113.0, disposable local PostgreSQL 17, `supabase db start` and `supabase db reset --local --no-seed`. Checks cycles, resulting schema, cross-account links, grants without default privileges, former admins, tenant writes and secret columns. |
+| [Migrations](.github/workflows/migrations.yml) | Pull requests on any branch and pushes to `main`, only for changes in `supabase/**` or the workflow file itself. | Ubuntu, Supabase CLI 2.113.0, disposable local PostgreSQL 17, `supabase db start` and `supabase db reset --local --no-seed`. Checks cycles, resulting schema, row-level security coverage and browser table privileges, function and write grants, cross-account links, grants without default privileges, former admins, tenant writes, secret columns, the account write gate, account columns, and new accounts, status changes and trials. |
 
 Both cancel superseded runs for a ref. Neither deploys the CRM, pushes a production database, publishes an image, runs production cron or proves that live Meta credentials work. **Never use a database reset as a production upgrade.** A practical release sequence is to review CI and the SQL delta, test on staging, back up, follow the relevant upgrade order, verify the release and then verify scheduler activity and real delivery.
 

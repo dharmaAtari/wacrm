@@ -44,4 +44,6 @@ next-env.d.ts
 
 # supabase
 supabase/.temp/
+# Studio autosaves every SQL editor tab here; it can hold passwords
+supabase/snippets/
 .gstack/

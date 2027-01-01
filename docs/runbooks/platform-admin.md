@@ -4,6 +4,8 @@ For the owner of the service, on the local stack. The platform admin can
 create and manage every organization, so treat this login as the most
 valuable one you have.
 
+Write every email address in this runbook in lower case.
+
 Step 4 needs the admin screens (`/admin`). Do steps 2 to 4 only when
 `http://localhost:5600/admin/mfa` exists, and do them in one sitting.
 
@@ -27,8 +29,10 @@ npx --yes supabase@2.113.0 start -x "vector,logflare"
 - `start` prints secret keys. Do not copy them into a file, chat or
   screenshot.
 
-To check it worked: on `http://localhost:5600/forgot-password`, ask for a
-reset for a login of yours, then open the mail catcher at
+To check it worked: sign out of the app first if you are signed in (your name
+at the top right, then **Sign out**), because a signed-in visitor is sent to
+the dashboard instead. Then on `http://localhost:5600/forgot-password`, ask
+for a reset for a login of yours, and open the mail catcher at
 `http://127.0.0.1:45324`. The email's subject is "Set or reset your
 password", and its link starts with
 `http://localhost:5600/auth/callback?token_hash=`.
@@ -48,7 +52,9 @@ New-NetFirewallRule -DisplayName "Fgito block local database" -Direction Inbound
 
 The rule stays after a restart of the computer. You still reach everything
 from this computer. To check it, open `http://YOUR_COMPUTER_ADDRESS:45323`
-from another device on the same network: the page must not load.
+from another device on the same network: the page must not load. **If it
+loads, stop. Do not create the admin login or go any further** until it no
+longer loads.
 
 ### Then create the login
 
@@ -138,7 +144,8 @@ Once two-factor is on, a password reset link alone cannot change the
 password: a code is needed first. (To be confirmed when the `/admin/mfa`
 screen exists.)
 
-1. Ask for a link on `http://localhost:5600/forgot-password`.
+1. Sign out first (your name at the top right, then **Sign out**), then ask
+   for a link on `http://localhost:5600/forgot-password`.
 2. Open the link from the mail catcher at `http://127.0.0.1:45324`, in the
    same browser. Do not save on the page it shows yet.
 3. Go to `http://localhost:5600/admin/mfa` and enter a code.
@@ -146,35 +153,60 @@ screen exists.)
 
 ## 6. A lost or stolen device, or both codes lost
 
-Do all of these, in this order. Use Studio's **SQL Editor** and replace
-`ADMIN_EMAIL` with the admin address in every statement.
+Do all of these, in this order. Run the SQL in Studio's **SQL Editor**, one
+block at a time.
 
-1. Switch the admin off, so that nobody can use the admin screens meanwhile:
+Once the app sends real email, secure the admin's mailbox before you start:
+change its password, turn on two-factor for it and sign it out everywhere.
+Whoever can read that mailbox can ask for a new password link.
+
+1. Find the admin's id. Replace `ADMIN_EMAIL` with the admin address:
+
+   ```sql
+   SELECT user_id, email, disabled_at
+   FROM public.platform_admins
+   WHERE email = 'ADMIN_EMAIL';
+   ```
+
+   It must show **one row**. If it shows none, **stop: nothing has been
+   switched off**. Check the spelling, in lower case, and run it again.
+
+   Copy the `user_id`. Put it in place of `ADMIN_ID` in every statement
+   below.
+2. Switch the admin off, so that nobody can use the admin screens meanwhile:
 
    ```sql
    UPDATE public.platform_admins
    SET disabled_at = now()
-   WHERE user_id = (SELECT id FROM auth.users WHERE email = 'ADMIN_EMAIL')
+   WHERE user_id = 'ADMIN_ID'
    RETURNING email, disabled_at;
    ```
 
    It must show **one row** with a time in `disabled_at`.
-2. End every signed-in session of the admin login:
+3. End every signed-in session of the admin login:
 
    ```sql
    DELETE FROM auth.sessions
-   WHERE user_id = (SELECT id FROM auth.users WHERE email = 'ADMIN_EMAIL')
+   WHERE user_id = 'ADMIN_ID'
    RETURNING id, created_at;
    ```
 
-3. Remove the lost codes. First list them:
+   Then cancel any password or sign-in link that is still waiting to be used:
 
    ```sql
-   SELECT f.id, f.friendly_name, f.factor_type, f.status, f.created_at
-   FROM auth.mfa_factors f
-   JOIN auth.users u ON u.id = f.user_id
-   WHERE u.email = 'ADMIN_EMAIL'
-   ORDER BY f.created_at;
+   DELETE FROM auth.one_time_tokens
+   WHERE user_id = 'ADMIN_ID'
+   RETURNING token_type, created_at;
+   ```
+
+   No rows is fine for either: there was nothing to remove.
+4. Remove the lost codes. First list them:
+
+   ```sql
+   SELECT id, friendly_name, factor_type, status, created_at
+   FROM auth.mfa_factors
+   WHERE user_id = 'ADMIN_ID'
+   ORDER BY created_at;
    ```
 
    Then run this once for each lost one, with its `id` in place of
@@ -183,49 +215,83 @@ Do all of these, in this order. Use Studio's **SQL Editor** and replace
 
    ```sql
    DELETE FROM auth.mfa_factors
-   WHERE id = 'FACTOR_ID'
-     AND user_id = (SELECT id FROM auth.users WHERE email = 'ADMIN_EMAIL')
+   WHERE id = 'FACTOR_ID' AND user_id = 'ADMIN_ID'
    RETURNING id, friendly_name;
    ```
 
-4. Change the password. A reset link cannot be used here (a code would be
-   needed, and the admin is switched off), so set it in SQL. Make a new long
-   password in your password manager, without a `'` character, put it in
-   place of `NEW_PASSWORD`, and run:
+5. Change the password. A reset link cannot be used here (a code would be
+   needed, and the admin is switched off). **Do not type the new password into
+   Studio**: Studio saves what you type to files in `supabase/snippets`. Use a
+   terminal instead.
+
+   Make a new long password in your password manager. Then in PowerShell:
+
+   ```powershell
+   docker exec -it supabase_db_fgito-wacrm psql -U postgres -d postgres
+   ```
+
+   At the `postgres=>` prompt, type this line and press Enter:
+
+   ```
+   \prompt 'New password: ' pw
+   ```
+
+   At `New password:`, paste the new password and press Enter. **It shows on
+   the screen**, so make sure nobody is watching and you are not sharing your
+   screen. Then paste this, with the admin's id in place of `ADMIN_ID`, and
+   press Enter. Leave `:'pw'` exactly as it is:
 
    ```sql
    UPDATE auth.users
-   SET encrypted_password = extensions.crypt('NEW_PASSWORD', extensions.gen_salt('bf', 10)),
+   SET encrypted_password = extensions.crypt(:'pw', extensions.gen_salt('bf', 10)),
        updated_at = now()
-   WHERE email = 'ADMIN_EMAIL'
+   WHERE id = 'ADMIN_ID'
    RETURNING email, updated_at;
    ```
 
-   It must show **one row**. Then delete the statement, with the password in
-   it, from the SQL editor, and do not save it.
-5. End the sessions again, in case someone signed in before the password
-   changed:
+   It must show **one row** and `UPDATE 1`. Type `\q` and press Enter, then
+   close the PowerShell window so that the password is no longer on screen.
+6. End the sessions and links again, in case someone signed in or asked for a
+   link before the password changed:
 
    ```sql
    DELETE FROM auth.sessions
-   WHERE user_id = (SELECT id FROM auth.users WHERE email = 'ADMIN_EMAIL')
+   WHERE user_id = 'ADMIN_ID'
    RETURNING id, created_at;
+   ```
+
+   ```sql
+   DELETE FROM auth.one_time_tokens
+   WHERE user_id = 'ADMIN_ID'
+   RETURNING token_type, created_at;
    ```
 
    Then **wait one full hour**. A session that was already open can keep
    working for that long.
-6. Switch the admin back on, and set up two-factor **at once** (the next
+7. List the codes again, because one may have been added since step 4:
+
+   ```sql
+   SELECT id, friendly_name, factor_type, status, created_at
+   FROM auth.mfa_factors
+   WHERE user_id = 'ADMIN_ID'
+   ORDER BY created_at;
+   ```
+
+   Delete every one that you did not keep, with the `DELETE` in step 4. Go on
+   only when the list shows nothing but the codes you kept (no rows if you
+   removed them all).
+8. Switch the admin back on, and set up two-factor **at once** (the next
    step), not later:
 
    ```sql
    UPDATE public.platform_admins
    SET disabled_at = NULL
-   WHERE user_id = (SELECT id FROM auth.users WHERE email = 'ADMIN_EMAIL')
+   WHERE user_id = 'ADMIN_ID'
    RETURNING email, disabled_at;
    ```
 
    It must show **one row** with `disabled_at` empty.
-7. Sign in with the new password and open `http://localhost:5600/admin/mfa`.
+9. Sign in with the new password and open `http://localhost:5600/admin/mfa`.
    If you kept a code, enter it and add a second one. If you removed both,
    set up two as in section 4. Then run the check in section 4, step 5: it
    must show exactly your two.

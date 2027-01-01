@@ -169,7 +169,8 @@ jobs:
             cat supabase/migrations/078_same_account_links.sql \
               supabase/migrations/079_cancelled_safety_actions.sql \
               supabase/migrations/080_policy_lock_and_key_hash.sql \
-              supabase/migrations/081_platform_admin.sql
+              supabase/migrations/081_platform_admin.sql \
+              supabase/migrations/082_platform_admin_fixes.sql
             cat <<'SQL'
           DO $$
           BEGIN
@@ -185,6 +186,14 @@ jobs:
             END IF;
             IF has_table_privilege('service_role', 'public.platform_admins', 'INSERT, UPDATE, DELETE') THEN
               RAISE EXCEPTION 'a second run let the server write platform_admins';
+            END IF;
+            IF has_table_privilege('service_role', 'public.platform_audit_log', 'UPDATE, DELETE, TRUNCATE')
+               OR has_table_privilege('service_role', 'public.plans', 'INSERT, UPDATE, DELETE, TRUNCATE') THEN
+              RAISE EXCEPTION 'a second run let the server change the audit log or the plans';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'admin_provision_account'
+                           AND prosrc LIKE '%owner_in_other_account%') THEN
+              RAISE EXCEPTION 'a second run put back an older admin_provision_account';
             END IF;
             RAISE NOTICE 'second run check passed';
           END

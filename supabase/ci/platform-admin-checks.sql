@@ -1,7 +1,7 @@
 -- Platform admin tables and functions (docs/SAAS_ARCHITECTURE.md section 6.2).
 --
--- The first two blocks only read. The rest runs in a transaction that is rolled
--- back.
+-- The blocks before BEGIN only read. The rest runs in a transaction that is
+-- rolled back.
 
 -- Browser roles get nothing, and the server role can only read the two tables.
 DO $$
@@ -67,6 +67,45 @@ BEGIN
   IF has_function_privilege('anon', 'public.is_platform_admin()', 'EXECUTE')
      OR NOT has_function_privilege('authenticated', 'public.is_platform_admin()', 'EXECUTE') THEN
     RAISE EXCEPTION 'is_platform_admin() must be for signed-in users, not visitors';
+  END IF;
+END
+$$;
+
+-- The server appends to the audit log and reads it, and only reads the price
+-- list (migration 082). REVOKE first matters: the database grants both itself.
+DO $$
+DECLARE
+  maintain CONSTANT text :=
+    CASE WHEN current_setting('server_version_num')::int >= 170000 THEN ', MAINTAIN' ELSE '' END;
+BEGIN
+  IF NOT has_table_privilege('service_role', 'public.platform_audit_log', 'SELECT')
+     OR NOT has_table_privilege('service_role', 'public.platform_audit_log', 'INSERT')
+     OR has_table_privilege('service_role', 'public.platform_audit_log',
+          'UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER' || maintain)
+     OR has_any_column_privilege('service_role', 'public.platform_audit_log', 'UPDATE, REFERENCES') THEN
+    RAISE EXCEPTION 'service_role must hold SELECT and INSERT and nothing else on platform_audit_log';
+  END IF;
+END
+$$;
+
+DO $$
+BEGIN
+  IF has_sequence_privilege('service_role', 'public.platform_audit_log_id_seq', 'USAGE, SELECT, UPDATE') THEN
+    RAISE EXCEPTION 'service_role holds a privilege on the audit log sequence';
+  END IF;
+END
+$$;
+
+DO $$
+DECLARE
+  maintain CONSTANT text :=
+    CASE WHEN current_setting('server_version_num')::int >= 170000 THEN ', MAINTAIN' ELSE '' END;
+BEGIN
+  IF NOT has_table_privilege('service_role', 'public.plans', 'SELECT')
+     OR has_table_privilege('service_role', 'public.plans',
+          'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER' || maintain)
+     OR has_any_column_privilege('service_role', 'public.plans', 'INSERT, UPDATE, REFERENCES') THEN
+    RAISE EXCEPTION 'service_role must hold SELECT and nothing else on plans';
   END IF;
 END
 $$;
@@ -193,6 +232,11 @@ BEGIN
   END LOOP;
 END
 $$;
+RESET ROLE;
+
+-- Appending needs no privilege on the sequence behind the id.
+SET LOCAL ROLE service_role;
+INSERT INTO public.platform_audit_log (actor, action) VALUES ('system', 'ci.server-append');
 RESET ROLE;
 
 -- Nobody but an enabled owner admin gets through any admin function.
@@ -501,13 +545,6 @@ BEGIN
     RAISE EXCEPTION 'an account with another member was not kept';
   END IF;
 
-  -- A member who owns no account has nothing in the way.
-  DELETE FROM public.accounts WHERE owner_user_id = v_c4;
-  IF public.discard_empty_pending_account(v_c4) IS NOT TRUE
-     OR NOT EXISTS (SELECT 1 FROM public.accounts WHERE id = v_account) THEN
-    RAISE EXCEPTION 'discarding a member touched another account';
-  END IF;
-
   UPDATE public.accounts SET status = 'created' WHERE owner_user_id = v_c5;
   IF public.discard_empty_pending_account(v_c5) IS NOT FALSE
      OR pg_temp.account_of(v_c5) IS NULL THEN
@@ -535,6 +572,151 @@ BEGIN
     RAISE EXCEPTION 'an admin login was deleted';
   EXCEPTION WHEN foreign_key_violation THEN NULL;
   END;
+END
+$$;
+
+-- Migration 082. d0 hosts a business; d1 to d7 are in the positions below.
+INSERT INTO auth.users (id, email)
+SELECT format('d%s000000-0000-4000-8000-000000000082', n)::uuid, format('member-%s@ci.test', n)
+FROM generate_series(0, 7) AS n;
+UPDATE public.platform_settings SET new_orgs_paused = false;
+
+-- A login that belongs to someone else's business is never discarded: deleting
+-- it would take the rows it made there with it.
+DO $$
+DECLARE
+  v_d1 CONSTANT uuid := 'd1000000-0000-4000-8000-000000000082';
+  v_host CONSTANT uuid := pg_temp.account_of('d0000000-0000-4000-8000-000000000082');
+BEGIN
+  UPDATE public.profiles SET account_id = v_host, account_role = 'agent' WHERE user_id = v_d1;
+  DELETE FROM public.accounts WHERE owner_user_id = v_d1;
+  INSERT INTO public.contacts (user_id, account_id, phone) VALUES (v_d1, v_host, '15550000821');
+  IF public.discard_empty_pending_account(v_d1) IS NOT FALSE THEN
+    RAISE EXCEPTION 'a current member who owns no account may be deleted';
+  END IF;
+END
+$$;
+
+DO $$
+DECLARE
+  v_d2 CONSTANT uuid := 'd2000000-0000-4000-8000-000000000082';
+  v_host CONSTANT uuid := pg_temp.account_of('d0000000-0000-4000-8000-000000000082');
+  v_discarded boolean;
+BEGIN
+  UPDATE public.profiles SET account_id = v_host, account_role = 'agent' WHERE user_id = v_d2;
+  v_discarded := public.discard_empty_pending_account(v_d2);
+  IF v_discarded IS NOT FALSE OR pg_temp.account_of(v_d2) IS NULL THEN
+    RAISE EXCEPTION 'a current member who still owns an empty account may be deleted';
+  END IF;
+END
+$$;
+
+-- A former member: back in an empty account of their own, but they have signed
+-- in, and the other business still holds what they made.
+DO $$
+DECLARE
+  v_d3 CONSTANT uuid := 'd3000000-0000-4000-8000-000000000082';
+  v_host CONSTANT uuid := pg_temp.account_of('d0000000-0000-4000-8000-000000000082');
+  v_discarded boolean;
+BEGIN
+  INSERT INTO public.contacts (user_id, account_id, phone) VALUES (v_d3, v_host, '15550000823');
+  UPDATE auth.users SET last_sign_in_at = now() WHERE id = v_d3;
+  v_discarded := public.discard_empty_pending_account(v_d3);
+  IF v_discarded IS NOT FALSE OR pg_temp.account_of(v_d3) IS NULL THEN
+    RAISE EXCEPTION 'a former member who has signed in may be deleted';
+  END IF;
+END
+$$;
+
+DO $$
+DECLARE
+  v_d4 CONSTANT uuid := 'd4000000-0000-4000-8000-000000000082';
+BEGIN
+  DELETE FROM public.accounts WHERE owner_user_id = v_d4;
+  UPDATE auth.users SET last_sign_in_at = now() WHERE id = v_d4;
+  IF public.discard_empty_pending_account(v_d4) IS NOT FALSE THEN
+    RAISE EXCEPTION 'a login that has signed in may be deleted';
+  END IF;
+
+  -- Never signed in, and nothing anywhere: nothing is in the way.
+  UPDATE auth.users SET last_sign_in_at = NULL WHERE id = v_d4;
+  IF public.discard_empty_pending_account(v_d4) IS NOT TRUE THEN
+    RAISE EXCEPTION 'a login with nothing was kept';
+  END IF;
+END
+$$;
+
+DO $$
+BEGIN
+  IF public.discard_empty_pending_account(gen_random_uuid()) IS NOT FALSE
+     OR public.discard_empty_pending_account(NULL) IS NOT FALSE THEN
+    RAISE EXCEPTION 'a login that does not exist may be deleted';
+  END IF;
+END
+$$;
+
+-- An organization is only made for a login that owns it alone.
+DO $$
+DECLARE
+  v_admin CONSTANT uuid := 'ad000000-0000-4000-8000-000000000081';
+  v_d1 CONSTANT uuid := 'd1000000-0000-4000-8000-000000000082';  -- member, owns nothing
+  v_d2 CONSTANT uuid := 'd2000000-0000-4000-8000-000000000082';  -- owns one, sits in another
+  v_d5 CONSTANT uuid := 'd5000000-0000-4000-8000-000000000082';  -- owns one with a second member
+  v_d7 CONSTANT uuid := 'd7000000-0000-4000-8000-000000000082';  -- owns one, is not its owner role
+  v_before jsonb;
+  v_user uuid;
+BEGIN
+  UPDATE public.profiles SET account_id = pg_temp.account_of(v_d5), account_role = 'agent'
+  WHERE user_id = 'd6000000-0000-4000-8000-000000000082';
+  UPDATE public.profiles SET account_role = 'admin' WHERE user_id = v_d7;
+
+  SELECT jsonb_build_array(
+      (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM public.accounts a),
+      (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.user_id) FROM public.profiles p),
+      (SELECT count(*) FROM public.platform_audit_log))
+    INTO v_before;
+
+  FOREACH v_user IN ARRAY ARRAY[v_d1, v_d2, v_d5, v_d7] LOOP
+    PERFORM pg_temp.refused(
+      pg_temp.provision(v_admin, v_user, 'ci-other-' || left(v_user::text, 2)),
+      'owner_in_other_account');
+  END LOOP;
+
+  IF v_before IS DISTINCT FROM jsonb_build_array(
+      (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM public.accounts a),
+      (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.user_id) FROM public.profiles p),
+      (SELECT count(*) FROM public.platform_audit_log)) THEN
+    RAISE EXCEPTION 'a refused creation changed something';
+  END IF;
+END
+$$;
+
+-- Overrides and features are always objects.
+DO $$
+DECLARE
+  v_admin CONSTANT uuid := 'ad000000-0000-4000-8000-000000000081';
+  v_account CONSTANT uuid := current_setting('ci.account')::uuid;
+  v_before jsonb;
+  v_field text;
+  v_value text;
+BEGIN
+  SELECT to_jsonb(a) INTO STRICT v_before FROM public.accounts a WHERE a.id = v_account;
+  FOREACH v_field IN ARRAY ARRAY['limit_overrides', 'features'] LOOP
+    FOREACH v_value IN ARRAY ARRAY['[]', '"x"', '5', 'true', 'null'] LOOP
+      PERFORM pg_temp.refused(format(
+        'SELECT public.admin_update_account(%L, %L, %L, NULL, NULL)', v_admin, v_account,
+        format('{"name":"x","%s":%s}', v_field, v_value)),
+        format('field_not_allowed: %s%%', v_field));
+    END LOOP;
+  END LOOP;
+  IF (SELECT to_jsonb(a) FROM public.accounts a WHERE a.id = v_account) IS DISTINCT FROM v_before THEN
+    RAISE EXCEPTION 'a refused update changed the account';
+  END IF;
+
+  PERFORM public.admin_update_account(v_admin, v_account, '{"features":{"ai":true}}', NULL, NULL);
+  IF (SELECT features FROM public.accounts WHERE id = v_account) IS DISTINCT FROM '{"ai":true}'::jsonb THEN
+    RAISE EXCEPTION 'features given as an object were not saved';
+  END IF;
 END
 $$;
 

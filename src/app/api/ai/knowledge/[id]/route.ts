@@ -9,6 +9,7 @@ import { loadEmbeddingsKey } from '@/lib/ai/config'
 import { ingestDocument, type IngestResult } from '@/lib/ai/knowledge'
 import { AiError } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -28,7 +29,7 @@ export async function GET(_request: Request, { params }: Params) {
       .eq('id', id)
       .maybeSingle()
     if (error) {
-      console.error('[ai/knowledge/[id] GET] error:', error)
+      console.error('[ai/knowledge/[id] GET] error:', error?.code)
       return NextResponse.json({ error: t('ai.knowledge.loadDocFailed') }, { status: 500 })
     }
     if (!data) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
@@ -74,7 +75,7 @@ export async function PATCH(request: Request, { params }: Params) {
       .select('id')
       .maybeSingle()
     if (error) {
-      console.error('[ai/knowledge/[id] PATCH] error:', error)
+      console.error('[ai/knowledge/[id] PATCH] error:', error?.code)
       return NextResponse.json({ error: t('ai.knowledge.updateDocFailed') }, { status: 500 })
     }
     if (!updated) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
@@ -86,7 +87,7 @@ export async function PATCH(request: Request, { params }: Params) {
         ingest = await ingestDocument(supabase, accountId, { embeddingsApiKey }, id, content)
       } catch (err) {
         const message = err instanceof AiError ? err.message : t('ai.knowledge.indexingFailed')
-        console.error('[ai/knowledge/[id] PATCH] ingest error:', err)
+        console.error('[ai/knowledge/[id] PATCH] ingest error:', errorForLog(err))
         return NextResponse.json(
           {
             success: true,
@@ -137,7 +138,7 @@ export async function DELETE(_request: Request, { params }: Params) {
       .select('id')
       .maybeSingle()
     if (error) {
-      console.error('[ai/knowledge/[id] DELETE] error:', error)
+      console.error('[ai/knowledge/[id] DELETE] error:', error?.code)
       return NextResponse.json({ error: t('ai.knowledge.deleteDocFailed') }, { status: 500 })
     }
     if (!deleted) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })

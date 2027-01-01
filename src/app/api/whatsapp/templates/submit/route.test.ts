@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { UserFacingError } from '@/lib/errors'
 
 type Write = {
   kind: 'insert' | 'update'
@@ -164,7 +165,7 @@ describe('POST /api/whatsapp/templates/submit', () => {
   it('records a Meta rejection on the existing draft only while it is still unlinked', async () => {
     vi.stubEnv('WHATSAPP_TEMPLATES_DRY_RUN', 'false')
     existingTemplate = { id: 'tpl-draft', status: 'DRAFT', meta_template_id: null }
-    submitMessageTemplate.mockRejectedValue(new Error('Meta said no'))
+    submitMessageTemplate.mockRejectedValue(new UserFacingError('Meta said no'))
 
     const res = await submit()
 
@@ -182,7 +183,7 @@ describe('POST /api/whatsapp/templates/submit', () => {
 
   it('records a Meta rejection of a brand-new template as an inserted draft', async () => {
     vi.stubEnv('WHATSAPP_TEMPLATES_DRY_RUN', 'false')
-    submitMessageTemplate.mockRejectedValue(new Error('Meta said no'))
+    submitMessageTemplate.mockRejectedValue(new UserFacingError('Meta said no'))
 
     const res = await submit()
 

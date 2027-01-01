@@ -21,6 +21,7 @@ import {
   templatePayloadColumns,
 } from '@/lib/whatsapp/template-route-helpers'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog, publicErrorText } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -131,7 +132,7 @@ export async function PATCH(request: Request, context: TemplateIdContext) {
       validateTemplatePayload(payload)
     } catch (e) {
       return NextResponse.json(
-        { error: e instanceof Error ? e.message : t('templates.validationFailed') },
+        { error: publicErrorText(e, t('templates.validationFailed')) },
         { status: 400 },
       )
     }
@@ -165,7 +166,7 @@ export async function PATCH(request: Request, context: TemplateIdContext) {
         await ensureMediaHeaderHandle(payload, accessToken, accountId)
       } catch (e) {
         return NextResponse.json(
-          { error: e instanceof Error ? e.message : t('templates.headerUploadFailed') },
+          { error: publicErrorText(e, t('templates.headerUploadFailed')) },
           { status: 400 },
         )
       }
@@ -179,7 +180,7 @@ export async function PATCH(request: Request, context: TemplateIdContext) {
           category: categoryChanged ? metaPayload.category : undefined,
         })
       } catch (e) {
-        const message = e instanceof Error ? e.message : t('templates.metaEditFailed')
+        const message = publicErrorText(e, t('templates.metaEditFailed'))
         await supabase
           .from('message_templates')
           .update({
@@ -227,7 +228,7 @@ export async function PATCH(request: Request, context: TemplateIdContext) {
     if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
       return toErrorResponse(error)
     }
-    console.error('Error editing template:', error)
+    console.error('Error editing template:', errorForLog(error))
     return NextResponse.json(
       {
         error: t('templates.editFailed'),
@@ -278,7 +279,7 @@ export async function DELETE(_request: Request, context: TemplateIdContext) {
           metaTemplateId: existing.meta_template_id,
         })
       } catch (e) {
-        const message = e instanceof Error ? e.message : t('templates.metaDeleteFailed')
+        const message = publicErrorText(e, t('templates.metaDeleteFailed'))
         return NextResponse.json({ error: message }, { status: 502 })
       }
     }
@@ -303,7 +304,7 @@ export async function DELETE(_request: Request, context: TemplateIdContext) {
     if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
       return toErrorResponse(error)
     }
-    console.error('Error deleting template:', error)
+    console.error('Error deleting template:', errorForLog(error))
     return NextResponse.json(
       {
         error: t('templates.deleteFailed'),

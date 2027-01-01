@@ -62,6 +62,8 @@ import {
   AUTO_ADVANCING_NODE_TYPES,
   MAX_NODES_PER_ADVANCE,
 } from "./types";
+import { UserFacingError, errorForLog, publicErrorText } from "@/lib/errors";
+import { getT } from "@/lib/i18n/translate";
 
 // ============================================================
 // Pure helpers — extracted so engine.test.ts can exercise them
@@ -259,7 +261,7 @@ async function loadFlow(
     .select("*")
     .eq("id", flowId)
     .maybeSingle();
-  if (error) throw new Error(`loadFlow failed: ${error.message}`);
+  if (error) throw new Error(`loadFlow failed: ${error.code}`);
   return (data as FlowRow | null) ?? null;
 }
 
@@ -276,12 +278,20 @@ async function loadAllNodes(
     .from("flow_nodes")
     .select("*")
     .eq("flow_id", flowId);
-  if (error) throw new Error(`loadAllNodes failed: ${error.message}`);
+  if (error) throw new Error(`loadAllNodes failed: ${error.code}`);
   const map = new Map<string, FlowNodeRow>();
   for (const row of (data ?? []) as FlowNodeRow[]) {
     map.set(row.node_key, row);
   }
   return map;
+}
+
+const tFailure = getT("Validation.automations");
+
+/** What a failed node records, where every member of the account reads it. */
+function failureDetail(err: unknown): string {
+  console.error("[flows] node failed:", errorForLog(err));
+  return publicErrorText(err, tFailure("stepFailed"));
 }
 
 async function logEvent(
@@ -552,7 +562,9 @@ async function evaluateConditionNode(
     const ALLOWED = ["name", "email", "phone", "company"] as const;
     type AllowedField = (typeof ALLOWED)[number];
     if (!ALLOWED.includes(cfg.subject_key as AllowedField)) {
-      throw new Error(`unsupported contact_field: ${cfg.subject_key}`);
+      throw new UserFacingError(
+        `unsupported contact_field: ${cfg.subject_key}`,
+      );
     }
     const { data } = await db
       .from("contacts")
@@ -672,7 +684,7 @@ async function advanceFromNodeKey(
       } catch (err) {
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_text_failed",
-          detail: err instanceof Error ? err.message : String(err),
+          detail: failureDetail(err),
         });
         await endRun(db, run.id, "failed", "send_text_failed");
         return { outcome: "completed" };
@@ -703,7 +715,7 @@ async function advanceFromNodeKey(
       } catch (err) {
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_media_failed",
-          detail: err instanceof Error ? err.message : String(err),
+          detail: failureDetail(err),
         });
         await endRun(db, run.id, "failed", "send_media_failed");
         return { outcome: "completed" };
@@ -741,7 +753,7 @@ async function advanceFromNodeKey(
       } catch (err) {
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "collect_input_prompt_failed",
-          detail: err instanceof Error ? err.message : String(err),
+          detail: failureDetail(err),
         });
         await endRun(db, run.id, "failed", "collect_input_prompt_failed");
         return { outcome: "completed" };
@@ -769,7 +781,7 @@ async function advanceFromNodeKey(
       } catch (err) {
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "condition_evaluation_failed",
-          detail: err instanceof Error ? err.message : String(err),
+          detail: failureDetail(err),
         });
         await endRun(db, run.id, "failed", "condition_evaluation_failed");
         return { outcome: "completed" };
@@ -808,7 +820,7 @@ async function advanceFromNodeKey(
         // strand the customer mid-flow.
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "set_tag_failed",
-          detail: err instanceof Error ? err.message : String(err),
+          detail: failureDetail(err),
         });
       }
       currentKey = cfg.next_node_key;
@@ -827,7 +839,7 @@ async function advanceFromNodeKey(
       } catch (err) {
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_buttons_failed",
-          detail: err instanceof Error ? err.message : String(err),
+          detail: failureDetail(err),
         });
         await endRun(db, run.id, "failed", "send_buttons_failed");
         return { outcome: "completed" };
@@ -852,7 +864,7 @@ async function advanceFromNodeKey(
       } catch (err) {
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_list_failed",
-          detail: err instanceof Error ? err.message : String(err),
+          detail: failureDetail(err),
         });
         await endRun(db, run.id, "failed", "send_list_failed");
         return { outcome: "completed" };
@@ -1056,7 +1068,7 @@ export async function dispatchInboundToFlows(
   } catch (err) {
     console.error(
       "[flows] dispatchInboundToFlows threw:",
-      err instanceof Error ? err.message : err,
+      errorForLog(err),
     );
     if (ownedRunId) {
       return { consumed: true, flow_run_id: ownedRunId, outcome: "run_error" };
@@ -1191,7 +1203,7 @@ async function handleReplyForActiveRun(
     } catch (err) {
       await logEvent(db, run.id, "error", currentNode.node_key, {
         reason: "reprompt_send_failed",
-        detail: err instanceof Error ? err.message : String(err),
+        detail: failureDetail(err),
       });
     }
     return { consumed: true, flow_run_id: run.id, outcome: "fallback_fired" };
@@ -1282,11 +1294,10 @@ async function startNewRun(
     .maybeSingle();
   if (insErr) {
     // 23505 = unique_violation → another webhook is starting the run.
-    const msg = insErr.message ?? "";
-    if (msg.includes("23505") || msg.includes("duplicate key")) {
+    if (insErr.code === "23505") {
       return { consumed: true, outcome: "duplicate_inbound_ignored" };
     }
-    console.error("[flows] startNewRun insert error:", insErr.message);
+    console.error("[flows] startNewRun insert error:", insErr?.code);
     return { consumed: false, outcome: "no_match" };
   }
   const run = inserted as FlowRunRow;

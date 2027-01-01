@@ -48,7 +48,7 @@ export async function applyBroadcastRecipientStatus(
     .eq('broadcasts.account_id', accountId);
 
   if (lookupError) {
-    console.error('Error finding broadcast recipient for status:', lookupError);
+    console.error('Error finding broadcast recipient for status:', lookupError?.code);
     return 'error';
   }
   if (!owned || owned.length === 0) return 'skipped';
@@ -64,7 +64,7 @@ export async function applyBroadcastRecipientStatus(
     .select('id');
 
   if (error) {
-    console.error('Error updating broadcast recipient status:', error);
+    console.error('Error updating broadcast recipient status:', error?.code);
     return 'error';
   }
   return data && data.length > 0 ? 'updated' : 'skipped';
@@ -103,7 +103,7 @@ export async function flagBroadcastReply(
     .limit(1);
 
   if (error) {
-    console.error('Error fetching latest broadcast recipient:', error);
+    console.error('Error fetching latest broadcast recipient:', error?.code);
     return 'error';
   }
   const latest = (rows?.[0] ?? null) as LatestBroadcastRecipient | null;
@@ -117,7 +117,7 @@ export async function flagBroadcastReply(
     .select('id');
 
   if (updateError) {
-    console.error('Error marking broadcast recipient replied:', updateError);
+    console.error('Error marking broadcast recipient replied:', updateError?.code);
     return 'error';
   }
   return updated && updated.length > 0 ? 'updated' : 'skipped';

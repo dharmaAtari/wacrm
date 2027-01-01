@@ -1,5 +1,6 @@
 import { AiError, type AiUsage, type ChatMessage } from '../types'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog } from '@/lib/errors'
 
 const t = getT('LibErrors')
 
@@ -49,7 +50,7 @@ export function toNetworkError(err: unknown): AiError {
       status: 504,
     })
   }
-  console.error('[ai] provider request failed:', err instanceof Error ? err.message : err)
+  console.error('[ai] provider request failed:', errorForLog(err))
   return new AiError(t('ai.unreachable'), {
     code: 'network_error',
     status: 502,

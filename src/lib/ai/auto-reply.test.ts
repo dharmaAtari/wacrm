@@ -279,7 +279,7 @@ describe('dispatchInboundToAiReply — typing indicator', () => {
     )
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('typing indicator failed'),
-      expect.any(Error),
+      'Error',
     )
     warn.mockRestore()
   })

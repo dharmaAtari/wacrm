@@ -3,6 +3,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { resolveTimeZone, zonedDayKey, zonedDayStart, zonedLastNDayKeys } from '@/lib/ai/usage-days'
 import { fetchPagesUpTo } from '@/lib/supabase/paged-query'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -68,7 +69,7 @@ export async function GET(request: Request) {
         MAX_ROWS + 1,
       )
     } catch (error) {
-      console.error('[ai/usage GET] fetch error:', error)
+      console.error('[ai/usage GET] fetch error:', errorForLog(error))
       return NextResponse.json(
         { error: t('ai.loadUsageFailed') },
         { status: 500 },

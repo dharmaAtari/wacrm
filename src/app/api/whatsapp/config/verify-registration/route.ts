@@ -8,6 +8,7 @@ import {
 } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
+import { publicErrorText } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -104,7 +105,7 @@ export async function GET() {
     checks.phone_metadata_ok = true
   } catch (err) {
     errors.push(
-      t('whatsappConfig.phoneCheckFailed', { message: err instanceof Error ? err.message : String(err) }),
+      t('whatsappConfig.phoneCheckFailed', { message: publicErrorText(err, t('common.unknownError')) }),
     )
   }
 
@@ -127,7 +128,7 @@ export async function GET() {
       }
     } catch (err) {
       errors.push(
-        t('whatsappConfig.wabaCheckFailed', { message: err instanceof Error ? err.message : String(err) }),
+        t('whatsappConfig.wabaCheckFailed', { message: publicErrorText(err, t('common.unknownError')) }),
       )
     }
   } else {

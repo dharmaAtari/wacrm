@@ -40,6 +40,7 @@ import {
   isNamedVariable,
 } from './template-validators';
 import { getT } from '@/lib/i18n/translate';
+import { UserFacingError } from '@/lib/errors'
 
 const t = getT('Validation.templates');
 
@@ -97,7 +98,7 @@ function buildHeaderComponent(
     if (!key) return null;
     const value = params.headerText;
     if (!value || !value.trim()) {
-      throw new Error(
+      throw new UserFacingError(
         t('headerTextValueRequired', { var: `{{${key}}}` }),
       );
     }
@@ -119,7 +120,7 @@ function buildHeaderComponent(
   const link = params.headerMediaUrl ?? template.header_media_url;
   const id = params.headerMediaId;
   if (!link && !id) {
-    throw new Error(
+    throw new UserFacingError(
       t('mediaHeaderSendSource', { type: headerType }),
     );
   }
@@ -145,7 +146,7 @@ function buildBodyComponent(
   const body = params.body ?? [];
   if (varCount === 0 && body.length === 0) return null;
   if (body.length < varCount) {
-    throw new Error(
+    throw new UserFacingError(
       t('bodyValuesMissing', { count: varCount, got: body.length }),
     );
   }
@@ -195,7 +196,7 @@ function buildButtonComponent(
       // Each URL button is its own component with sub_type=url and
       // the button's index in the template's buttons array.
       if (!override || !override.trim()) {
-        throw new Error(
+        throw new UserFacingError(
           t('urlButtonParamRequired', { n: index + 1, var: '{{1}}', index }),
         );
       }

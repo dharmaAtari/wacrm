@@ -38,7 +38,7 @@ function rpcErrorToResponse(err: PostgrestError): NextResponse {
   if (err.code === "22023") {
     return NextResponse.json({ error: err.message }, { status: 400 });
   }
-  console.error("[transfer-ownership] unexpected RPC error:", err);
+  console.error("[transfer-ownership] unexpected RPC error:", err?.code);
   return NextResponse.json(
     { error: t('account.transferFailed') },
     { status: 500 },

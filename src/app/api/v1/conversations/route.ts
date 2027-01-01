@@ -50,7 +50,7 @@ export async function GET(request: Request) {
 
     const { data, error } = await query;
     if (error) {
-      console.error('[api/v1/conversations] list error:', error);
+      console.error('[api/v1/conversations] list error:', error?.code);
       return fail('internal', 'Failed to list conversations', 500);
     }
 

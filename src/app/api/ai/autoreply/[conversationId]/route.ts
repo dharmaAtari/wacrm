@@ -55,7 +55,7 @@ export async function POST(request: Request, { params }: Params) {
       .eq('account_id', accountId)
       .maybeSingle()
     if (convErr) {
-      console.error('[ai/autoreply] conversation lookup error:', convErr)
+      console.error('[ai/autoreply] conversation lookup error:', convErr?.code)
       return NextResponse.json(
         { error: t('common.failedToLoadConversation') },
         { status: 500 },
@@ -92,7 +92,7 @@ export async function POST(request: Request, { params }: Params) {
       .eq('id', conversationId)
       .eq('account_id', accountId)
     if (upErr) {
-      console.error('[ai/autoreply] update error:', upErr)
+      console.error('[ai/autoreply] update error:', upErr?.code)
       return NextResponse.json(
         { error: t('ai.updateConversationFailed') },
         { status: 500 },

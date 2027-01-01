@@ -192,13 +192,28 @@ describe("explainMetaError — fallbacks", () => {
     expect(x.code).toBeNull();
     expect(x.fbtraceId).toBeNull();
     expect(x.summary).toMatch(/Could not reach the Meta Graph API/);
-    expect(x.summary).toMatch(/fetch failed/);
+    expect(x.summary).not.toMatch(/fetch failed/);
+    expect(x.metaMessage).toBe("TypeError");
   });
 
   it("handles a non-Error throw", () => {
     const x = explainMetaError("boom", "register");
-    expect(x.metaMessage).toBe("boom");
+    expect(x.metaMessage).toBe("string");
     expect(x.step).toBe("register");
+  });
+});
+
+describe("explainMetaError — errors that are not Meta's", () => {
+  it("does not repeat what the error quotes, even with a code on it", () => {
+    const error = Object.assign(
+      new TypeError('Invalid character in header "Bearer FAKE-TOKEN"'),
+      { code: "ERR_INVALID_CHAR" },
+    );
+
+    const x = explainMetaError(error, "verify_number");
+
+    expect(JSON.stringify(x)).not.toContain("FAKE-TOKEN");
+    expect(x.side).toBe("meta");
   });
 });
 

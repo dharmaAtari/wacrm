@@ -113,3 +113,13 @@ describe('POST /api/ai/test stored key reuse', () => {
     ])
   })
 })
+
+describe('POST /api/ai/test key characters', () => {
+  it.each(['sk-a\nb', 'sk-a\0b'])('refuses %j without calling the provider', async (key) => {
+    const res = await post({ provider: 'openai', model: 'm', api_key: key })
+
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(res.body)).not.toContain('sk-a')
+    expect(h.validateCalls).toEqual([])
+  })
+})

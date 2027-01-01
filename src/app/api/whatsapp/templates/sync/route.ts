@@ -12,6 +12,7 @@ import {
   requireTemplateAdmin,
 } from '@/lib/whatsapp/template-route-helpers'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -291,7 +292,7 @@ export async function POST() {
     ) {
       return toErrorResponse(error)
     }
-    console.error('Error syncing WhatsApp templates:', error)
+    console.error('Error syncing WhatsApp templates:', errorForLog(error))
     return NextResponse.json(
       {
         error: t('templates.syncFailed'),

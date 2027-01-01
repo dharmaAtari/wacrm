@@ -30,7 +30,7 @@ export async function GET(
       .maybeSingle();
 
     if (error) {
-      console.error('[api/v1/conversations] read error:', error);
+      console.error('[api/v1/conversations] read error:', error?.code);
       return fail('internal', 'Failed to read conversation', 500);
     }
     if (!data) return fail('not_found', 'Conversation not found', 404);

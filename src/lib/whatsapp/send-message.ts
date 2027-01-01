@@ -49,6 +49,10 @@ import {
   templateContentText,
   templateHeaderMediaUrl,
 } from '@/lib/whatsapp/template-body';
+import { UserFacingError, errorForLog, publicErrorText } from '@/lib/errors'
+import { getT } from '@/lib/i18n/translate'
+
+const tSend = getT('LibErrors.send');
 
 export const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const;
 export const VALID_MESSAGE_TYPES = [
@@ -63,7 +67,7 @@ export const VALID_MESSAGE_TYPES = [
  * Callers map it to their own response shape (`toErrorResponse` for
  * the dashboard route, the v1 envelope for the public endpoint).
  */
-export class SendMessageError extends Error {
+export class SendMessageError extends UserFacingError {
   readonly code: string;
   readonly status: number;
   constructor(code: string, message: string, status: number) {
@@ -429,8 +433,7 @@ export async function sendMessageToConversation(
         lastError = null;
         break;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        if (!isRecipientNotAllowedError(message)) {
+        if (!isRecipientNotAllowedError(publicErrorText(err, ''))) {
           throw err;
         }
         lastError = err;
@@ -442,9 +445,11 @@ export async function sendMessageToConversation(
 
     if (lastError) throw lastError;
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Unknown Meta API error';
-    console.error('[send-message] Meta send failed for all variants:', message);
+    console.error(
+      '[send-message] Meta send failed for all variants:',
+      errorForLog(err)
+    );
+    const message = publicErrorText(err, tSend('requestFailed'));
     throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502);
   }
 
@@ -503,7 +508,7 @@ export async function sendMessageToConversation(
     .single();
 
   if (msgError) {
-    console.error('[send-message] error inserting sent message:', msgError);
+    console.error('[send-message] error inserting sent message:', msgError?.code);
     throw new SendMessageError(
       'db_error',
       'Message sent to Meta but failed to save to DB',
@@ -547,7 +552,7 @@ export async function sendMessageToConversation(
   } catch (err) {
     console.error(
       '[flows] pause-on-agent-send threw:',
-      err instanceof Error ? err.message : err
+      errorForLog(err)
     );
   }
 

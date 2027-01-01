@@ -13,6 +13,7 @@ import {
 } from '@/lib/flows/meta-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
+import { errorForLog } from '@/lib/errors'
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -208,7 +209,7 @@ export async function dispatchInboundToAiReply(
       // deploy issue — e.g. `claim_ai_reply_slot` not EXECUTE-able by the
       // service role, or the migration not applied. Log it loudly: a
       // silent return makes "auto-reply never fires" undiagnosable.
-      console.error('[ai auto-reply] claim_ai_reply_slot failed:', claimErr)
+      console.error('[ai auto-reply] claim_ai_reply_slot failed:', claimErr?.code)
       return
     }
     if (claimed !== true) return
@@ -222,7 +223,7 @@ export async function dispatchInboundToAiReply(
       aiGenerated: true,
     })
   } catch (err) {
-    console.error('[ai auto-reply] dispatch failed:', err)
+    console.error('[ai auto-reply] dispatch failed:', errorForLog(err))
   }
 }
 
@@ -263,6 +264,6 @@ async function showTypingIndicator(
       messageId: inboundMessageId,
     })
   } catch (err) {
-    console.warn('[ai auto-reply] typing indicator failed (continuing):', err)
+    console.warn('[ai auto-reply] typing indicator failed (continuing):', errorForLog(err))
   }
 }

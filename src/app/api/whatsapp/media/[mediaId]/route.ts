@@ -7,6 +7,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { getT } from '@/lib/i18n/translate'
 import { mediaProxyHeaders } from '@/lib/media/proxy-response-headers'
 import { isMetaMediaId } from '@/lib/whatsapp/meta-media-url'
+import { errorForLog } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -69,7 +70,7 @@ export async function GET(
 
     return new Response(stream, { status: 200, headers })
   } catch (error) {
-    console.error('Error in WhatsApp media GET:', error)
+    console.error('Error in WhatsApp media GET:', errorForLog(error))
     return NextResponse.json(
       { error: t('media.fetchFailed') },
       { status: 500 }

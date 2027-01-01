@@ -2,6 +2,7 @@ import { downloadMedia } from "./meta-api";
 import { extensionForMime } from "@/lib/media/filename";
 import { buildMediaPath, MEDIA_MAX_BYTES } from "@/lib/storage/upload-media";
 import { mediaProxyUrl } from "@/lib/storage/media-ref";
+import { errorForLog } from '@/lib/errors'
 
 /**
  * Copies inbound WhatsApp media into the `chat-media` bucket so it
@@ -230,7 +231,7 @@ export async function mirrorInboundMedia(
   } catch (error) {
     console.warn(
       `[mirror-media] could not mirror ${mediaId}:`,
-      error instanceof Error ? error.message : error,
+      errorForLog(error),
     );
     return null;
   }

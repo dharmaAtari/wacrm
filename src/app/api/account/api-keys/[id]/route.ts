@@ -53,7 +53,7 @@ export async function DELETE(
       .maybeSingle();
 
     if (error) {
-      console.error('[DELETE /api/account/api-keys/[id]] error:', error);
+      console.error('[DELETE /api/account/api-keys/[id]] error:', error?.code);
       return NextResponse.json(
         { error: t('account.apiKeys.revokeFailed') },
         { status: 500 }

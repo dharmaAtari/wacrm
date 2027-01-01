@@ -8,6 +8,7 @@ import { AiError, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog, hasControlCharacter } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -48,6 +49,12 @@ export async function POST(request: Request) {
     let existing: { api_key: string; provider: AiProvider; base_url: string | null } | null = null
 
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
+    if (hasControlCharacter(rawKey)) {
+      return NextResponse.json(
+        { error: t('ai.keyInvalidCharacters') },
+        { status: 400 },
+      )
+    }
     let apiKeyPlain = rawKey
     if (!apiKeyPlain || provider === 'openai_compatible') {
       const { data } = await supabaseAdmin()
@@ -110,7 +117,7 @@ export async function POST(request: Request) {
           { status: 400 },
         )
       }
-      console.error('[ai/test] validation error:', err)
+      console.error('[ai/test] validation error:', errorForLog(err))
       return NextResponse.json(
         { error: t('ai.validateFailed') },
         { status: 400 },

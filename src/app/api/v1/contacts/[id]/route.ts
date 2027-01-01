@@ -75,7 +75,7 @@ export async function PATCH(
         .eq('id', id)
         .eq('account_id', ctx.accountId);
       if (error) {
-        console.error('[api/v1/contacts] update error:', error);
+        console.error('[api/v1/contacts] update error:', error?.code);
         return fail('internal', 'Failed to update contact', 500);
       }
     }

@@ -39,7 +39,7 @@ export async function POST() {
       if (error.code === "42501") {
         return NextResponse.json({ error: error.message }, { status: 403 });
       }
-      console.error("[POST /api/account/leave] unexpected RPC error:", error);
+      console.error("[POST /api/account/leave] unexpected RPC error:", error?.code);
       return NextResponse.json(
         { error: t("account.leave.failed") },
         { status: 500 },

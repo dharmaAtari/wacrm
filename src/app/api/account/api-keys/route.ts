@@ -58,7 +58,7 @@ export async function GET() {
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('[GET /api/account/api-keys] fetch error:', error);
+      console.error('[GET /api/account/api-keys] fetch error:', error?.code);
       return NextResponse.json(
         { error: t('account.apiKeys.loadFailed') },
         { status: 500 }
@@ -141,7 +141,7 @@ export async function POST(request: Request) {
       .single();
 
     if (error || !data) {
-      console.error('[POST /api/account/api-keys] insert error:', error);
+      console.error('[POST /api/account/api-keys] insert error:', error?.code);
       return NextResponse.json(
         { error: t('account.apiKeys.createFailed') },
         { status: 500 }

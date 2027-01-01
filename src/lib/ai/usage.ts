@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AiProvider, AiUsage } from './types'
+import { errorForLog } from '@/lib/errors'
 
 export interface LogAiUsageArgs {
   accountId: string
@@ -43,9 +44,9 @@ export async function logAiUsage(
       total_tokens: args.usage.totalTokens,
     })
     if (error) {
-      console.error('[ai usage] log insert failed:', error)
+      console.error('[ai usage] log insert failed:', error?.code)
     }
   } catch (err) {
-    console.error('[ai usage] log insert threw:', err)
+    console.error('[ai usage] log insert threw:', errorForLog(err))
   }
 }

@@ -2661,9 +2661,11 @@
       "noWhatsAppAddress": "contact has no usable WhatsApp address (phone: {phone})",
       "none": "none",
       "notConfigured": "WhatsApp not configured for this account",
-      "dbInsertFailed": "sent to Meta but DB insert failed: {message}",
-      "conversationLookupFailed": "conversation lookup failed: {message}",
-      "conversationNotFound": "conversation not found for this account"
+      "dbInsertFailed": "sent to Meta but DB insert failed",
+      "conversationLookupFailed": "conversation lookup failed",
+      "conversationNotFound": "conversation not found for this account",
+      "requestFailed": "the request to WhatsApp failed",
+      "metaUnreachable": "Could not reach the Meta Graph API. Check that this server has outbound internet access to graph.facebook.com and try again."
     },
     "engine": {
       "needsContact": "{step} needs a contact",
@@ -2674,11 +2676,11 @@
       "needsUrl": "send_webhook needs url",
       "pausedWhileWaitingForReply": "automation paused while waiting for reply",
       "noReplyWithin24h": "no reply within 24h",
-      "parkForReplyFailed": "could not park for reply: {message}",
+      "parkForReplyFailed": "could not park for reply",
       "pausedWhileWaiting": "automation paused while waiting",
       "stepRemovedWhileWaiting": "the step this run was waiting at was removed or moved out of its branch",
       "stepCycle": "automation steps form a loop",
-      "scheduleWaitFailed": "could not schedule the wait: {message}",
+      "scheduleWaitFailed": "could not schedule the wait",
       "supersededByNewerRun": "superseded by a newer run of this automation for the same contact",
       "destinationNotAllowed": "send_webhook: destination not allowed",
       "webhookStatus": "webhook returned {status}",
@@ -2749,6 +2751,7 @@
     },
     "automations": {
       "needsStep": "active automations need at least one step",
+      "stepFailed": "the step could not be completed",
       "messageTextRequired": "message text is required",
       "templateNameRequired": "template name is required",
       "tagRequired": "tag is required",
@@ -2923,6 +2926,7 @@
       "sendMessageToTest": "Send a message to test the agent.",
       "noAgentConfigured": "No agent configured yet. Add your provider key in Setup.",
       "enterApiKey": "Enter an API key to test.",
+      "keyInvalidCharacters": "The API key contains characters that are not allowed. Paste it again.",
       "validateFailed": "Could not validate the API key.",
       "loadUsageFailed": "Failed to load usage",
       "knowledge": {
@@ -2985,6 +2989,7 @@
       "phoneIdDigits": "Phone Number ID must contain only digits — it is the numeric id shown under Meta → WhatsApp → API Setup, not the phone number itself.",
       "wabaIdDigits": "WhatsApp Business Account ID must contain only digits — copy it from Meta → WhatsApp → API Setup.",
       "pinDigits": "PIN must be exactly 6 digits.",
+      "tokenInvalidCharacters": "The access token contains characters that are not allowed. Paste it again.",
       "validateFailed": "Failed to validate configuration",
       "numberLinkedElsewhere": "This WhatsApp phone number is already linked to another account on this instance. Each phone number can only be connected to one Fgito WACRM user.",
       "encryptFailed": "Failed to encrypt token. Check that ENCRYPTION_KEY is a valid 64-character hex string in your environment variables.",

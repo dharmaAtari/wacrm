@@ -38,6 +38,7 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { getT } from '@/lib/i18n/translate';
+import { errorForLog } from '@/lib/errors'
 
 const t = getT('Api');
 
@@ -124,7 +125,7 @@ export async function POST(
       } catch (err) {
         console.error(
           '[broadcast-resume] delivery threw:',
-          err instanceof Error ? err.message : err
+          errorForLog(err)
         );
         // Don't leave it mid-flight — settle whatever did land.
         await finalizeBroadcastStatus(admin, id).catch(() => {});
@@ -159,7 +160,7 @@ export async function POST(
         { status: error.status }
       );
     }
-    console.error('Error in broadcast resume POST:', error);
+    console.error('Error in broadcast resume POST:', errorForLog(error));
     return toErrorResponse(error);
   }
 }

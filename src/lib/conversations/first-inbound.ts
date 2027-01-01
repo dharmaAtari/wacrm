@@ -15,7 +15,7 @@ export async function claimFirstInboundMessage(
     .select('id')
 
   if (error) {
-    console.error('Error claiming first inbound message:', error)
+    console.error('Error claiming first inbound message:', error?.code)
     return false
   }
   return (data?.length ?? 0) > 0

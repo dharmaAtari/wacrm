@@ -124,7 +124,7 @@ export async function resolveConversationByPhone(
       } else {
         console.error(
           '[resolve-conversation] contact create error:',
-          createErr
+          createErr?.code
         );
         throw new SendMessageError('db_error', 'Failed to create contact', 500);
       }
@@ -176,7 +176,7 @@ async function findOrCreateConversationRow(
     .limit(1);
 
   if (findErr) {
-    console.error('[resolve-conversation] conversation lookup error:', findErr);
+    console.error('[resolve-conversation] conversation lookup error:', findErr?.code);
     throw new SendMessageError('db_error', 'Failed to resolve conversation', 500);
   }
 
@@ -207,7 +207,7 @@ async function findOrCreateConversationRow(
         return { id: raced[0].id, created: false };
       }
     }
-    console.error('[resolve-conversation] conversation create error:', convErr);
+    console.error('[resolve-conversation] conversation create error:', convErr?.code);
     throw new SendMessageError('db_error', 'Failed to create conversation', 500);
   }
 

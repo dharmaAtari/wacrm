@@ -14,6 +14,9 @@
  * Error codes: https://developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes
  */
 
+import { errorForLog } from '@/lib/errors'
+import { getT } from '@/lib/i18n/translate'
+
 /** Which call of the connect flow failed. */
 export type MetaConnectStep =
   | 'verify_number'
@@ -88,7 +91,11 @@ function isMetaErrorLike(err: unknown): err is MetaErrorLike {
     typeof err === 'object' &&
     err !== null &&
     typeof (err as { message?: unknown }).message === 'string' &&
-    ('code' in err || 'fbtraceId' in err || 'httpStatus' in err)
+    // A Node or DOM error carries a `code` too, so that alone only counts
+    // on a plain envelope object.
+    ('fbtraceId' in err ||
+      'httpStatus' in err ||
+      (!(err instanceof Error) && 'code' in err))
   )
 }
 
@@ -118,11 +125,9 @@ export function explainMetaError(
   ctx: MetaErrorContext = {},
 ): MetaErrorExplanation {
   if (!isMetaErrorLike(err)) {
-    const message = err instanceof Error ? err.message : String(err)
+    // The error's text is not repeated: it can quote the access token.
     return {
-      summary:
-        `Could not reach the Meta Graph API while ${STEP_LABEL[step]}: ${message}. ` +
-        'Check that this server has outbound internet access to graph.facebook.com and try again.',
+      summary: getT('LibErrors.send')('metaUnreachable'),
       field: null,
       side: 'meta',
       httpStatus: 502,
@@ -130,7 +135,7 @@ export function explainMetaError(
       code: null,
       subcode: null,
       fbtraceId: null,
-      metaMessage: message,
+      metaMessage: errorForLog(err),
     }
   }
 

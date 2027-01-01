@@ -175,3 +175,22 @@ describe('POST /api/ai/config handoff target', () => {
     expect(h.updates).toEqual([])
   })
 })
+
+describe('POST /api/ai/config key characters', () => {
+  it.each(['api_key', 'embeddings_api_key'])(
+    'refuses a control character in %s and saves nothing',
+    async (field) => {
+      const res = await post({
+        provider: 'openai',
+        model: 'm',
+        api_key: 'sk-ok',
+        [field]: 'sk-a\nb',
+      })
+
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(res.body)).not.toContain('sk-a')
+      expect(h.validateCalls).toEqual([])
+      expect(h.updates).toEqual([])
+    }
+  )
+})

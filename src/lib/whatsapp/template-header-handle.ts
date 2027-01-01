@@ -5,6 +5,7 @@ import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { pinnedFetch, ResponseTooLargeError } from '@/lib/webhooks/pinned-fetch'
 import { getT } from '@/lib/i18n/translate'
 import { resolveMetaMediaLink } from '@/lib/storage/media-access'
+import { UserFacingError } from '@/lib/errors'
 
 /**
  * Meta requires an `example.header_handle` (from the Resumable Upload
@@ -34,8 +35,8 @@ async function readSample(
   try {
     return new Uint8Array(await res.arrayBuffer())
   } catch (err) {
-    if (err instanceof ResponseTooLargeError) throw new Error(overLimitMessage(err.maxBytes))
-    throw new Error(unreachableMessage())
+    if (err instanceof ResponseTooLargeError) throw new UserFacingError(overLimitMessage(err.maxBytes))
+    throw new UserFacingError(unreachableMessage())
   }
 }
 
@@ -53,7 +54,7 @@ export async function ensureMediaHeaderHandle(
 
   const appId = process.env.META_APP_ID
   if (!appId) {
-    throw new Error(t('metaAppIdRequired'))
+    throw new UserFacingError(t('metaAppIdRequired'))
   }
 
   // SSRF guard: `header_media_url` is caller-supplied (any authenticated
@@ -64,7 +65,7 @@ export async function ensureMediaHeaderHandle(
   // unreachable-host message keeps the failure from being an oracle.
   const sampleUrl = await resolveMetaMediaLink(payload.header_media_url, accountId)
   if (!(await isDeliverableUrl(sampleUrl))) {
-    throw new Error(unreachableMessage())
+    throw new UserFacingError(unreachableMessage())
   }
 
   // Fetch the sample bytes (works for our uploaded chat-media URL and for
@@ -79,22 +80,22 @@ export async function ensureMediaHeaderHandle(
       signal: AbortSignal.timeout(10_000),
     }, { maxResponseBytes: spec.maxBytes })
   } catch {
-    throw new Error(unreachableMessage())
+    throw new UserFacingError(unreachableMessage())
   }
   if (!res.ok) {
-    throw new Error(t('headerUrlStatus', { kind, status: res.status }))
+    throw new UserFacingError(t('headerUrlStatus', { kind, status: res.status }))
   }
 
   const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
   if (contentType && !spec.mimeTypes.includes(contentType)) {
-    throw new Error(t('headerWrongType', { kind, formats: spec.formats, contentType }))
+    throw new UserFacingError(t('headerWrongType', { kind, formats: spec.formats, contentType }))
   }
 
   const bytes = await readSample(res, (maxBytes) =>
     t('headerTooLarge', { kind, max: maxBytes / 1024 / 1024 }),
   )
   if (bytes.byteLength === 0) {
-    throw new Error(t('headerEmpty', { kind }))
+    throw new UserFacingError(t('headerEmpty', { kind }))
   }
 
   // A sample served without a Content-Type is assumed to be the kind's

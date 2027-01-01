@@ -3,6 +3,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { copySteps } from '@/lib/automations/steps-tree'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -65,7 +66,7 @@ export async function POST(
     return NextResponse.json({ error: t('automations.copyFailed') }, { status: 500 })
   }
 
-  const stepsError = await copySteps(id, copy.id).catch((err: Error) => err.message)
+  const stepsError = await copySteps(id, copy.id).catch(errorForLog)
   if (stepsError) {
     console.error('[POST /api/automations/:id/duplicate] copying steps failed:', stepsError)
     const { error: cleanupError } = await admin

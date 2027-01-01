@@ -47,7 +47,7 @@ export async function GET(
 
     const { data, error } = await query;
     if (error) {
-      console.error('[api/v1/messages] list error:', error);
+      console.error('[api/v1/messages] list error:', error?.code);
       return fail('internal', 'Failed to list messages', 500);
     }
 

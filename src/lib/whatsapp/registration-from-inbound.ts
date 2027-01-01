@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { errorForLog } from '@/lib/errors'
 
 export async function markRegisteredFromInbound(
   db: SupabaseClient,
@@ -19,6 +20,6 @@ export async function markRegisteredFromInbound(
       console.error('[whatsapp] could not mark the number registered from an inbound message:', error.message)
     }
   } catch (err) {
-    console.error('[whatsapp] could not mark the number registered from an inbound message:', err)
+    console.error('[whatsapp] could not mark the number registered from an inbound message:', errorForLog(err))
   }
 }

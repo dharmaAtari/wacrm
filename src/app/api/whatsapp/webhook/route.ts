@@ -37,6 +37,7 @@ import {
 } from '@/lib/whatsapp/template-webhook'
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { errorForLog } from '@/lib/errors'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -171,7 +172,7 @@ export async function GET(request: Request) {
       .select('id, verify_token')
 
     if (configError || !configs) {
-      console.error('Error fetching configs for verification:', configError)
+      console.error('Error fetching configs for verification:', configError?.code)
       return NextResponse.json(
         { error: 'Verification failed' },
         { status: 403 }
@@ -224,7 +225,7 @@ export async function GET(request: Request) {
       { status: 403 }
     )
   } catch (error) {
-    console.error('Error in webhook GET verification:', error)
+    console.error('Error in webhook GET verification:', errorForLog(error))
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }
@@ -277,7 +278,7 @@ export async function POST(request: Request) {
     try {
       await processWebhook(body, signer)
     } catch (error) {
-      console.error('Error processing webhook:', error)
+      console.error('Error processing webhook:', errorForLog(error))
     }
   })
 
@@ -295,7 +296,7 @@ async function resolveAccountForPhoneNumber(
     .eq('phone_number_id', phoneNumberId)
 
   if (error) {
-    console.error('Error resolving account for status update:', phoneNumberId, error)
+    console.error('Error resolving account for status update:', phoneNumberId, error?.code)
     return null
   }
   if (!data || data.length !== 1) {
@@ -372,7 +373,7 @@ async function processWebhook(
         console.error(
           'Error fetching whatsapp_config for phone_number_id:',
           phoneNumberId,
-          configError
+          configError?.code
         )
         continue
       }
@@ -507,7 +508,7 @@ async function flagBroadcastReplyIfAny(accountId: string, contactId: string) {
   try {
     await flagBroadcastReply(supabaseAdmin(), accountId, contactId)
   } catch (err) {
-    console.error('flagBroadcastReplyIfAny failed:', err)
+    console.error('flagBroadcastReplyIfAny failed:', errorForLog(err))
   }
 }
 
@@ -768,7 +769,7 @@ async function processMessage(
     .select('id')
 
   if (msgError) {
-    console.error('Error inserting message:', msgError)
+    console.error('Error inserting message:', msgError?.code)
     return
   }
 
@@ -806,7 +807,7 @@ async function processMessage(
   )
 
   if (convError) {
-    console.error('Error updating conversation:', convError)
+    console.error('Error updating conversation:', convError?.code)
   }
 
   // A customer writing again re-opens the thread. Kept as a
@@ -936,7 +937,7 @@ async function processMessage(
         // trigger's exact-id match.
         interactive_reply_id: interactiveReplyId ?? undefined,
       },
-    }).catch((err) => console.error('[automations] dispatch failed:', err))
+    }).catch((err) => console.error('[automations] dispatch failed:', errorForLog(err)))
   }
 
   // AI auto-reply. Runs only for plain-text inbound the deterministic
@@ -1044,7 +1045,7 @@ async function parseMessageContent(
     } catch (error) {
       console.error(
         `Failed to verify media ${mediaId} with Meta:`,
-        error instanceof Error ? error.message : error
+        errorForLog(error)
       )
       return null
     }
@@ -1394,7 +1395,7 @@ async function findOrCreateContact(
         if (racedByPhone) return { contact: racedByPhone, wasCreated: false }
       }
     }
-    console.error('Error creating contact:', createError)
+    console.error('Error creating contact:', createError?.code)
     return null
   }
 
@@ -1428,7 +1429,7 @@ async function findOrCreateConversation(
     .limit(1)
 
   if (findError) {
-    console.error('Error finding conversation:', findError)
+    console.error('Error finding conversation:', findError?.code)
     return null
   }
 
@@ -1465,7 +1466,7 @@ async function findOrCreateConversation(
         return { conversation: raced[0], created: false }
       }
     }
-    console.error('Error creating conversation:', createError)
+    console.error('Error creating conversation:', createError?.code)
     return null
   }
 

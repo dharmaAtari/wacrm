@@ -2661,9 +2661,11 @@
       "noWhatsAppAddress": "o contato não tem um endereço de WhatsApp utilizável (telefone: {phone})",
       "none": "nenhum",
       "notConfigured": "WhatsApp não configurado para esta conta",
-      "dbInsertFailed": "enviado à Meta, mas a gravação no banco de dados falhou: {message}",
-      "conversationLookupFailed": "falha ao buscar a conversa: {message}",
-      "conversationNotFound": "conversa não encontrada nesta conta"
+      "dbInsertFailed": "enviado à Meta, mas a gravação no banco de dados falhou",
+      "conversationLookupFailed": "falha ao buscar a conversa",
+      "conversationNotFound": "conversa não encontrada nesta conta",
+      "requestFailed": "a solicitação ao WhatsApp falhou",
+      "metaUnreachable": "Não foi possível acessar a Graph API da Meta. Verifique se este servidor tem acesso à internet para graph.facebook.com e tente novamente."
     },
     "engine": {
       "needsContact": "{step} precisa de um contato",
@@ -2674,11 +2676,11 @@
       "needsUrl": "send_webhook precisa de URL",
       "pausedWhileWaitingForReply": "automação pausada enquanto aguardava resposta",
       "noReplyWithin24h": "sem resposta em 24h",
-      "parkForReplyFailed": "não foi possível aguardar a resposta: {message}",
+      "parkForReplyFailed": "não foi possível pausar para aguardar a resposta",
       "pausedWhileWaiting": "automação pausada durante a espera",
       "stepRemovedWhileWaiting": "a etapa em que esta execução aguardava foi removida ou saiu do seu ramo",
       "stepCycle": "as etapas da automação formam um laço",
-      "scheduleWaitFailed": "não foi possível agendar a espera: {message}",
+      "scheduleWaitFailed": "não foi possível agendar a espera",
       "supersededByNewerRun": "substituída por uma execução mais recente desta automação para o mesmo contato",
       "destinationNotAllowed": "send_webhook: destino não permitido",
       "webhookStatus": "o webhook retornou {status}",
@@ -2749,6 +2751,7 @@
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
+      "stepFailed": "não foi possível concluir a etapa",
       "messageTextRequired": "o texto da mensagem é obrigatório",
       "templateNameRequired": "o nome do modelo é obrigatório",
       "tagRequired": "a tag é obrigatória",
@@ -2923,6 +2926,7 @@
       "sendMessageToTest": "Envie uma mensagem para testar o agente.",
       "noAgentConfigured": "Nenhum agente configurado ainda. Adicione a chave do seu provedor em Configuração.",
       "enterApiKey": "Informe uma chave de API para testar.",
+      "keyInvalidCharacters": "A chave de API contém caracteres não permitidos. Cole-a novamente.",
       "validateFailed": "Não foi possível validar a chave de API.",
       "loadUsageFailed": "Falha ao carregar o uso",
       "knowledge": {
@@ -2985,6 +2989,7 @@
       "phoneIdDigits": "O Phone Number ID deve conter apenas dígitos — é o ID numérico exibido em Meta → WhatsApp → API Setup, não o número de telefone em si.",
       "wabaIdDigits": "O WhatsApp Business Account ID deve conter apenas dígitos — copie-o de Meta → WhatsApp → API Setup.",
       "pinDigits": "O PIN deve ter exatamente 6 dígitos.",
+      "tokenInvalidCharacters": "O token de acesso contém caracteres não permitidos. Cole-o novamente.",
       "validateFailed": "Falha ao validar a configuração",
       "numberLinkedElsewhere": "Este número do WhatsApp já está vinculado a outra conta nesta instância. Cada número de telefone só pode ser conectado a um usuário do Fgito WACRM.",
       "encryptFailed": "Falha ao criptografar o token. Verifique se a ENCRYPTION_KEY é uma string hexadecimal válida de 64 caracteres nas suas variáveis de ambiente.",

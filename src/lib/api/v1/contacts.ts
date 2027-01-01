@@ -153,7 +153,7 @@ export async function findOrCreateContact(
       const raced = await findExistingContact(db, accountId, sanitized);
       if (raced) return { id: raced.id, created: false };
     }
-    console.error('[api/v1/contacts] create error:', error);
+    console.error('[api/v1/contacts] create error:', error?.code);
     throw new ContactError('Failed to create contact', 500);
   }
 

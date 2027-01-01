@@ -30,6 +30,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { getT } from '@/lib/i18n/translate'
 import { getSessionUser, resolveProfileAccountId } from '@/lib/auth/session-user'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { errorForLog, hasControlCharacter } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -92,7 +93,7 @@ export async function GET() {
       .maybeSingle()
 
     if (configError) {
-      console.error('Error fetching whatsapp_config:', configError)
+      console.error('Error fetching whatsapp_config:', configError?.code)
       return NextResponse.json(
         { connected: false, reason: 'db_error', message: t('whatsappConfig.fetchFailed') },
         { status: 200 }
@@ -118,7 +119,7 @@ export async function GET() {
     try {
       accessToken = decrypt(config.access_token)
     } catch (err) {
-      console.error('[whatsapp/config GET] Token decryption failed:', err)
+      console.error('[whatsapp/config GET] Token decryption failed:', errorForLog(err))
       return NextResponse.json(
         {
           connected: false,
@@ -195,7 +196,7 @@ export async function GET() {
       has_verify_token,
     })
   } catch (error) {
-    console.error('Error in WhatsApp config GET:', error)
+    console.error('Error in WhatsApp config GET:', errorForLog(error))
     return NextResponse.json(
       { connected: false, reason: 'unknown', message: t('common.internalServerError') },
       { status: 500 }
@@ -227,6 +228,18 @@ export async function POST(request: Request) {
     if (!access_token || !phone_number_id) {
       return NextResponse.json(
         { error: t('whatsappConfig.credentialsRequired') },
+        { status: 400 }
+      )
+    }
+
+    // The token goes into a request header, and `fetch` quotes a malformed
+    // one, token and all, in the error it throws.
+    if (typeof access_token !== 'string' || hasControlCharacter(access_token)) {
+      return NextResponse.json(
+        {
+          error: t('whatsappConfig.tokenInvalidCharacters'),
+          field: 'access_token',
+        },
         { status: 400 }
       )
     }
@@ -281,7 +294,7 @@ export async function POST(request: Request) {
       .maybeSingle()
 
     if (claimedError) {
-      console.error('Error checking phone_number_id ownership:', claimedError)
+      console.error('Error checking phone_number_id ownership:', claimedError?.code)
       return NextResponse.json(
         { error: t('whatsappConfig.validateFailed') },
         { status: 500 }
@@ -364,8 +377,7 @@ export async function POST(request: Request) {
         existing?.verify_token ?? null
       )
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown encryption error'
-      console.error('Encryption failed:', message)
+      console.error('Encryption failed:', errorForLog(err))
       return NextResponse.json(
         {
           error:
@@ -475,7 +487,7 @@ export async function POST(request: Request) {
         .eq('account_id', accountId)
 
       if (updateError) {
-        console.error('Error updating whatsapp_config:', updateError)
+        console.error('Error updating whatsapp_config:', updateError?.code)
         return NextResponse.json(
           { error: t('whatsappConfig.updateFailed') },
           { status: 500 }
@@ -495,7 +507,7 @@ export async function POST(request: Request) {
         })
 
       if (insertError) {
-        console.error('Error inserting whatsapp_config:', insertError)
+        console.error('Error inserting whatsapp_config:', insertError?.code)
         return NextResponse.json(
           { error: t('whatsappConfig.saveFailed') },
           { status: 500 }
@@ -533,7 +545,7 @@ export async function POST(request: Request) {
     if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
       return toErrorResponse(error)
     }
-    console.error('Error in WhatsApp config POST:', error)
+    console.error('Error in WhatsApp config POST:', errorForLog(error))
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
 }
@@ -555,7 +567,7 @@ export async function DELETE() {
       .eq('account_id', accountId)
 
     if (deleteError) {
-      console.error('Error deleting whatsapp_config:', deleteError)
+      console.error('Error deleting whatsapp_config:', deleteError?.code)
       return NextResponse.json(
         { error: t('whatsappConfig.deleteFailed') },
         { status: 500 }
@@ -567,7 +579,7 @@ export async function DELETE() {
     if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
       return toErrorResponse(error)
     }
-    console.error('Error in WhatsApp config DELETE:', error)
+    console.error('Error in WhatsApp config DELETE:', errorForLog(error))
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
 }

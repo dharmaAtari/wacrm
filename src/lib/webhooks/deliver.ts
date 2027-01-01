@@ -154,6 +154,6 @@ async function recordFailure(db: SupabaseClient, row: EndpointRow): Promise<void
     max_failures: MAX_CONSECUTIVE_FAILURES,
   });
   if (error) {
-    console.error('[webhooks] record_webhook_failure failed for', row.id, error);
+    console.error('[webhooks] record_webhook_failure failed for', row.id, error?.code);
   }
 }

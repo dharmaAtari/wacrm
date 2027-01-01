@@ -8,6 +8,7 @@ import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { latestUserMessage } from '@/lib/ai/query'
 import { AiError, type ChatMessage } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
     const config = await loadAiConfig(accountId, {
       requireActive: false,
     }).catch((err) => {
-      console.error('[ai/playground] loadAiConfig error:', err)
+      console.error('[ai/playground] loadAiConfig error:', errorForLog(err))
       throw new AiError(t('ai.storedKeyUndecryptable'), {
         code: 'key_decrypt_failed',
         status: 400,

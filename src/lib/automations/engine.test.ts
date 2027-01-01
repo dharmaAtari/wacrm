@@ -189,6 +189,7 @@ import {
   triggerMatches,
 } from "./engine";
 import { engineSendInteractive, engineSendText } from "./meta-send";
+import { MetaApiError } from "@/lib/whatsapp/meta-api";
 import type { Automation, KeywordMatchTriggerConfig } from "@/types";
 
 const ACCOUNT = "acct-1";
@@ -863,7 +864,7 @@ describe("wait_for_reply", () => {
 
     it("stops the run and fails the log when a branch step fails", async () => {
       h.state.steps = branchThenRoot();
-      vi.mocked(engineSendText).mockRejectedValueOnce(new Error("meta down"));
+      vi.mocked(engineSendText).mockRejectedValueOnce(new MetaApiError("meta down", { httpStatus: 502 }));
 
       await trigger("Hii");
 
@@ -883,7 +884,7 @@ describe("wait_for_reply", () => {
         step("afterInner", "send_message", 1, say("after inner"), { id: "outer", branch: "yes" }),
         step("atRoot", "send_message", 1, say("at root")),
       ];
-      vi.mocked(engineSendText).mockRejectedValueOnce(new Error("meta down"));
+      vi.mocked(engineSendText).mockRejectedValueOnce(new MetaApiError("meta down", { httpStatus: 502 }));
 
       await trigger("Hii");
 
@@ -913,7 +914,7 @@ describe("wait_for_reply", () => {
         step("atRoot", "send_message", 1, say("at root")),
       ];
       await trigger("Hii");
-      vi.mocked(engineSendText).mockRejectedValueOnce(new Error("meta down"));
+      vi.mocked(engineSendText).mockRejectedValueOnce(new MetaApiError("meta down", { httpStatus: 502 }));
 
       await reply("anything");
 
@@ -981,7 +982,7 @@ describe("wait_for_reply", () => {
     expect(engineSendText).not.toHaveBeenCalled();
     expect(h.state.logUpdates.at(-1)).toMatchObject({
       status: "failed",
-      error_message: "could not park for reply: db down",
+      error_message: "could not park for reply",
     });
   });
 
@@ -1185,7 +1186,7 @@ describe("wait_for_reply", () => {
       const statuses = h.state.logUpdates.filter((u) => "status" in u).map((u) => u.status);
       expect(statuses.at(-1)).toBe("failed");
       expect(h.state.logUpdates).toContainEqual(
-        expect.objectContaining({ error_message: "could not schedule the wait: db down" }),
+        expect.objectContaining({ error_message: "could not schedule the wait" }),
       );
     });
 
@@ -1240,7 +1241,7 @@ describe("wait_for_reply", () => {
 
       expect(h.state.pending).toHaveLength(0);
       expect(h.state.logUpdates).toContainEqual(
-        expect.objectContaining({ error_message: "could not schedule the wait: duplicate key" }),
+        expect.objectContaining({ error_message: "could not schedule the wait" }),
       );
     });
 
@@ -1311,5 +1312,66 @@ describe("wait_for_reply", () => {
         vi.useRealTimers();
       }
     });
+  });
+});
+
+describe("automation_logs — what a failed step may say", () => {
+  const sendStep = () => ({
+    id: "s1",
+    automation_id: "a1",
+    step_type: "send_message",
+    position: 0,
+    parent_step_id: null,
+    step_config: { text: "hi" },
+  });
+
+  async function runFailingSend(error: Error) {
+    vi.mocked(engineSendText).mockRejectedValueOnce(error);
+    h.state.owned = { id: "c1" };
+    h.state.ownedConversation = { id: "conv-1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [sendStep()];
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: { conversation_id: "conv-1" },
+    });
+    return JSON.stringify(h.state.logUpdates);
+  }
+
+  it("stores a generic text for an error of unknown origin", async () => {
+    const stored = await runFailingSend(new Error("relation secret_table is gone"));
+
+    expect(stored).toContain('"status":"failed"');
+    expect(stored).not.toContain("secret_table");
+  });
+
+  it("stores Meta's own message", async () => {
+    const stored = await runFailingSend(
+      new MetaApiError("Template is paused", { httpStatus: 400 }),
+    );
+
+    expect(stored).toContain("Template is paused");
+  });
+
+  it("stores no database text when a wait cannot be scheduled", async () => {
+    h.state.pendingInsertError = { message: "relation secret_table is gone" };
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [
+      { ...sendStep(), step_type: "wait", step_config: { amount: 1, unit: "hours" } },
+    ];
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: {},
+    });
+
+    const stored = JSON.stringify(h.state.logUpdates);
+    expect(stored).toContain('"status":"failed"');
+    expect(stored).not.toContain("secret_table");
   });
 });

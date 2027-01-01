@@ -60,7 +60,7 @@ interface MetaErrorResponse {
  * setting to check — and what a user has to quote to Meta support
  * (`fbtrace_id`). Issue #505.
  */
-export class MetaApiError extends Error {
+export class MetaApiError extends UserFacingError {
   readonly code: number | null
   readonly subcode: number | null
   readonly type: string | null
@@ -533,7 +533,7 @@ export async function sendMediaMessage(
   args: SendMediaMessageArgs,
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, accountId, kind, link, caption, filename, contextMessageId } = args
-  if (!link) throw new Error('sendMediaMessage requires a link.')
+  if (!link) throw new UserFacingError('sendMediaMessage requires a link.')
 
   // Meta 400s on audio captions/filenames; only documents take a filename.
   const media: Record<string, unknown> = { link: await resolveMetaMediaLink(link, accountId) }
@@ -717,7 +717,7 @@ export async function uploadResumableMedia(
   }
   const startData = (await startRes.json()) as { id?: string }
   if (!startData.id) {
-    throw new Error('Resumable upload did not return a session id.')
+    throw new UserFacingError('Resumable upload did not return a session id.')
   }
 
   // Step 2 — upload the bytes. Note the `OAuth` auth scheme (not Bearer)
@@ -737,7 +737,7 @@ export async function uploadResumableMedia(
   }
   const uploadData = (await uploadRes.json()) as { h?: string }
   if (!uploadData.h) {
-    throw new Error('Resumable upload did not return a file handle.')
+    throw new UserFacingError('Resumable upload did not return a file handle.')
   }
   return { handle: uploadData.h }
 }
@@ -747,6 +747,7 @@ export async function uploadResumableMedia(
 // ============================================================
 
 import type { MetaTemplateSubmitPayload } from './template-components'
+import { UserFacingError } from '@/lib/errors'
 
 export interface SubmitMessageTemplateArgs {
   wabaId: string
@@ -791,7 +792,7 @@ export async function submitMessageTemplate(
   }
   const data = await response.json()
   if (!data?.id) {
-    throw new Error('Meta accepted the template but returned no id.')
+    throw new UserFacingError('Meta accepted the template but returned no id.')
   }
   return {
     id: String(data.id),
@@ -1020,23 +1021,23 @@ export async function sendInteractiveButtons(
   validateInteractiveBody(bodyText)
   validateInteractiveHeaderFooter(headerText, footerText)
   if (buttons.length < 1 || buttons.length > INTERACTIVE_LIMITS.maxButtons) {
-    throw new Error(
+    throw new UserFacingError(
       ti('buttonCount', { max: INTERACTIVE_LIMITS.maxButtons, got: buttons.length })
     )
   }
   const seenButtonIds = new Set<string>()
   for (const btn of buttons) {
-    if (!btn.id) throw new Error(ti('buttonMissingId'))
+    if (!btn.id) throw new UserFacingError(ti('buttonMissingId'))
     // Duplicate button ids make the tapped-button webhook ambiguous —
     // Meta rejects them, and the pre-flight validator (interactive.ts)
     // rejects them too, so guard here to keep the two paths in step.
     if (seenButtonIds.has(btn.id)) {
-      throw new Error(ti('duplicateButtonId', { id: btn.id }))
+      throw new UserFacingError(ti('duplicateButtonId', { id: btn.id }))
     }
     seenButtonIds.add(btn.id)
-    if (!btn.title) throw new Error(ti('buttonMissingTitle', { id: btn.id }))
+    if (!btn.title) throw new UserFacingError(ti('buttonMissingTitle', { id: btn.id }))
     if (btn.title.length > INTERACTIVE_LIMITS.buttonTitleMaxLength) {
-      throw new Error(
+      throw new UserFacingError(
         ti('buttonTitleTooLong', { title: btn.title, max: INTERACTIVE_LIMITS.buttonTitleMaxLength })
       )
     }
@@ -1112,34 +1113,34 @@ export async function sendInteractiveList(
   } = args
   validateInteractiveBody(bodyText)
   validateInteractiveHeaderFooter(headerText, footerText)
-  if (!buttonLabel) throw new Error(ti('listRequiresButtonLabel'))
+  if (!buttonLabel) throw new UserFacingError(ti('listRequiresButtonLabel'))
   if (buttonLabel.length > INTERACTIVE_LIMITS.buttonTitleMaxLength) {
-    throw new Error(
+    throw new UserFacingError(
       ti('listButtonLabelTooLong', { label: buttonLabel, max: INTERACTIVE_LIMITS.buttonTitleMaxLength })
     )
   }
   if (sections.length < 1 || sections.length > INTERACTIVE_LIMITS.maxListSections) {
-    throw new Error(
+    throw new UserFacingError(
       ti('listSectionCount', { max: INTERACTIVE_LIMITS.maxListSections, got: sections.length })
     )
   }
   const totalRows = sections.reduce((sum, s) => sum + s.rows.length, 0)
   if (totalRows < 1 || totalRows > INTERACTIVE_LIMITS.maxListRowsTotal) {
-    throw new Error(
+    throw new UserFacingError(
       ti('listRowCount', { max: INTERACTIVE_LIMITS.maxListRowsTotal, got: totalRows })
     )
   }
   const seenIds = new Set<string>()
   for (const section of sections) {
     for (const row of section.rows) {
-      if (!row.id) throw new Error(ti('listRowMissingId'))
+      if (!row.id) throw new UserFacingError(ti('listRowMissingId'))
       if (seenIds.has(row.id)) {
-        throw new Error(ti('duplicateRowId', { id: row.id }))
+        throw new UserFacingError(ti('duplicateRowId', { id: row.id }))
       }
       seenIds.add(row.id)
-      if (!row.title) throw new Error(ti('listRowMissingTitle', { id: row.id }))
+      if (!row.title) throw new UserFacingError(ti('listRowMissingTitle', { id: row.id }))
       if (row.title.length > INTERACTIVE_LIMITS.listRowTitleMaxLength) {
-        throw new Error(
+        throw new UserFacingError(
           ti('listRowTitleTooLong', { title: row.title, max: INTERACTIVE_LIMITS.listRowTitleMaxLength })
         )
       }
@@ -1147,7 +1148,7 @@ export async function sendInteractiveList(
         row.description &&
         row.description.length > INTERACTIVE_LIMITS.listRowDescriptionMaxLength
       ) {
-        throw new Error(
+        throw new UserFacingError(
           ti('listRowDescriptionTooLong', { id: row.id, max: INTERACTIVE_LIMITS.listRowDescriptionMaxLength })
         )
       }
@@ -1183,9 +1184,9 @@ export async function sendInteractiveList(
 }
 
 function validateInteractiveBody(bodyText: string): void {
-  if (!bodyText) throw new Error(ti('bodyRequired'))
+  if (!bodyText) throw new UserFacingError(ti('bodyRequired'))
   if (bodyText.length > INTERACTIVE_LIMITS.bodyMaxLength) {
-    throw new Error(
+    throw new UserFacingError(
       ti('bodyTooLong', { max: INTERACTIVE_LIMITS.bodyMaxLength })
     )
   }
@@ -1196,12 +1197,12 @@ function validateInteractiveHeaderFooter(
   footerText: string | undefined,
 ): void {
   if (headerText && headerText.length > INTERACTIVE_LIMITS.headerTextMaxLength) {
-    throw new Error(
+    throw new UserFacingError(
       ti('headerTooLong', { max: INTERACTIVE_LIMITS.headerTextMaxLength })
     )
   }
   if (footerText && footerText.length > INTERACTIVE_LIMITS.footerMaxLength) {
-    throw new Error(
+    throw new UserFacingError(
       ti('footerTooLong', { max: INTERACTIVE_LIMITS.footerMaxLength })
     )
   }
@@ -1230,7 +1231,7 @@ export async function getMediaUrl(
   args: GetMediaUrlArgs
 ): Promise<{ url: string; mimeType: string; fileSize: number | null }> {
   const { mediaId, accessToken } = args
-  if (!isMetaMediaId(mediaId)) throw new Error('Invalid Meta media id')
+  if (!isMetaMediaId(mediaId)) throw new UserFacingError('Invalid Meta media id')
   const response = await fetch(`${META_API_BASE}/${mediaId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -1238,7 +1239,7 @@ export async function getMediaUrl(
     await throwMetaError(response, `Media fetch failed: ${response.status}`)
   }
   const data = await response.json()
-  if (!data.url) throw new Error('Media URL not found in Meta response')
+  if (!data.url) throw new UserFacingError('Media URL not found in Meta response')
   // Meta documents file_size as a number but has been observed sending
   // it as a numeric string; Number() handles both and NaN-guards junk.
   const size = Number(data.file_size)
@@ -1261,7 +1262,7 @@ const META_MEDIA_STREAM_TIMEOUT_MS = 10 * 60_000
 const META_MEDIA_MAX_REDIRECTS = 3
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 
-export class MediaTooLargeError extends Error {
+export class MediaTooLargeError extends UserFacingError {
   constructor(readonly maxBytes: number) {
     super(`Media exceeds ${maxBytes} bytes`)
     this.name = 'MediaTooLargeError'
@@ -1314,14 +1315,14 @@ async function fetchMetaMedia(
       const location = response.headers.get('location')
       await response.body?.cancel()
       if (!location || redirects >= META_MEDIA_MAX_REDIRECTS) {
-        throw new Error('Media download redirect could not be followed')
+        throw new UserFacingError('Media download redirect could not be followed')
       }
       url = parseMetaMediaUrl(location, url.toString())
       continue
     }
     if (!response.ok) {
       await response.body?.cancel()
-      throw new Error(`Media download failed: ${response.status}`)
+      throw new UserFacingError(`Media download failed: ${response.status}`)
     }
     return response
   }

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getT } from '@/lib/i18n/translate'
+import { UserFacingError } from '@/lib/errors'
 
 const t = getT('LibErrors')
 
@@ -42,9 +43,10 @@ export async function assertConversationInAccount(
     .eq('account_id', accountId)
     .maybeSingle()
   if (error) {
-    throw new Error(t('send.conversationLookupFailed', { message: error.message }))
+    console.error('[conversation-scope] lookup failed:', error?.code)
+    throw new UserFacingError(t('send.conversationLookupFailed'))
   }
   if (!data) {
-    throw new Error(t('send.conversationNotFound'))
+    throw new UserFacingError(t('send.conversationNotFound'))
   }
 }

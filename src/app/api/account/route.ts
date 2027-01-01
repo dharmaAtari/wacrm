@@ -92,7 +92,7 @@ export async function PATCH(request: Request) {
       .single();
 
     if (error) {
-      console.error("[PATCH /api/account] update error:", error);
+      console.error("[PATCH /api/account] update error:", error?.code);
       return NextResponse.json(
         { error: t('account.updateFailed') },
         { status: 500 },

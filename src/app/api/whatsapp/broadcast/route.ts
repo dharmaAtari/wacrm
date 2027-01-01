@@ -17,6 +17,7 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog, publicErrorText } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -204,8 +205,7 @@ export async function POST(request: Request) {
           lastError = null
           break
         } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : t('common.unknownError')
+          const errorMessage = publicErrorText(error, t('common.unknownError'))
           if (!isRecipientNotAllowedError(errorMessage)) {
             lastError = errorMessage
             break
@@ -246,7 +246,7 @@ export async function POST(request: Request) {
   } catch (error) {
     // requireRole throws Unauthorized/Forbidden; toErrorResponse maps
     // those to 401/403 and collapses anything else to a generic 500.
-    console.error('Error in WhatsApp broadcast POST:', error)
+    console.error('Error in WhatsApp broadcast POST:', errorForLog(error))
     return toErrorResponse(error)
   }
 }

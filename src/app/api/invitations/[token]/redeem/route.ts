@@ -42,7 +42,7 @@ function rpcErrorToResponse(err: PostgrestError): NextResponse {
   if (err.code === "23505") {
     return NextResponse.json({ error: err.message }, { status: 409 });
   }
-  console.error("[redeem] unexpected RPC error:", err);
+  console.error("[redeem] unexpected RPC error:", err?.code);
   return NextResponse.json(
     { error: t('invitations.redeemFailed') },
     { status: 500 },

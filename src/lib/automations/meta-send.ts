@@ -17,6 +17,7 @@ import {
 } from '@/lib/whatsapp/template-body'
 import { supabaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
+import { UserFacingError } from '@/lib/errors'
 
 const t = getT('LibErrors')
 
@@ -123,7 +124,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
     .eq('account_id', input.accountId)
     .single()
   if (configErr || !config) {
-    throw new Error(t('send.notConfigured'))
+    throw new UserFacingError(t('send.notConfigured'))
   }
 
   const accessToken = decrypt(config.access_token)

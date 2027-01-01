@@ -18,6 +18,7 @@
  */
 
 import type { MessageTemplate } from '@/types';
+import { UserFacingError } from '@/lib/errors'
 
 export function isMessageTemplate(row: unknown): row is MessageTemplate {
   if (!row || typeof row !== 'object') return false;
@@ -43,7 +44,7 @@ export function assertMessageTemplate(
       row && typeof row === 'object' && 'id' in row
         ? String((row as { id: unknown }).id)
         : '(unknown id)';
-    throw new Error(
+    throw new UserFacingError(
       `Malformed message_templates row ${id} in ${context} — missing required fields (id, user_id, name, body_text).`,
     );
   }

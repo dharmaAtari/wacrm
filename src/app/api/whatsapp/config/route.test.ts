@@ -284,6 +284,36 @@ describe('POST /api/whatsapp/config registration state', () => {
   })
 })
 
+describe('POST /api/whatsapp/config access token', () => {
+  it.each(['tok\nen', 'tok\0en'])(
+    'refuses %j before any Meta call',
+    async (token) => {
+      const res = await saveConfig({ access_token: token })
+
+      expect(res.status).toBe(400)
+      expect(await res.text()).not.toContain('tok\\')
+      expect(metaCallCount()).toBe(0)
+      expect(configInserts).toHaveLength(0)
+    }
+  )
+
+  it('keeps an error that quotes the token out of the answer and the log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    meta.verifyPhoneNumber.mockRejectedValueOnce(
+      new TypeError('"Bearer caller-supplied-token" is an invalid header value.'),
+    )
+
+    const res = await saveConfig()
+    const answer = await res.text()
+
+    const logged = JSON.stringify(log.mock.calls)
+    log.mockRestore()
+    expect(res.status).toBe(502)
+    expect(answer).not.toContain('caller-supplied-token')
+    expect(logged).not.toContain('caller-supplied-token')
+  })
+})
+
 describe('DELETE /api/whatsapp/config', () => {
   it.each(['viewer', 'agent'])('refuses the %s role and deletes nothing', async (role) => {
     callerRole = role

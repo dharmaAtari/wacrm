@@ -2661,9 +2661,11 @@
       "noWhatsAppAddress": "el contacto no tiene una dirección de WhatsApp utilizable (teléfono: {phone})",
       "none": "ninguno",
       "notConfigured": "WhatsApp no está configurado para esta cuenta",
-      "dbInsertFailed": "enviado a Meta, pero falló el guardado en la base de datos: {message}",
-      "conversationLookupFailed": "falló la búsqueda de la conversación: {message}",
-      "conversationNotFound": "conversación no encontrada en esta cuenta"
+      "dbInsertFailed": "enviado a Meta, pero falló el guardado en la base de datos",
+      "conversationLookupFailed": "falló la búsqueda de la conversación",
+      "conversationNotFound": "conversación no encontrada en esta cuenta",
+      "requestFailed": "falló la solicitud a WhatsApp",
+      "metaUnreachable": "No se pudo conectar con la Graph API de Meta. Verifica que este servidor tenga acceso a internet hacia graph.facebook.com e inténtalo de nuevo."
     },
     "engine": {
       "needsContact": "{step} necesita un contacto",
@@ -2674,11 +2676,11 @@
       "needsUrl": "send_webhook necesita URL",
       "pausedWhileWaitingForReply": "automatización pausada mientras esperaba respuesta",
       "noReplyWithin24h": "sin respuesta en 24 h",
-      "parkForReplyFailed": "no se pudo esperar la respuesta: {message}",
+      "parkForReplyFailed": "no se pudo pausar para esperar la respuesta",
       "pausedWhileWaiting": "automatización pausada durante la espera",
       "stepRemovedWhileWaiting": "el paso en el que esperaba esta ejecución se eliminó o salió de su rama",
       "stepCycle": "los pasos de la automatización forman un bucle",
-      "scheduleWaitFailed": "no se pudo programar la espera: {message}",
+      "scheduleWaitFailed": "no se pudo programar la espera",
       "supersededByNewerRun": "reemplazada por una ejecución más reciente de esta automatización para el mismo contacto",
       "destinationNotAllowed": "send_webhook: destino no permitido",
       "webhookStatus": "el webhook devolvió {status}",
@@ -2749,6 +2751,7 @@
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
+      "stepFailed": "no se pudo completar el paso",
       "messageTextRequired": "el texto del mensaje es obligatorio",
       "templateNameRequired": "el nombre de la plantilla es obligatorio",
       "tagRequired": "la etiqueta es obligatoria",
@@ -2923,6 +2926,7 @@
       "sendMessageToTest": "Envía un mensaje para probar el agente.",
       "noAgentConfigured": "Aún no hay ningún agente configurado. Agrega la clave de tu proveedor en Configuración.",
       "enterApiKey": "Ingresa una clave de API para probar.",
+      "keyInvalidCharacters": "La clave de API contiene caracteres no permitidos. Vuelve a pegarla.",
       "validateFailed": "No se pudo validar la clave de API.",
       "loadUsageFailed": "Error al cargar el uso",
       "knowledge": {
@@ -2985,6 +2989,7 @@
       "phoneIdDigits": "El Phone Number ID debe contener solo dígitos: es el ID numérico que aparece en Meta → WhatsApp → API Setup, no el número de teléfono en sí.",
       "wabaIdDigits": "El WhatsApp Business Account ID debe contener solo dígitos: cópialo de Meta → WhatsApp → API Setup.",
       "pinDigits": "El PIN debe tener exactamente 6 dígitos.",
+      "tokenInvalidCharacters": "El token de acceso contiene caracteres no permitidos. Vuelve a pegarlo.",
       "validateFailed": "Error al validar la configuración",
       "numberLinkedElsewhere": "Este número de WhatsApp ya está vinculado a otra cuenta en esta instancia. Cada número de teléfono solo puede conectarse a un usuario de Fgito WACRM.",
       "encryptFailed": "Error al cifrar el token. Verifica que ENCRYPTION_KEY sea una cadena hexadecimal válida de 64 caracteres en tus variables de entorno.",

@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AiConfig } from './types'
 import { chunkText } from './chunk'
 import { embedTexts, toVectorLiteral } from './embeddings'
+import { errorForLog } from '@/lib/errors'
 
 // ============================================================
 // Knowledge base: ingest (chunk + optionally embed) and hybrid
@@ -128,7 +129,7 @@ export async function retrieveKnowledge(
         }
       }
     } catch (err) {
-      console.error('[ai knowledge] semantic retrieval failed, falling back to FTS:', err)
+      console.error('[ai knowledge] semantic retrieval failed, falling back to FTS:', errorForLog(err))
     }
   }
 
@@ -147,7 +148,7 @@ export async function retrieveKnowledge(
         }
       }
     } catch (err) {
-      console.error('[ai knowledge] lexical retrieval failed:', err)
+      console.error('[ai knowledge] lexical retrieval failed:', errorForLog(err))
     }
   }
 

@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/lib/flows/admin-client";
 import { getT } from "@/lib/i18n/translate";
 import { parseMediaUrl, type MediaBucket, type MediaOwner } from "./media-ref";
+import { UserFacingError } from '@/lib/errors'
 
 const t = getT("LibErrors");
 
@@ -13,7 +14,7 @@ export interface MediaAccessDeps {
   now(): number;
 }
 
-export class MediaAccessError extends Error {
+export class MediaAccessError extends UserFacingError {
   constructor(message: string) {
     super(message);
     this.name = "MediaAccessError";

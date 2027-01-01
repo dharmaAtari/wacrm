@@ -1,3 +1,4 @@
+import { UserFacingError } from '@/lib/errors'
 // ============================================================
 // Shared types for the AI reply assistant (bring-your-own-key).
 //
@@ -71,7 +72,7 @@ export interface GenerateResult {
  * HTTP response in the draft route; `code` lets the UI/tests branch
  * (invalid_key vs rate_limited vs timeout, etc.).
  */
-export class AiError extends Error {
+export class AiError extends UserFacingError {
   readonly code: string
   readonly status: number
   constructor(message: string, opts: { code?: string; status?: number } = {}) {

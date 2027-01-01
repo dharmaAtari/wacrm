@@ -21,6 +21,7 @@ import {
   templatePayloadColumns,
 } from '@/lib/whatsapp/template-route-helpers'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog, publicErrorText } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -139,7 +140,7 @@ export async function POST(request: Request) {
       validateTemplatePayload(payload)
     } catch (e) {
       return NextResponse.json(
-        { error: e instanceof Error ? e.message : t('templates.validationFailed') },
+        { error: publicErrorText(e, t('templates.validationFailed')) },
         { status: 400 },
       )
     }
@@ -187,7 +188,7 @@ export async function POST(request: Request) {
         await ensureMediaHeaderHandle(payload, accessToken, accountId)
       } catch (e) {
         return NextResponse.json(
-          { error: e instanceof Error ? e.message : t('templates.headerUploadFailed') },
+          { error: publicErrorText(e, t('templates.headerUploadFailed')) },
           { status: 400 },
         )
       }
@@ -202,7 +203,7 @@ export async function POST(request: Request) {
         metaTemplateId = meta.id
         metaStatus = meta.status
       } catch (e) {
-        const message = e instanceof Error ? e.message : t('templates.metaSubmitFailed')
+        const message = publicErrorText(e, t('templates.metaSubmitFailed'))
         // Persist the failure so the user can retry; row stays DRAFT
         // until they fix and re-submit.
         await saveTemplateRow(
@@ -268,7 +269,7 @@ export async function POST(request: Request) {
     ) {
       return toErrorResponse(error)
     }
-    console.error('Error submitting template:', error)
+    console.error('Error submitting template:', errorForLog(error))
     return NextResponse.json(
       {
         error: t('templates.submitFailed'),

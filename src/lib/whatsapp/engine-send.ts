@@ -9,6 +9,7 @@ import {
 } from '@/lib/whatsapp/wa-identity';
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope';
 import { getT } from '@/lib/i18n/translate';
+import { UserFacingError, publicErrorText } from '@/lib/errors'
 
 const t = getT('LibErrors');
 
@@ -41,7 +42,7 @@ export async function resolveEngineRecipient(
     .eq('account_id', args.accountId)
     .maybeSingle();
   if (contactErr || !contact) {
-    throw new Error(t('send.contactNotFound'));
+    throw new UserFacingError(t('send.contactNotFound'));
   }
 
   // Same for the conversation (GHSA-m4fx-g6pr-hrw8).
@@ -50,7 +51,7 @@ export async function resolveEngineRecipient(
   // Phone number, or the business-scoped user ID if Meta gave none.
   const sendTarget = resolveContactSendTarget(contact);
   if (!sendTarget) {
-    throw new Error(
+    throw new UserFacingError(
       t('send.noWhatsAppAddress', { phone: contact.phone || t('send.none') })
     );
   }
@@ -79,8 +80,7 @@ export async function sendWithPhoneVariants(
       lastError = null;
       break;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (!isRecipientNotAllowedError(msg)) throw err;
+      if (!isRecipientNotAllowedError(publicErrorText(err, ''))) throw err;
       lastError = err;
     }
   }
@@ -115,7 +115,8 @@ export async function persistBotMessage(
   });
   if (msgErr) {
     // Meta already has the message; the engine logs this error.
-    throw new Error(t('send.dbInsertFailed', { message: msgErr.message }));
+    console.error('[engine-send] message insert failed:', msgErr?.code);
+    throw new UserFacingError(t('send.dbInsertFailed'));
   }
 
   await db

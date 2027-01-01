@@ -154,7 +154,7 @@ export async function GET() {
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.error("[GET /api/account/invitations] fetch error:", error);
+      console.error("[GET /api/account/invitations] fetch error:", error?.code);
       return NextResponse.json(
         { error: t('account.invitations.loadFailed') },
         { status: 500 },
@@ -233,7 +233,7 @@ export async function POST(request: Request) {
       .single();
 
     if (error || !data) {
-      console.error("[POST /api/account/invitations] insert error:", error);
+      console.error("[POST /api/account/invitations] insert error:", error?.code);
       return NextResponse.json(
         { error: t('account.invitations.createFailed') },
         { status: 500 },

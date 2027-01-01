@@ -9,6 +9,7 @@ import { loadEmbeddingsKey } from '@/lib/ai/config'
 import { ingestDocument, type IngestResult } from '@/lib/ai/knowledge'
 import { AiError } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -26,7 +27,7 @@ export async function GET() {
       .eq('account_id', accountId)
       .order('updated_at', { ascending: false })
     if (error) {
-      console.error('[ai/knowledge GET] error:', error)
+      console.error('[ai/knowledge GET] error:', error?.code)
       return NextResponse.json(
         { error: t('ai.knowledge.loadKbFailed') },
         { status: 500 },
@@ -66,7 +67,7 @@ export async function POST(request: Request) {
       .select('id')
       .single()
     if (error || !doc) {
-      console.error('[ai/knowledge POST] insert error:', error)
+      console.error('[ai/knowledge POST] insert error:', error?.code)
       return NextResponse.json(
         { error: t('ai.knowledge.saveDocFailed') },
         { status: 500 },
@@ -85,7 +86,7 @@ export async function POST(request: Request) {
       )
     } catch (err) {
       const message = err instanceof AiError ? err.message : t('ai.knowledge.indexingFailed')
-      console.error('[ai/knowledge POST] ingest error:', err)
+      console.error('[ai/knowledge POST] ingest error:', errorForLog(err))
       return NextResponse.json(
         {
           success: true,

@@ -34,7 +34,7 @@ export async function GET(
       .maybeSingle();
 
     if (error) {
-      console.error('[api/v1/webhooks] read error:', error);
+      console.error('[api/v1/webhooks] read error:', error?.code);
       return fail('internal', 'Failed to read webhook', 500);
     }
     if (!data) return fail('not_found', 'Webhook not found', 404);
@@ -109,7 +109,7 @@ export async function PATCH(
       .maybeSingle();
 
     if (error) {
-      console.error('[api/v1/webhooks] update error:', error);
+      console.error('[api/v1/webhooks] update error:', error?.code);
       return fail('internal', 'Failed to update webhook', 500);
     }
     if (!data) return fail('not_found', 'Webhook not found', 404);
@@ -138,7 +138,7 @@ export async function DELETE(
       .maybeSingle();
 
     if (error) {
-      console.error('[api/v1/webhooks] delete error:', error);
+      console.error('[api/v1/webhooks] delete error:', error?.code);
       return fail('internal', 'Failed to delete webhook', 500);
     }
     if (!data) return fail('not_found', 'Webhook not found', 404);

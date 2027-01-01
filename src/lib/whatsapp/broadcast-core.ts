@@ -28,9 +28,11 @@ import {
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
+import { UserFacingError, publicErrorText } from '@/lib/errors'
+import { getT } from '@/lib/i18n/translate'
 
 /** Thrown by createBroadcast on a caller-visible failure; route maps it. */
-export class BroadcastError extends Error {
+export class BroadcastError extends UserFacingError {
   readonly code: string;
   readonly status: number;
   constructor(code: string, message: string, status: number) {
@@ -222,7 +224,7 @@ export async function createBroadcast(
     }
   );
   if (createErr || !createdRows || createdRows.length === 0) {
-    console.error('[broadcast-core] create broadcast error:', createErr);
+    console.error('[broadcast-core] create broadcast error:', createErr?.code);
     throw new BroadcastError('internal', 'Failed to create broadcast', 500);
   }
 
@@ -290,7 +292,10 @@ export async function deliverBroadcast(
         lastError = null;
         break;
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
+        const message = publicErrorText(
+          error,
+          getT('LibErrors.send')('requestFailed')
+        );
         lastError = message;
         // Only a "recipient not allowed" error is worth another variant.
         if (!isRecipientNotAllowedError(message)) break;

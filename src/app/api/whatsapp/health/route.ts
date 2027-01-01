@@ -9,6 +9,7 @@ import {
   type PhoneHealth,
 } from '@/lib/whatsapp/phone-health'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
+import { errorForLog } from '@/lib/errors'
 
 const CACHE_HEADERS = { 'Cache-Control': 'private, max-age=300' }
 
@@ -51,7 +52,7 @@ export async function GET() {
         limit: parseMessagingLimit(info.whatsapp_business_manager_messaging_limit),
       })
     } catch (err) {
-      console.error('[whatsapp/health] lookup failed:', err instanceof Error ? err.message : err)
+      console.error('[whatsapp/health] lookup failed:', errorForLog(err))
       return reply({ state: 'unavailable', ...EMPTY })
     }
   } catch (err) {

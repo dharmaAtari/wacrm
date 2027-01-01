@@ -27,9 +27,11 @@ import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { isBlockedDestinationError, pinnedFetch } from '@/lib/webhooks/pinned-fetch'
 import { getT } from '@/lib/i18n/translate'
 import { isWithinTimeWindow } from './time-of-day'
+import { UserFacingError, errorForLog, publicErrorText } from '@/lib/errors'
 
 /** Step errors land in automation_logs and are shown on the logs page. */
 const tErr = getT('LibErrors.engine')
+const tAuto = getT('Validation.automations')
 
 // ------------------------------------------------------------
 // Public API
@@ -89,7 +91,7 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<vo
         .eq('account_id', input.accountId)
         .maybeSingle()
       if (ownErr) {
-        console.error('[automations] contact ownership check failed:', ownErr)
+        console.error('[automations] contact ownership check failed:', ownErr?.code)
         return
       }
       if (!owned) {
@@ -112,7 +114,7 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<vo
         .eq('account_id', input.accountId)
         .maybeSingle()
       if (convErr) {
-        console.error('[automations] conversation ownership check failed:', convErr)
+        console.error('[automations] conversation ownership check failed:', convErr?.code)
         return
       }
       if (!conv) {
@@ -132,7 +134,7 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<vo
       .eq('is_active', true)
 
     if (error) {
-      console.error('[automations] fetch failed:', error)
+      console.error('[automations] fetch failed:', error?.code)
       return
     }
     if (!automations || automations.length === 0) return
@@ -142,11 +144,11 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<vo
       try {
         await executeAutomation(automation, input)
       } catch (err) {
-        console.error('[automations] execute failed:', automation.id, err)
+        console.error('[automations] execute failed:', automation.id, errorForLog(err))
       }
     }
   } catch (err) {
-    console.error('[automations] dispatch failed:', err)
+    console.error('[automations] dispatch failed:', errorForLog(err))
   }
 }
 
@@ -179,7 +181,7 @@ export async function resumePendingExecution(pending: {
     .single()
 
   if (error || !automation) {
-    console.error('[automations] resume: missing automation', pending.automation_id, error)
+    console.error('[automations] resume: missing automation', pending.automation_id, error?.code)
     await markPending(pending.id, 'failed')
     return
   }
@@ -207,7 +209,7 @@ export async function resumePendingExecution(pending: {
     })
     await markPending(pending.id, 'done')
   } catch (err) {
-    console.error('[automations] resume failed:', err)
+    console.error('[automations] resume failed:', errorForLog(err))
     await markPending(pending.id, 'failed')
   }
 }
@@ -252,7 +254,7 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
       .order('created_at', { ascending: false })
       .limit(1)
     if (error) {
-      console.error('[automations] awaiting-reply lookup failed:', error)
+      console.error('[automations] awaiting-reply lookup failed:', error?.code)
       return false
     }
     const pending = rows?.[0] as PendingRow | undefined
@@ -309,7 +311,7 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
     await markPending(pending.id, 'done')
     return true
   } catch (err) {
-    console.error('[automations] awaiting-reply resume failed:', err)
+    console.error('[automations] awaiting-reply resume failed:', errorForLog(err))
     if (claimedId) {
       // The message was already taken by the claim; report it consumed so
       // it doesn't ALSO fan out to other automations.
@@ -335,7 +337,7 @@ export async function expireAwaitingReplies(now: Date = new Date()): Promise<num
     .lte('run_at', now.toISOString())
     .select('id, log_id')
   if (error) {
-    console.error('[automations] expire awaiting replies failed:', error)
+    console.error('[automations] expire awaiting replies failed:', error?.code)
     return 0
   }
   const rows = (data ?? []) as { id: string; log_id: string | null }[]
@@ -370,7 +372,7 @@ async function resolveResumePoint(
       .eq('id', pending.parked_step_id)
       .eq('automation_id', automationId)
       .maybeSingle()
-    if (error) throw new Error(error.message)
+    if (error) throw new Error(`resume point lookup failed: ${error.code}`)
     if (!parkedStep) return null
     const step = parkedStep as Pick<AutomationStep, 'parent_step_id' | 'branch' | 'position'>
     return {
@@ -408,7 +410,7 @@ export async function requeueStalledExecutions(now: Date = new Date()): Promise<
     .lt('claimed_at', new Date(now.getTime() - STALLED_CLAIM_MS).toISOString())
     .select('id')
   if (error) {
-    console.error('[automations] requeue stalled executions failed:', error)
+    console.error('[automations] requeue stalled executions failed:', error?.code)
     return 0
   }
   return (data ?? []).length
@@ -448,7 +450,7 @@ async function executeAutomation(automation: Automation, input: DispatchInput) {
     .single()
 
   if (logErr || !log) {
-    console.error('[automations] cannot create log:', logErr)
+    console.error('[automations] cannot create log:', logErr?.code)
     return
   }
 
@@ -471,7 +473,7 @@ async function executeAutomation(automation: Automation, input: DispatchInput) {
     p_automation_id: automation.id,
   })
   if (rpcErr) {
-    console.error('[automations] increment counter failed:', rpcErr)
+    console.error('[automations] increment counter failed:', rpcErr?.code)
   }
 }
 
@@ -512,7 +514,8 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
   const { data: steps, error: stepsErr } = await scoped
 
   if (stepsErr) {
-    await finalizeLog(args.logId, 'failed', stepsErr.message)
+    console.error('[automations] step load failed:', stepsErr?.code)
+    await finalizeLog(args.logId, 'failed', tAuto('stepFailed'))
     return 'failed'
   }
   if (!steps || steps.length === 0) {
@@ -533,7 +536,8 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
       const cfg = step.step_config as WaitStepConfig
       const waitErr = await parkForWait(step, args, new Date(Date.now() + waitMs(cfg)))
       if (waitErr) {
-        errorMessage = tErr('scheduleWaitFailed', { message: waitErr.message })
+        console.error('[automations] schedule wait failed:', waitErr?.code)
+        errorMessage = tErr('scheduleWaitFailed')
         results.push({
           step_id: step.id,
           step_type: step.step_type,
@@ -555,7 +559,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
     try {
       if (step.step_type === 'condition') {
         if ((args.scopeChain ?? []).includes(step.id)) {
-          throw new Error(tErr('stepCycle'))
+          throw new UserFacingError(tErr('stepCycle'))
         }
         const cfg = step.step_config as ConditionStepConfig
         const taken = await evaluateCondition(cfg, args)
@@ -606,7 +610,8 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         detail,
       })
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
+      console.error('[automations] step failed:', errorForLog(err))
+      const msg = publicErrorText(err, tAuto('stepFailed'))
       results.push({
         step_id: step.id,
         step_type: step.step_type,
@@ -697,7 +702,7 @@ async function parkForWait(
   step: AutomationStep,
   args: ExecuteArgs,
   runAt: Date,
-): Promise<{ message: string } | null> {
+): Promise<{ message: string; code?: string } | null> {
   const db = supabaseAdmin()
   for (let attempt = 0; attempt < 2; attempt++) {
     if (args.contactId) {
@@ -748,7 +753,7 @@ function waitsForReply(step: AutomationStep): boolean {
  * is superseded, so a reply can never resume a stale menu.
  */
 async function parkForReply(step: AutomationStep, args: ExecuteArgs): Promise<void> {
-  if (!args.contactId) throw new Error(tErr('needsContact', { step: step.step_type }))
+  if (!args.contactId) throw new UserFacingError(tErr('needsContact', { step: step.step_type }))
   const db = supabaseAdmin()
   const { error: supErr } = await db
     .from('automation_pending_executions')
@@ -756,7 +761,10 @@ async function parkForReply(step: AutomationStep, args: ExecuteArgs): Promise<vo
     .eq('account_id', args.automation.account_id)
     .eq('contact_id', args.contactId)
     .eq('status', 'awaiting_reply')
-  if (supErr) throw new Error(tErr('parkForReplyFailed', { message: supErr.message }))
+  if (supErr) {
+    console.error('[automations] park for reply failed:', supErr?.code)
+    throw new UserFacingError(tErr('parkForReplyFailed'))
+  }
   const { error } = await db.from('automation_pending_executions').insert({
     automation_id: args.automation.id,
     account_id: args.automation.account_id,
@@ -772,7 +780,10 @@ async function parkForReply(step: AutomationStep, args: ExecuteArgs): Promise<vo
     run_at: new Date(Date.now() + REPLY_WAIT_MS).toISOString(),
     status: 'awaiting_reply',
   })
-  if (error) throw new Error(tErr('parkForReplyFailed', { message: error.message }))
+  if (error) {
+    console.error('[automations] park for reply failed:', error?.code)
+    throw new UserFacingError(tErr('parkForReplyFailed'))
+  }
 }
 
 async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string> {
@@ -781,9 +792,9 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
   switch (step.step_type) {
     case 'send_message': {
       const cfg = step.step_config as SendMessageStepConfig
-      if (!args.contactId) throw new Error(tErr('needsContact', { step: 'send_message' }))
+      if (!args.contactId) throw new UserFacingError(tErr('needsContact', { step: 'send_message' }))
       const text = interpolate(cfg.text, args)
-      if (!text.trim()) throw new Error(tErr('emptyText'))
+      if (!text.trim()) throw new UserFacingError(tErr('emptyText'))
       const conversationId = await resolveConversationId(args)
       const { whatsapp_message_id } = await engineSendText({
         accountId: args.automation.account_id,
@@ -798,12 +809,12 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
     case 'send_buttons':
     case 'send_list': {
       const payload = step.step_config as SendButtonsStepConfig | SendListStepConfig
-      if (!args.contactId) throw new Error(tErr('needsContact', { step: step.step_type }))
+      if (!args.contactId) throw new UserFacingError(tErr('needsContact', { step: step.step_type }))
       // Validate against Meta's limits before the network call so a bad
       // payload surfaces as a clear failed-step detail rather than a raw
       // Meta 400 mid-conversation.
       const check = validateInteractivePayload(payload)
-      if (!check.ok) throw new Error(check.error)
+      if (!check.ok) throw new UserFacingError(check.error)
       const conversationId = await resolveConversationId(args)
       const { whatsapp_message_id } = await engineSendInteractive({
         accountId: args.automation.account_id,
@@ -817,8 +828,8 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
 
     case 'send_template': {
       const cfg = step.step_config as SendTemplateStepConfig
-      if (!args.contactId) throw new Error(tErr('needsContact', { step: 'send_template' }))
-      if (!cfg.template_name) throw new Error(tErr('needsTemplateName'))
+      if (!args.contactId) throw new UserFacingError(tErr('needsContact', { step: 'send_template' }))
+      if (!cfg.template_name) throw new UserFacingError(tErr('needsTemplateName'))
       const conversationId = await resolveConversationId(args)
       // Meta templates use positional {{1}}, {{2}}, … placeholders, so
       // we MUST emit params in strict numeric order. Lexicographic sort
@@ -852,7 +863,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
 
     case 'add_tag': {
       const cfg = step.step_config as TagStepConfig
-      if (!args.contactId || !cfg.tag_id) throw new Error(tErr('needsContactAndTag', { step: 'add_tag' }))
+      if (!args.contactId || !cfg.tag_id) throw new UserFacingError(tErr('needsContactAndTag', { step: 'add_tag' }))
       const added = await addContactTagIfAbsent(db, {
         accountId: args.automation.account_id,
         contactId: args.contactId,
@@ -891,7 +902,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       // See add_tag: tenant scoping relies on the runAutomationsForTrigger
       // ownership guard, since contact_tags carries no account_id.
       const cfg = step.step_config as TagStepConfig
-      if (!args.contactId || !cfg.tag_id) throw new Error(tErr('needsContactAndTag', { step: 'remove_tag' }))
+      if (!args.contactId || !cfg.tag_id) throw new UserFacingError(tErr('needsContactAndTag', { step: 'remove_tag' }))
       await db
         .from('contact_tags')
         .delete()
@@ -902,7 +913,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
 
     case 'assign_conversation': {
       const cfg = step.step_config as AssignConversationStepConfig
-      if (!args.contactId) throw new Error(tErr('needsContact', { step: 'assign_conversation' }))
+      if (!args.contactId) throw new UserFacingError(tErr('needsContact', { step: 'assign_conversation' }))
       let agentId = cfg.agent_id
       if (cfg.mode === 'round_robin') {
         // Pick any member of the account. The existing implementation
@@ -926,7 +937,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
 
     case 'update_contact_field': {
       const cfg = step.step_config as UpdateContactFieldStepConfig
-      if (!args.contactId) throw new Error(tErr('needsContact', { step: 'update_contact_field' }))
+      if (!args.contactId) throw new UserFacingError(tErr('needsContact', { step: 'update_contact_field' }))
       // Resolve workflow variables ({{ vars.* }}, {{ message.text }}) so custom
       // values can be populated dynamically from the triggering context.
       const value = interpolate(cfg.value, args)
@@ -978,7 +989,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
 
     case 'create_deal': {
       const cfg = step.step_config as CreateDealStepConfig
-      if (!cfg.pipeline_id || !cfg.stage_id) throw new Error(tErr('needsPipelineStage'))
+      if (!cfg.pipeline_id || !cfg.stage_id) throw new UserFacingError(tErr('needsPipelineStage'))
       // Match the account's configured default currency rather than
       // the static `deals.currency` DB default — keeps automation-
       // created deals consistent with the one-currency-per-account
@@ -1006,13 +1017,13 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
 
     case 'send_webhook': {
       const cfg = step.step_config as SendWebhookStepConfig
-      if (!cfg.url) throw new Error(tErr('needsUrl'))
+      if (!cfg.url) throw new UserFacingError(tErr('needsUrl'))
       // SSRF guard: the URL and headers are account-controlled and the
       // server makes the request, so refuse any destination that resolves
       // to a private / loopback / link-local / reserved address. Mirrors
       // the webhook_endpoints delivery path (see lib/webhooks/deliver.ts).
       if (!(await isDeliverableUrl(cfg.url))) {
-        throw new Error(tErr('destinationNotAllowed'))
+        throw new UserFacingError(tErr('destinationNotAllowed'))
       }
       const body = cfg.body_template ? interpolate(cfg.body_template, args) : JSON.stringify(args.context)
       const res = await pinnedFetch(cfg.url, {
@@ -1025,15 +1036,15 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         redirect: 'manual',
         signal: AbortSignal.timeout(10_000),
       }).catch((err: unknown) => {
-        if (isBlockedDestinationError(err)) throw new Error(tErr('destinationNotAllowed'))
+        if (isBlockedDestinationError(err)) throw new UserFacingError(tErr('destinationNotAllowed'))
         throw err
       })
-      if (!res.ok) throw new Error(tErr('webhookStatus', { status: String(res.status) }))
+      if (!res.ok) throw new UserFacingError(tErr('webhookStatus', { status: String(res.status) }))
       return `webhook ${res.status}`
     }
 
     case 'close_conversation': {
-      if (!args.contactId) throw new Error(tErr('needsContact', { step: 'close_conversation' }))
+      if (!args.contactId) throw new UserFacingError(tErr('needsContact', { step: 'close_conversation' }))
       await db
         .from('conversations')
         .update({ status: 'closed', updated_at: new Date().toISOString() })
@@ -1071,20 +1082,26 @@ async function resolveConversationId(args: ExecuteArgs): Promise<string> {
       .eq('id', fromCtx)
       .eq('account_id', args.automation.account_id)
       .maybeSingle()
-    if (error) throw new Error(getT('LibErrors.send')('conversationLookupFailed', { message: error.message }))
-    if (!data?.id) throw new Error(tErr('conversationNotInAccount'))
+    if (error) {
+      console.error('[automations] conversation lookup failed:', error?.code)
+      throw new UserFacingError(getT('LibErrors.send')('conversationLookupFailed'))
+    }
+    if (!data?.id) throw new UserFacingError(tErr('conversationNotInAccount'))
     return data.id as string
   }
-  if (!args.contactId) throw new Error(tErr('noContactForConversation'))
+  if (!args.contactId) throw new UserFacingError(tErr('noContactForConversation'))
   const { data, error } = await supabaseAdmin()
     .from('conversations')
     .select('id')
     .eq('account_id', args.automation.account_id)
     .eq('contact_id', args.contactId)
     .maybeSingle()
-  if (error) throw new Error(getT('LibErrors.send')('conversationLookupFailed', { message: error.message }))
+  if (error) {
+      console.error('[automations] conversation lookup failed:', error?.code)
+      throw new UserFacingError(getT('LibErrors.send')('conversationLookupFailed'))
+    }
   if (!data?.id) {
-    throw new Error(
+    throw new UserFacingError(
       tErr(args.triggerEvent === 'tag_added' ? 'tagAddedNoConversation' : 'noConversation'),
     )
   }

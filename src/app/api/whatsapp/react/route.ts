@@ -14,6 +14,7 @@ import {
   removeBusinessReaction,
   setBusinessReaction,
 } from '@/lib/inbox/business-reaction';
+import { errorForLog, publicErrorText } from '@/lib/errors'
 
 const t = getT('Api');
 
@@ -124,9 +125,8 @@ export async function POST(request: Request) {
         emoji,
       });
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : t('react.unknownMetaError');
-      console.error('[whatsapp/react] Meta send failed:', message);
+      const message = publicErrorText(err, t('react.unknownMetaError'));
+      console.error('[whatsapp/react] Meta send failed:', errorForLog(err));
       return NextResponse.json(
         { error: t('react.metaError', { message }) },
         { status: 502 },
@@ -168,7 +168,7 @@ export async function POST(request: Request) {
   } catch (error) {
     // requireRole throws Unauthorized/Forbidden; toErrorResponse maps
     // those to 401/403 and collapses anything else to a generic 500.
-    console.error('Error in WhatsApp react POST:', error);
+    console.error('Error in WhatsApp react POST:', errorForLog(error));
     return toErrorResponse(error);
   }
 }

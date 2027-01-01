@@ -38,7 +38,7 @@ function rpcErrorToResponse(err: PostgrestError): NextResponse {
   if (err.code === "22023") {
     return NextResponse.json({ error: err.message }, { status: 400 });
   }
-  console.error("[members route] unexpected RPC error:", err);
+  console.error("[members route] unexpected RPC error:", err?.code);
   return NextResponse.json(
     { error: t('account.members.updateFailed') },
     { status: 500 },

@@ -43,7 +43,7 @@ export async function GET() {
       .order("created_at", { ascending: true });
 
     if (error) {
-      console.error("[GET /api/account/members] fetch error:", error);
+      console.error("[GET /api/account/members] fetch error:", error?.code);
       return NextResponse.json(
         { error: t('account.members.loadFailed') },
         { status: 500 },

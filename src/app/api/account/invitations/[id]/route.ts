@@ -52,7 +52,7 @@ export async function DELETE(
       .eq("id", id);
 
     if (error) {
-      console.error("[DELETE /api/account/invitations/[id]] error:", error);
+      console.error("[DELETE /api/account/invitations/[id]] error:", error?.code);
       return NextResponse.json(
         { error: t('account.invitations.revokeFailed') },
         { status: 500 },

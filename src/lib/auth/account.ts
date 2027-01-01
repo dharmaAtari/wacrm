@@ -31,6 +31,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { hasMinRole, isAccountRole, type AccountRole } from "./roles";
 import { getT } from "@/lib/i18n/translate";
+import { errorForLog } from '@/lib/errors'
 
 const t = getT("LibErrors.auth");
 
@@ -73,7 +74,7 @@ export function toErrorResponse(err: unknown): NextResponse {
   if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
     return NextResponse.json({ error: err.message }, { status: err.status });
   }
-  console.error("[toErrorResponse] uncategorized error:", err);
+  console.error("[toErrorResponse] uncategorized error:", errorForLog(err));
   return NextResponse.json({ error: t("internal") }, { status: 500 });
 }
 
@@ -124,7 +125,7 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     .maybeSingle();
 
   if (error) {
-    console.error("[getCurrentAccount] profile fetch error:", error);
+    console.error("[getCurrentAccount] profile fetch error:", error?.code);
     throw new ForbiddenError(t("loadContext"));
   }
   if (!data || !data.account_id || !data.account_role) {
@@ -157,7 +158,7 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     .maybeSingle();
 
   if (accountErr) {
-    console.error("[getCurrentAccount] account fetch error:", accountErr);
+    console.error("[getCurrentAccount] account fetch error:", accountErr?.code);
     throw new ForbiddenError(t("loadContext"));
   }
   if (!account) {

@@ -22,6 +22,7 @@ import type {
 } from '@/types';
 import { getT } from '@/lib/i18n/translate';
 import { parseMediaUrl } from '@/lib/storage/media-ref';
+import { UserFacingError } from '@/lib/errors'
 
 const t = getT('Validation.templates');
 
@@ -53,9 +54,9 @@ export interface TemplatePayload {
 }
 
 export function validateTemplateName(name: string): void {
-  if (!name) throw new Error(t('nameRequired'));
+  if (!name) throw new UserFacingError(t('nameRequired'));
   if (!TEMPLATE_LIMITS.nameRegex.test(name)) {
-    throw new Error(t('nameInvalid'));
+    throw new UserFacingError(t('nameInvalid'));
   }
 }
 
@@ -107,7 +108,7 @@ export function isNamedVariable(key: string): boolean {
 function assertBodyContiguous(indices: number[]): void {
   for (let i = 0; i < indices.length; i++) {
     if (indices[i] !== i + 1) {
-      throw new Error(
+      throw new UserFacingError(
         t('bodyNotContiguous', {
           first: '{{1}}',
           found: indices.map((n) => `{{${n}}}`).join(', '),
@@ -118,9 +119,9 @@ function assertBodyContiguous(indices: number[]): void {
 }
 
 export function validateBody(bodyText: string): number[] {
-  if (!bodyText.trim()) throw new Error(t('bodyRequired'));
+  if (!bodyText.trim()) throw new UserFacingError(t('bodyRequired'));
   if (bodyText.length > TEMPLATE_LIMITS.bodyMaxLength) {
-    throw new Error(
+    throw new UserFacingError(
       t('bodyTooLong', { max: TEMPLATE_LIMITS.bodyMaxLength, got: bodyText.length }),
     );
   }
@@ -132,12 +133,12 @@ export function validateBody(bodyText: string): number[] {
 export function validateFooter(footerText: string | undefined): void {
   if (!footerText) return;
   if (footerText.length > TEMPLATE_LIMITS.footerMaxLength) {
-    throw new Error(
+    throw new UserFacingError(
       t('footerTooLong', { max: TEMPLATE_LIMITS.footerMaxLength, got: footerText.length }),
     );
   }
   if (extractVariableIndices(footerText).length > 0) {
-    throw new Error(t('footerNoVariables', { placeholder: '{{N}}' }));
+    throw new UserFacingError(t('footerNoVariables', { placeholder: '{{N}}' }));
   }
 }
 
@@ -157,10 +158,10 @@ export function validateHeader(
 
   if (header_type === 'text') {
     if (!header_content || !header_content.trim()) {
-      throw new Error(t('headerTextRequired'));
+      throw new UserFacingError(t('headerTextRequired'));
     }
     if (header_content.length > TEMPLATE_LIMITS.headerTextMaxLength) {
-      throw new Error(
+      throw new UserFacingError(
         t('headerTextTooLong', {
           max: TEMPLATE_LIMITS.headerTextMaxLength,
           got: header_content.length,
@@ -169,12 +170,12 @@ export function validateHeader(
     }
     const indices = extractVariableIndices(header_content);
     if (indices.length > 1) {
-      throw new Error(
+      throw new UserFacingError(
         t('headerTooManyVariables', { count: indices.length }),
       );
     }
     if (indices.length === 1 && indices[0] !== 1) {
-      throw new Error(t('headerVariableMustBeFirst', { var: '{{1}}' }));
+      throw new UserFacingError(t('headerVariableMustBeFirst', { var: '{{1}}' }));
     }
     return { variableCount: indices.length };
   }
@@ -182,7 +183,7 @@ export function validateHeader(
   // image / video / document need either a public URL or a Resumable
   // Upload handle. Either one — Meta accepts both example forms.
   if (!header_media_url && !header_handle) {
-    throw new Error(
+    throw new UserFacingError(
       t('mediaHeaderRequiresSource', { type: header_type }),
     );
   }
@@ -190,10 +191,10 @@ export function validateHeader(
     try {
       const u = new URL(header_media_url);
       if (u.protocol !== 'https:' && u.protocol !== 'http:') {
-        throw new Error(t('headerMediaUrlScheme'));
+        throw new UserFacingError(t('headerMediaUrlScheme'));
       }
     } catch {
-      throw new Error(t('headerMediaUrlInvalid'));
+      throw new UserFacingError(t('headerMediaUrlInvalid'));
     }
   }
   return { variableCount: 0 };
@@ -215,19 +216,19 @@ function countButtonsByType(
 export function validateButtons(buttons: TemplateButton[] | undefined): void {
   if (!buttons || buttons.length === 0) return;
   if (buttons.length > TEMPLATE_LIMITS.maxButtonsTotal) {
-    throw new Error(
+    throw new UserFacingError(
       t('tooManyButtons', { max: TEMPLATE_LIMITS.maxButtonsTotal, got: buttons.length }),
     );
   }
 
   const counts = countButtonsByType(buttons);
   if (counts.URL > TEMPLATE_LIMITS.maxUrlButtons) {
-    throw new Error(
+    throw new UserFacingError(
       t('tooManyUrlButtons', { max: TEMPLATE_LIMITS.maxUrlButtons, got: counts.URL }),
     );
   }
   if (counts.PHONE_NUMBER > TEMPLATE_LIMITS.maxPhoneButtons) {
-    throw new Error(
+    throw new UserFacingError(
       t('tooManyPhoneButtons', {
         max: TEMPLATE_LIMITS.maxPhoneButtons,
         got: counts.PHONE_NUMBER,
@@ -235,7 +236,7 @@ export function validateButtons(buttons: TemplateButton[] | undefined): void {
     );
   }
   if (counts.COPY_CODE > TEMPLATE_LIMITS.maxCopyCodeButtons) {
-    throw new Error(
+    throw new UserFacingError(
       t('tooManyCopyCodeButtons', {
         max: TEMPLATE_LIMITS.maxCopyCodeButtons,
         got: counts.COPY_CODE,
@@ -250,7 +251,7 @@ export function validateButtons(buttons: TemplateButton[] | undefined): void {
   for (const b of buttons) {
     if (b.type === 'QUICK_REPLY') {
       if (sawNonQR) {
-        throw new Error(
+        throw new UserFacingError(
           t('quickReplyInterleaved'),
         );
       }
@@ -262,37 +263,37 @@ export function validateButtons(buttons: TemplateButton[] | undefined): void {
   for (let i = 0; i < buttons.length; i++) {
     const b = buttons[i];
     if (!b.text?.trim()) {
-      throw new Error(t('buttonMissingText', { n: i + 1, type: b.type }));
+      throw new UserFacingError(t('buttonMissingText', { n: i + 1, type: b.type }));
     }
     if (b.text.length > TEMPLATE_LIMITS.buttonTextMaxLength) {
-      throw new Error(
+      throw new UserFacingError(
         t('buttonTextTooLong', { n: i + 1, max: TEMPLATE_LIMITS.buttonTextMaxLength }),
       );
     }
     switch (b.type) {
       case 'URL': {
         if (!b.url?.trim()) {
-          throw new Error(t('urlButtonMissingUrl', { n: i + 1 }));
+          throw new UserFacingError(t('urlButtonMissingUrl', { n: i + 1 }));
         }
         try {
           new URL(b.url);
         } catch {
-          throw new Error(t('urlButtonInvalidUrl', { n: i + 1 }));
+          throw new UserFacingError(t('urlButtonInvalidUrl', { n: i + 1 }));
         }
         const urlVars = extractVariableIndices(b.url);
         if (urlVars.length > 1) {
-          throw new Error(
+          throw new UserFacingError(
             t('urlButtonTooManyVariables', { n: i + 1 }),
           );
         }
         if (urlVars.length === 1) {
           if (urlVars[0] !== 1) {
-            throw new Error(
+            throw new UserFacingError(
               t('urlButtonVariableMustBeFirst', { n: i + 1, var: '{{1}}' }),
             );
           }
           if (!b.example?.trim()) {
-            throw new Error(
+            throw new UserFacingError(
               t('urlButtonNeedsExample', { n: i + 1, var: '{{1}}' }),
             );
           }
@@ -301,14 +302,14 @@ export function validateButtons(buttons: TemplateButton[] | undefined): void {
       }
       case 'PHONE_NUMBER':
         if (!b.phone_number?.trim()) {
-          throw new Error(
+          throw new UserFacingError(
             t('phoneButtonMissingNumber', { n: i + 1 }),
           );
         }
         break;
       case 'COPY_CODE':
         if (!b.example?.trim()) {
-          throw new Error(
+          throw new UserFacingError(
             t('copyCodeButtonMissingExample', { n: i + 1 }),
           );
         }
@@ -331,23 +332,23 @@ export function validateSampleValues(
   const header = samples.header ?? [];
 
   if (body.length !== bodyVarCount) {
-    throw new Error(
+    throw new UserFacingError(
       t('bodySampleCountMismatch', { count: bodyVarCount, got: body.length }),
     );
   }
   if (header.length !== headerVarCount) {
-    throw new Error(
+    throw new UserFacingError(
       t('headerSampleCountMismatch', { count: headerVarCount, got: header.length }),
     );
   }
   for (let i = 0; i < body.length; i++) {
     if (!body[i] || !body[i].trim()) {
-      throw new Error(t('bodySampleEmpty', { n: i + 1 }));
+      throw new UserFacingError(t('bodySampleEmpty', { n: i + 1 }));
     }
   }
   for (let i = 0; i < header.length; i++) {
     if (!header[i] || !header[i].trim()) {
-      throw new Error(t('headerSampleEmpty', { n: i + 1 }));
+      throw new UserFacingError(t('headerSampleEmpty', { n: i + 1 }));
     }
   }
 }
@@ -363,7 +364,7 @@ export function validateTemplatePayload(payload: TemplatePayload): {
 } {
   validateTemplateName(payload.name);
   if (!payload.language?.trim()) {
-    throw new Error(t('languageRequired'));
+    throw new UserFacingError(t('languageRequired'));
   }
   const bodyVars = validateBody(payload.body_text);
   validateFooter(payload.footer_text);

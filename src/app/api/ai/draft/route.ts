@@ -11,6 +11,7 @@ import { logAiUsage } from '@/lib/ai/usage'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
 import { AiError } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr) {
-      console.error('[ai/draft] conversation lookup error:', convErr)
+      console.error('[ai/draft] conversation lookup error:', convErr?.code)
       return NextResponse.json({ error: t('common.failedToLoadConversation') }, { status: 500 })
     }
     if (!conversation) {
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
 
     const config = await loadAiConfig(accountId).catch((err) => {
       // Decrypt failure — surface distinctly from "not configured".
-      console.error('[ai/draft] loadAiConfig error:', err)
+      console.error('[ai/draft] loadAiConfig error:', errorForLog(err))
       throw new AiError(t('ai.storedKeyUndecryptable'), {
         code: 'key_decrypt_failed',
         status: 400,
@@ -125,7 +126,7 @@ export async function POST(request: Request) {
           usage,
         })
       } catch (logErr) {
-        console.error('[ai/draft] usage log skipped:', logErr)
+        console.error('[ai/draft] usage log skipped:', errorForLog(logErr))
       }
     })
 

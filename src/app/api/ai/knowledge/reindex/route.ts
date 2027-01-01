@@ -3,8 +3,8 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadEmbeddingsKey } from '@/lib/ai/config'
 import { ingestDocument } from '@/lib/ai/knowledge'
-import { AiError } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -27,7 +27,7 @@ export async function POST() {
       .select('id, content')
       .eq('account_id', accountId)
     if (error) {
-      console.error('[ai/knowledge/reindex] fetch error:', error)
+      console.error('[ai/knowledge/reindex] fetch error:', error?.code)
       return NextResponse.json(
         { error: t('ai.knowledge.loadDocsFailed') },
         { status: 500 },
@@ -60,11 +60,11 @@ export async function POST() {
         reindexed += 1
         if (result.keywordOnly) {
           keywordOnly.push(doc.id)
-          console.error(`[ai/knowledge/reindex] doc ${doc.id} keyword-only:`, describeError(result.embedError))
+          console.error(`[ai/knowledge/reindex] doc ${doc.id} keyword-only:`, errorForLog(result.embedError))
         }
       } catch (err) {
         failed.push(doc.id)
-        console.error(`[ai/knowledge/reindex] doc ${doc.id} failed:`, describeError(err))
+        console.error(`[ai/knowledge/reindex] doc ${doc.id} failed:`, errorForLog(err))
       }
     }
 
@@ -78,8 +78,4 @@ export async function POST() {
   } catch (err) {
     return toErrorResponse(err)
   }
-}
-
-function describeError(err: unknown): string {
-  return err instanceof AiError ? err.message : String(err)
 }

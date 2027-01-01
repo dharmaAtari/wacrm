@@ -98,6 +98,7 @@ import type {
   engineSendInteractiveButtons,
   engineSendInteractiveList,
 } from "./meta-send";
+import { UserFacingError } from "@/lib/errors";
 import type { ParsedInbound } from "./types";
 
 describe("matchReplyId", () => {
@@ -590,12 +591,22 @@ describe("send_buttons / send_list interpolate {{vars.*}}", () => {
     });
   });
 
+  it("stores a generic text for a send failure of unknown origin", async () => {
+    h.sendButtons.mockRejectedValueOnce(new Error("relation secret_table is gone"));
+
+    await dispatch(text("Bartholomew Montgomery"));
+
+    const stored = JSON.stringify(h.state.events);
+    expect(stored).toContain("send_buttons_failed");
+    expect(stored).not.toContain("secret_table");
+  });
+
   it("a send failure (e.g. an interpolated title over Meta's limit) is logged and fails the run", async () => {
     // "Yes, Bartholomew Montgomery" is 27 chars; meta-api's validator
     // rejects titles over INTERACTIVE_LIMITS.buttonTitleMaxLength (20)
     // before calling Meta. The stub stands in for that throw.
     h.sendButtons.mockRejectedValueOnce(
-      new Error(
+      new UserFacingError(
         'Interactive button title "Yes, Bartholomew Montgomery" exceeds 20 chars.',
       ),
     );

@@ -13,6 +13,7 @@ import { AiError, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
 import { getT } from '@/lib/i18n/translate'
+import { errorForLog, hasControlCharacter } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -42,7 +43,7 @@ export async function GET() {
       .maybeSingle()
 
     if (error) {
-      console.error('[ai/config GET] fetch error:', error)
+      console.error('[ai/config GET] fetch error:', error?.code)
       return NextResponse.json(
         { error: t('ai.loadConfigFailed') },
         { status: 500 },
@@ -136,6 +137,12 @@ export async function POST(request: Request) {
         : ''
     const clearEmbeddingsKey = body.embeddings_api_key === null
 
+    // A key goes into a request header, and `fetch` quotes a malformed one,
+    // key and all, in the error it throws.
+    if (hasControlCharacter(rawKey) || hasControlCharacter(rawEmbeddingsKey)) {
+      return bad(t('ai.keyInvalidCharacters'))
+    }
+
     // Reuse the stored key when the form didn't send a fresh one.
     const { data: existing } = await supabaseAdmin()
       .from('ai_configs')
@@ -203,7 +210,7 @@ export async function POST(request: Request) {
             { status: 400 },
           )
         }
-        console.error('[ai/config POST] validation error:', err)
+        console.error('[ai/config POST] validation error:', errorForLog(err))
         return bad(t('ai.validateWithProviderFailed'))
       }
     }
@@ -220,7 +227,7 @@ export async function POST(request: Request) {
             { status: 400 },
           )
         }
-        console.error('[ai/config POST] embeddings validation error:', err)
+        console.error('[ai/config POST] embeddings validation error:', errorForLog(err))
         return bad(t('ai.validateEmbeddingsFailed'))
       }
     }
@@ -250,7 +257,7 @@ export async function POST(request: Request) {
         .update(encryptedKey ? { ...shared, api_key: encryptedKey } : shared)
         .eq('account_id', accountId)
       if (upErr) {
-        console.error('[ai/config POST] update error:', upErr)
+        console.error('[ai/config POST] update error:', upErr?.code)
         return NextResponse.json(
           { error: t('ai.saveConfigFailed') },
           { status: 500 },
@@ -264,7 +271,7 @@ export async function POST(request: Request) {
         ...shared,
       })
       if (insErr) {
-        console.error('[ai/config POST] insert error:', insErr)
+        console.error('[ai/config POST] insert error:', insErr?.code)
         return NextResponse.json(
           { error: t('ai.saveConfigFailed') },
           { status: 500 },
@@ -292,7 +299,7 @@ export async function DELETE() {
       .delete()
       .eq('account_id', accountId)
     if (error) {
-      console.error('[ai/config DELETE] error:', error)
+      console.error('[ai/config DELETE] error:', error?.code)
       return NextResponse.json(
         { error: t('ai.deleteConfigFailed') },
         { status: 500 },

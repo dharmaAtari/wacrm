@@ -56,7 +56,7 @@ export async function GET(
   });
 
   if (error) {
-    console.error("[peek] rpc error:", error);
+    console.error("[peek] rpc error:", error?.code);
     return NextResponse.json(
       { ok: false, reason: "server_error" },
       { status: 500 },

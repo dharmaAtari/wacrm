@@ -579,3 +579,49 @@ describe('sendMessageToConversation — the sent message cannot be saved', () =>
     expect((error as Error).message).not.toContain('secret_table');
   });
 });
+
+describe('sendMessageToConversation — what a failure may say', () => {
+  const send = () =>
+    sendMessageToConversation(sendPathDb([], {}), 'acct-1', {
+      conversationId: 'cv-1',
+      messageType: 'text',
+      contentText: 'hi',
+    }).catch((err: Error) => err);
+
+  it('keeps an error that quotes the token out of the answer and the log', async () => {
+    const { sendTextMessage } = await import('@/lib/whatsapp/meta-api');
+    vi.mocked(sendTextMessage).mockRejectedValueOnce(
+      new TypeError('"Bearer FAKE-TOKEN" is an invalid header value.')
+    );
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const error = await send();
+
+    const logged = log.mock.calls.flat().join(' ');
+    log.mockRestore();
+    expect((error as Error).message).toContain('Meta API error');
+    expect((error as Error).message).not.toContain('FAKE-TOKEN');
+    expect(logged).not.toContain('FAKE-TOKEN');
+  });
+
+  it("passes Meta's own message on", async () => {
+    const { sendTextMessage, MetaApiError } = await import('@/lib/whatsapp/meta-api');
+    vi.mocked(sendTextMessage).mockRejectedValueOnce(
+      new MetaApiError('Template is paused', { httpStatus: 400 })
+    );
+
+    expect(((await send()) as Error).message).toContain('Template is paused');
+  });
+
+  it('logs only the code of a failed save', async () => {
+    messageSaveError = 'Failing row contains (hello, secret customer text)';
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await send();
+
+    const logged = JSON.stringify(log.mock.calls);
+    log.mockRestore();
+    messageSaveError = null;
+    expect(logged).not.toContain('secret customer text');
+  });
+});

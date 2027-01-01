@@ -17,6 +17,7 @@ import {
 } from '@/lib/whatsapp/engine-send'
 import { supabaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
+import { UserFacingError } from '@/lib/errors'
 
 const t = getT('LibErrors')
 
@@ -39,7 +40,7 @@ export async function loadAccountMetaCredentials(
     .eq('account_id', accountId)
     .single()
   if (configErr || !config) {
-    throw new Error(t('send.notConfigured'))
+    throw new UserFacingError(t('send.notConfigured'))
   }
   return {
     phoneNumberId: config.phone_number_id,

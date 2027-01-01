@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { fetchAllPages } from '@/lib/supabase/paged-query';
+import { escapeCsvCell } from '@/lib/csv/escape';
 import { Broadcast, BroadcastRecipient, RecipientStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import {
@@ -126,13 +127,8 @@ const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
   'failed',
 ];
 
-/**
- * CSV export helper — RFC 4180 quoting. Quote every field so
- * commas/newlines/quotes round-trip cleanly.
- */
 function toCsv(rows: string[][]): string {
-  const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  return rows.map((r) => r.map(escape).join(',')).join('\n');
+  return rows.map((r) => r.map(escapeCsvCell).join(',')).join('\n');
 }
 
 function downloadBlob(filename: string, content: string) {
@@ -192,8 +188,8 @@ export default function BroadcastDetailPage() {
           .range(from, to),
       );
       setRecipients(recs);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('notFound'));
+    } catch {
+      setError(t('loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -274,12 +270,8 @@ export default function BroadcastDetailPage() {
       // Delivery runs server-side after the 202, so the counts here are
       // a snapshot — reload to pick up the first of it.
       await fetchData();
-    } catch (err) {
-      toast.error(
-        t('toastResumeFailed', {
-          error: err instanceof Error ? err.message : t('unknownError'),
-        }),
-      );
+    } catch {
+      toast.error(t('resumeFailed'));
     } finally {
       setResumingScope(null);
     }
@@ -298,7 +290,7 @@ export default function BroadcastDetailPage() {
       .eq('id', broadcastId);
     setDeleting(false);
     if (delErr) {
-      toast.error(t('toastFailedDelete', { error: delErr.message }));
+      toast.error(t('toastFailedDelete'));
       return;
     }
     toast.success(t('toastDeleted'));

@@ -986,7 +986,7 @@
         "replied": "Replied",
         "failed": "Failed"
       },
-      "toastFailedDelete": "Failed to delete: {error}",
+      "toastFailedDelete": "Failed to delete the broadcast",
       "toastDeleted": "Broadcast deleted",
       "resumeTitle": "Some recipients need another attempt",
       "resumeStalledTitle": "This campaign stopped part-way",
@@ -997,7 +997,8 @@
       "toastResumeStarted": "Sending {count} recipients in the background.",
       "toastResumeStartedCapped": "Sending {count} recipients in the background. {remaining} more will need another run.",
       "toastResumeFailed": "Could not resume: {error}",
-      "unknownError": "Unknown error",
+      "loadFailed": "Could not load this broadcast",
+      "resumeFailed": "Could not resume the broadcast",
       "unknownContact": "Unknown"
     },
     "new": {

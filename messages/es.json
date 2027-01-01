@@ -986,7 +986,7 @@
         "replied": "Respondidos",
         "failed": "Fallidos"
       },
-      "toastFailedDelete": "Error al eliminar: {error}",
+      "toastFailedDelete": "No se pudo eliminar la difusión",
       "toastDeleted": "Difusión eliminada",
       "resumeTitle": "Algunos destinatarios necesitan otro intento",
       "resumeStalledTitle": "Esta campaña se detuvo a medio camino",
@@ -997,7 +997,8 @@
       "toastResumeStarted": "Enviando a {count} destinatarios en segundo plano.",
       "toastResumeStartedCapped": "Enviando a {count} destinatarios en segundo plano. Otros {remaining} necesitarán otra ejecución.",
       "toastResumeFailed": "No se pudo reanudar: {error}",
-      "unknownError": "Error desconocido",
+      "loadFailed": "No se pudo cargar esta difusión",
+      "resumeFailed": "No se pudo reanudar la difusión",
       "unknownContact": "Desconocido"
     },
     "new": {

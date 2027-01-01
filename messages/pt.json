@@ -986,7 +986,7 @@
         "replied": "Respondidas",
         "failed": "Com falha"
       },
-      "toastFailedDelete": "Falha ao excluir: {error}",
+      "toastFailedDelete": "Falha ao excluir o disparo",
       "toastDeleted": "Disparo excluído",
       "resumeTitle": "Alguns destinatários precisam de outra tentativa",
       "resumeStalledTitle": "Esta campanha parou no meio do caminho",
@@ -997,7 +997,8 @@
       "toastResumeStarted": "Enviando para {count} destinatários em segundo plano.",
       "toastResumeStartedCapped": "Enviando para {count} destinatários em segundo plano. Outros {remaining} precisarão de mais uma execução.",
       "toastResumeFailed": "Não foi possível retomar: {error}",
-      "unknownError": "Erro desconhecido",
+      "loadFailed": "Não foi possível carregar este disparo",
+      "resumeFailed": "Não foi possível retomar o disparo",
       "unknownContact": "Desconhecido"
     },
     "new": {

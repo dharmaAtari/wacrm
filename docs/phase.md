@@ -14,7 +14,7 @@ This file turns [SAAS_ARCHITECTURE.md](SAAS_ARCHITECTURE.md) section 18 into tas
 
 | Phase | What you get | Size | Needs | Milestone | Status (2 Jan 2027) | Claude build time (rough) |
 | --- | --- | --- | --- | --- | --- | --- |
-| R | Fix the review findings | M | – | | Building | 2–3 h |
+| R | Fix the review findings | M | – | | Built, except R.8 (dashboard totals) | 2–3 h |
 | 0 | Domain, Meta verification, legal and tax answers | runs alongside | – | | Not started (yours) | – |
 | 1 | Safety baseline and CI | M | – | | Done, except 1.3 and first CI run | under 1 h |
 | 2 | Account states and the write gate | L | 1 | | Done, except your account review | – |
@@ -36,16 +36,23 @@ This file turns [SAAS_ARCHITECTURE.md](SAAS_ARCHITECTURE.md) section 18 into tas
 
 From [reviews/README.md](reviews/README.md). Each needs a test where one is practical.
 
-- [ ] **R.1** Give the message composer a per-conversation key, so drafts cannot follow to another customer.
-- [ ] **R.2** Correct the "Delete pipeline" warning in all four languages.
-- [ ] **R.3** Stop contact notes and older messages landing on the wrong chat.
-- [ ] **R.4** Stop the embeddings key being deleted when its field is focused.
-- [ ] **R.5** Warn that deleting a contact deletes its chat history.
-- [ ] **R.6** Escape formulas in CSV exports.
-- [ ] **R.7** Keep processing a webhook batch after one bad item; add timeouts to Meta calls.
+- [x] **R.1** Give the message composer a per-conversation key, so drafts cannot follow to another customer.
+- [x] **R.2** Correct the "Delete pipeline" warning in all four languages.
+- [x] **R.3** Stop contact notes and older messages landing on the wrong chat.
+- [x] **R.4** Stop the embeddings key being deleted when its field is focused.
+- [x] **R.5** Warn that deleting a contact deletes its chat history.
+- [x] **R.6** Escape formulas in CSV exports.
+- [x] **R.7** Keep processing a webhook batch after one bad item; add timeouts to Meta calls.
 - [ ] **R.8** Store a time zone for out-of-office; do not add different currencies together.
-- [ ] **R.9** Make something call the scheduled jobs until the phase 6 worker exists.
-- [ ] **R.10** Go through the remaining medium findings and mark each: fix now, later, or accept.
+- [x] **R.9** Make something call the scheduled jobs until the phase 6 worker exists.
+- [x] **R.10** Go through the remaining medium findings and mark each: fix now, later, or accept. *The marks are proposed; you confirm them in [reviews/README.md](reviews/README.md#medium-findings-triage).*
+
+Not tried (2 January 2027): no browser, so the chat switching flows (R.1, R.3) and the changed screens in light, dark and phone width are unseen; the CSV export was not opened in a spreadsheet (R.6); docker was not run, so the `ticker` service has never started there (R.9).
+
+Still open:
+
+- **R.8** the time zone is stored and the pipeline screens keep currencies apart, but the dashboard still adds different currencies.
+- The five "fix now" findings in the triage are not done and have no R task yet.
 
 ---
 

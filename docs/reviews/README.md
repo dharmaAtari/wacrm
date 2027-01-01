@@ -16,29 +16,109 @@ Some findings appear in two reports (CSV injection, browser-driven broadcasts, r
 
 ## Fix now, before any real customer
 
-These are not solved by the SaaS phases.
+These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fixed" means code and unit tests; nothing here was tried in a browser, a spreadsheet, docker or against Meta.
 
-| Finding | Where |
-| --- | --- |
-| Text or a file typed for one customer can be sent to the next one selected | frontend H1 |
-| "Delete pipeline" says deals are archived; they are permanently deleted | frontend H2 |
-| A contact note can be saved on the wrong contact; one chat's messages can appear in another | frontend M1, M2 |
-| Clicking into the embeddings key field deletes the stored key on save | frontend M9 |
-| Deleting a contact deletes the whole chat history without saying so | frontend M10 |
-| CSV export can run a formula in Excel from a customer's profile name | security M1 |
-| One bad item drops the rest of a webhook batch; most Meta calls have no timeout | backend H2, H6 |
-| Out-of-office can be 5.5 hours off; deals in different currencies are added together | backend M9, M16 |
-| Nothing calls the scheduled jobs, so wait steps never resume | backend M13 |
+| Finding | Where | Status |
+| --- | --- | --- |
+| Text or a file typed for one customer can be sent to the next one selected | frontend H1 | Fixed: c585e09, 014fab4 |
+| "Delete pipeline" says deals are archived; they are permanently deleted | frontend H2 | Fixed: 9df8b43 |
+| A contact note can be saved on the wrong contact; one chat's messages can appear in another | frontend M1, M2 | Fixed: c585e09, 014fab4 |
+| Clicking into the embeddings key field deletes the stored key on save | frontend M9 | Fixed: 9df8b43 |
+| Deleting a contact deletes the whole chat history without saying so | frontend M10 | Fixed: 9df8b43 (the warning now says so) |
+| CSV export can run a formula in Excel from a customer's profile name | security M1 | Fixed: d7a8774, 7231fda, 785b5db, 071d0cd |
+| One bad item drops the rest of a webhook batch; most Meta calls have no timeout | backend H2, H6 | Fixed: 68578e9, bed8d9e, 4dbe792 |
+| Out-of-office can be 5.5 hours off; deals in different currencies are added together | backend M9, M16 | **Partly fixed** (8842308, 184700e): still open, see below |
+| Nothing calls the scheduled jobs, so wait steps never resume | backend M13 | Fixed: fb828c6. Docker not run |
 
-## Solved by a planned phase (check them when you build it)
+## Medium findings: triage
+
+**Proposed, owner to confirm.** Every medium finding in the three reports. "Fix now" means before any real customer. "Later" names the phase in [phase.md](../phase.md) where it should be done; naming a phase does not mean that phase already has a task for it. No finding is marked "accept".
+
+| Verdict | Backend | Security | Screens | Total |
+| --- | --- | --- | --- | --- |
+| Fixed | 1 | 3 | 5 | 9 |
+| Fix now | 3 | 0 | 2 | 5 |
+| Later | 14 | 2 | 8 | 24 |
+| Accept | 0 | 0 | 0 | 0 |
+
+### Backend
+
+| ID | Finding | Verdict | Reason |
+| --- | --- | --- | --- |
+| M1 | A run resumed by a reply can stay "running" for good after a crash | Fix now | The claim still does not set `claimed_at`; a very small change |
+| M2 | A crash part way through a resumed run sends its messages again | Later (phase 6) | Needs progress saved per step, which belongs with the worker |
+| M3 | A delivery status can be missed for bot, flow and AI messages | Later (phase 5) | Apply parked statuses when these senders move to the send gate |
+| M4 | A retried public API send can create a duplicate | Later (phase 6) | Needs an idempotency key and intent recorded before sending |
+| M5 | Public API broadcasts look up contacts one at a time inside the request | Later (phase 6) | The create route is rewritten there |
+| M6 | Broadcasts do not slow down for Meta's rate limit, and recipient writes are unchecked | Later (phase 6) | Server-side sending replaces both loops |
+| M7 | Some automation steps report success when the database write failed | Fix now | A deal or an update can be lost with no trace |
+| M8 | "Round robin" always picks the same person | Later (no phase yet) | Wrong behaviour but nothing is lost; choose one person in the meantime |
+| M9 | Business hours can be evaluated in UTC | Later (no phase yet) | **Partly fixed** (8842308, 184700e): new template and builder conditions store a zone. A condition stored without one, or sent to the API without one, still runs in UTC. The owner decides |
+| M10 | One message automation turns AI reply off for the whole account | Later (phase 5) | Settle which automatic sender wins when the send paths are reworked |
+| M11 | Text followed by a photo can get no AI reply at all | Later (phase 6) | Belongs with the new inbound processing |
+| M12 | The scheduled job drains 50 waits a call, and a brief database error fails a wait | Later (phase 6) | Replaced by the job queue |
+| M13 | Nothing calls the scheduled jobs | Fixed (fb828c6) | A `ticker` service; not run in docker. Without Compose it must be started by hand |
+| M14 | Outgoing webhooks get one attempt | Later (phase 6) | Task 6.5 moves them to the queue |
+| M15 | No index on `broadcast_recipients(contact_id)` | Later (phase 6) | Add it with migration 087, or sooner with any migration |
+| M16 | Deals in different currencies are added together | Fix now | **Partly fixed** (8842308): the pipeline board and analytics keep currencies apart. The dashboard still adds them; it needs a migration |
+| M17 | The dashboard scans all messages on every load | Later (phase 12) | Suspected only; measure with real volume |
+| M18 | Rate limits are counted per process | Later (phase 12) | Task 12.1; consider before hosting |
+
+### Security
+
+| ID | Finding | Verdict | Reason |
+| --- | --- | --- | --- |
+| M1 | Formula injection in the broadcast CSV export | Fixed (d7a8774, 7231fda, 785b5db, 071d0cd) | Not tested in a spreadsheet |
+| M2 | The unauthenticated webhook verification request does work for every account, with no limit | Later (phase 6) | Task 6.4 moves to one platform verify token. Still open until then |
+| M3 | No recipient cap on the dashboard broadcast route | Fixed (6ce1742) | Capped like the public API |
+| M4 | Rate limits do not hold for a multi-customer service | Later (phase 12) | Still open; the owner should consider it before hosting |
+| M5 | Account admins can update any column of their account row | Fixed (b181025, migration 077) | Column grants. The suggested length check on `name` was not added. The database check has not run in CI |
+
+### Screens, tests and delivery
+
+| ID | Finding | Verdict | Reason |
+| --- | --- | --- | --- |
+| M1 | Contact notes saved on the wrong contact | Fixed (c585e09, 014fab4) | Not tried in a browser |
+| M2 | Older messages from one chat appear in another | Fixed (c585e09, 014fab4) | Not tried in a browser |
+| M3 | Delivery ticks scroll the chat to the bottom | Later (no phase yet) | Annoying, nothing is lost or misdirected |
+| M4 | Enter sends half-typed Korean or other IME text | Fix now | Sends unfinished text to a customer; a very small change |
+| M5 | Lists and totals are cut at the database row limit | Later (phase 12) | Needs more than 1,000 rows; do it sooner for a large customer |
+| M6 | Broadcasts depend on the browser tab and can resend | Later (phase 6) | **Partly fixed** (bed8d9e): a lost answer is no longer retried. A closed tab or an unchecked write can still cause a duplicate |
+| M7 | CSV formula injection | Fixed (same as security M1) | Not tested in a spreadsheet |
+| M8 | CSV import removes apostrophes and breaks on multi-line cells | Fix now | Silently corrupts customer names on import |
+| M9 | Focusing the embeddings key field deletes the stored key | Fixed (9df8b43) | Not tried in a browser |
+| M10 | Deleting a contact deletes the chat history without saying so | Fixed (9df8b43) | Warning text in four languages |
+| M11 | Realtime subscriptions are not filtered by account | Later (phase 12) | A load question |
+| M12 | A saved broadcast draft cannot be reopened | Later (phase 6) | The broadcast routes and wizard change there |
+| M13 | No opt-out for marketing broadcasts | Later (phase 5) | Tasks 5.4 and 5.5; needed before the pilot |
+| M14 | The automation builder discards unsaved work | Later (no phase yet) | Nothing reaches a customer |
+| M15 | No component, hook or end-to-end tests | Later (no phase yet) | Phase R added some tests, but the screen flows are still untested |
+
+## High findings left to a planned phase
 
 | Finding | Phase in [phase.md](../phase.md) |
 | --- | --- |
-| Incoming messages lost on restart or database error (backend C1) | 6 |
-| Broadcasts sent twice, stopping part way, or depending on the browser tab (backend C2, H1, H5; frontend M6) | 6 |
-| Admins can edit any column of their account row (security M5) | 2 |
-| No marketing opt-out (frontend M13) | 5 |
-| Shared rate limits (backend M18; security M4) | 12, consider earlier |
+| Incoming messages lost on restart or database error (backend C1, critical) | 6 |
+| Broadcasts sent twice, stopping part way, or depending on the browser tab (backend C2, critical; H1, H5) | 6 |
+| Slow work runs inline, message by message (backend H3) | 6 |
+| Broadcast delivery and failure statuses can be dropped (backend H4) | 6 |
+
+Until phase 6, a broadcast can still stop part way or send a message twice.
+
+## Open follow-ups from phase R (2 January 2027)
+
+| Finding | When |
+| --- | --- |
+| Small points from the ticker review: Korean wording on the deal form, stricter checks on the ticker's address, `init` in Compose, a route test for the automations cron | Right after this triage |
+| A few screens and toasts can still show raw database error text (broadcast list and wizard, paged lookups) | Next change to those screens |
+| A stored media upload kept because its send may still arrive is never cleaned up | Later |
+| The send-failure toast does not name the customer | Later |
+| One stray Backspace in the embeddings key field marks the saved key for removal | Later |
+| The AI settings screen shows "failed to load" text while it is loading | Next change to that screen |
+| The AI settings screen can keep the previous account's values after an account change in another tab | Later |
+| A deal with no currency is shown in two different ways | Later |
+| Nothing alerts when the scheduled job calls keep failing; only the ticker log shows it | Phase 7 (task 7.8) |
+| Not tried: the chat and contact switching flows in a browser; any changed screen in light, dark and phone width; the CSV file in a spreadsheet; the `ticker` service in docker | Before a real customer |
 
 ## Open follow-ups from phase 1 (1 January 2027)
 

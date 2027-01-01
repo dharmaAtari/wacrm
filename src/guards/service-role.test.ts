@@ -195,6 +195,48 @@ function adminRouteImporters(files: Map<string, string>): string[] {
   return adminImporters(files).filter((path) => path.startsWith('app/api/admin/'))
 }
 
+const ADMIN_CODE = /^(app\/api\/admin|app\/admin|lib\/admin)\//
+
+/** The names a file can be imported by, as `target` returns them. */
+function moduleNames(path: string): string[] {
+  const name = path.replace(/\.[cm]?[jt]sx?$/, '')
+  return [name, name.replace(/\/index$/, '')]
+}
+
+/**
+ * Imports, from outside the admin code, of lib/admin code that uses the client,
+ * itself or through another lib/admin module. It reads across accounts, so
+ * only code that has made the platform-admin check may reach it.
+ */
+function outsideAdminImports(files: Map<string, string>): string[] {
+  const imports = (path: string, source: string) =>
+    runtimeImports(path, source).flatMap((specifier) => {
+      if (!ts.isStringLiteralLike(specifier)) return []
+      return [{ text: specifier.text, module: target(path, specifier.text) ?? '' }]
+    })
+
+  const guarded = new Set<string>()
+  const add = (path: string) => moduleNames(path).forEach((name) => guarded.add(name))
+  adminImporters(files)
+    .filter((path) => path.startsWith('lib/admin/'))
+    .forEach(add)
+  for (let size = -1; size !== guarded.size; ) {
+    size = guarded.size
+    for (const [path, source] of files) {
+      if (!path.startsWith('lib/admin/')) continue
+      if (imports(path, source).some(({ module }) => guarded.has(module))) add(path)
+    }
+  }
+
+  return [...files]
+    .filter(([path]) => !ADMIN_CODE.test(path))
+    .flatMap(([path, source]) =>
+      imports(path, source)
+        .filter(({ module }) => guarded.has(module))
+        .map(({ text }) => `${path}: ${text}`),
+    )
+}
+
 describe('service-role guard', () => {
   it('fails an admin route that imports the client', () => {
     const fixture = new Map([
@@ -207,6 +249,34 @@ describe('service-role guard', () => {
     expect(adminRouteImporters(fixture)).toEqual([
       'app/api/admin/a/route.ts',
       'app/api/admin/b/route.ts',
+    ])
+  })
+
+  it('fails an import of admin code that uses the client from outside the admin', () => {
+    const fixture = new Map([
+      ['lib/admin/data.ts', "import { supabaseAdmin } from '@/lib/supabase/admin'"],
+      ['lib/admin/flows.ts', "import { supabaseAdmin } from '@/lib/flows/admin-client'"],
+      ['lib/admin/barrel/index.ts', "export * from '../data'"],
+      ['lib/admin/plain.ts', "import type { X } from './data'"],
+
+      ['lib/flows/a.ts', "import { x } from '@/lib/admin/data'"],
+      ['components/b.tsx', "import { x } from '../lib/admin/flows'"],
+      ['app/api/c/route.ts', "export * from '@/lib/admin/barrel'"],
+      ['app/d/page.tsx', "const load = () => import('@/lib/admin/data.js')"],
+      ['app/api/administrators/route.ts', "import '@/lib/admin/barrel/index'"],
+
+      ['lib/e.ts', "import type { X } from '@/lib/admin/data'\nexport type { Y } from '@/lib/admin/data'"],
+      ['lib/f.ts', "import { x } from '@/lib/admin/plain'"],
+      ['app/admin/page.tsx', "import { x } from '@/lib/admin/data'"],
+      ['app/api/admin/g/route.ts', "import { x } from '@/lib/admin/data'"],
+    ])
+
+    expect(outsideAdminImports(fixture)).toEqual([
+      'lib/flows/a.ts: @/lib/admin/data',
+      'components/b.tsx: ../lib/admin/flows',
+      'app/api/c/route.ts: @/lib/admin/barrel',
+      'app/d/page.tsx: @/lib/admin/data.js',
+      'app/api/administrators/route.ts: @/lib/admin/barrel/index',
     ])
   })
 
@@ -319,6 +389,10 @@ describe('service-role guard', () => {
 
     it('has no admin route that imports the client', () => {
       expect(adminRouteImporters(files)).toEqual([])
+    })
+
+    it('has no import of service-role admin code from outside the admin', () => {
+      expect(outsideAdminImports(files)).toEqual([])
     })
 
     it('has no computed import beyond the one exception', () => {

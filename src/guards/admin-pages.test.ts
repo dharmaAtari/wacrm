@@ -1,31 +1,45 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { TREE_TIMEOUT, methodCalls, sourceFiles } from './route-methods'
+import {
+  TREE_TIMEOUT,
+  methodCalls,
+  serverActionCalls,
+  sourceFiles,
+} from './route-methods'
 
 // Every admin page checks for a platform admin itself (phase 3, task 4): the
 // proxy is not the only line, and a layout does not run again on every
 // navigation. Only the two-factor page may use the enrolment check, which does
-// not ask for two-factor.
+// not ask for two-factor. Under app/admin, with or without route groups in
+// front: a parallel `default` file and every server action call
+// `requirePlatformAdmin`, and there is no route file.
 //
 // What this does NOT show: the same limits as route-auth.test.ts (a caught
-// refusal passes, so does a call in a branch that never runs), and nothing
-// about layouts, server actions or route files under src/app/admin/.
+// refusal passes, so does a call in a branch that never runs), nothing about
+// layouts, templates or other special files, nothing about an admin folder
+// reached through a parallel slot (app/@x/admin), and nothing about server
+// actions written outside app/admin.
 
-const PAGE = /^app\/admin\/(.*\/)?page\.[cm]?[jt]sx?$/
+const ADMIN = /^app\/(\([^/]*\)\/)*admin\//
+const PAGE = /\/page\.[cm]?[jt]sx?$/
+const DEFAULT = /\/default\.[cm]?[jt]sx?$/
 const MFA = 'app/admin/mfa/'
 const ENROLMENT = 'requirePlatformAdminEnrolment'
 /** Where the enrolment check is written and where its name is listed. */
 const DEFINES = ['lib/auth/platform-admin.ts', 'guards/route-methods.ts']
 
-/** Admin pages whose default export does not make the check it must. */
+/**
+ * Admin pages and `default` files whose default export does not make the check
+ * it must.
+ */
 function unchecked(files: Map<string, string>): string[] {
   return [...files]
-    .filter(([path]) => PAGE.test(path))
+    .filter(([path]) => ADMIN.test(path) && (PAGE.test(path) || DEFAULT.test(path)))
     .filter(([path, source]) => {
+      const enrolmentAllowed = path.startsWith(MFA) && PAGE.test(path)
       const calls = methodCalls(path, source, /^default$/)
       return ![...calls.values()].every(
         ({ checks }) =>
-          checks.has('requirePlatformAdmin') ||
-          (path.startsWith(MFA) && checks.has(ENROLMENT)),
+          checks.has('requirePlatformAdmin') || (enrolmentAllowed && checks.has(ENROLMENT)),
       )
     })
     .map(([path]) => path)
@@ -36,6 +50,23 @@ function enrolmentElsewhere(files: Map<string, string>): string[] {
   return [...files]
     .filter(([path]) => !path.startsWith(MFA) && !DEFINES.includes(path))
     .filter(([, source]) => source.includes(ENROLMENT))
+    .map(([path]) => path)
+}
+
+/** Route files under app/admin: the admin routes belong under app/api/admin/. */
+function adminRoutes(files: Map<string, string>): string[] {
+  return [...files.keys()].filter(
+    (path) => ADMIN.test(path) && /\/route\.[cm]?[jt]sx?$/.test(path),
+  )
+}
+
+/** Files under app/admin with a server action that does not make the check. */
+function uncheckedActions(files: Map<string, string>): string[] {
+  return [...files]
+    .filter(([path]) => ADMIN.test(path))
+    .filter(([path, source]) =>
+      serverActionCalls(path, source).some(({ checks }) => !checks.has('requirePlatformAdmin')),
+    )
     .map(([path]) => path)
 }
 
@@ -90,6 +121,91 @@ describe('admin-pages guard', () => {
     expect(unchecked(fixture)).toEqual([])
   })
 
+  it('fails an unchecked admin page under route groups', () => {
+    const fixture = new Map([
+      ['app/(x)/admin/page.tsx', 'export default function Page() { return null }'],
+      ['app/(x)/(y)/admin/a/page.tsx', page('requirePlatformAdmin', '')],
+      ['app/(x)/admin/mfa/page.tsx', page(ENROLMENT)],
+    ])
+    const ignored = new Map([
+      ['app/(x)/admin/b/page.tsx', page('requirePlatformAdmin')],
+      ['app/(dashboard)/administrators/page.tsx', 'export default function Page() {}'],
+    ])
+
+    expect(unchecked(new Map([...fixture, ...ignored]))).toEqual([...fixture.keys()])
+  })
+
+  it('fails a parallel default file that does not call the check', () => {
+    const fixture = new Map([
+      ['app/admin/default.tsx', 'export default function Default() { return null }'],
+      ['app/admin/@modal/default.js', 'export default function Default() { return null }'],
+      ['app/(x)/admin/@a/b/default.tsx', page('requirePlatformAdmin', '')],
+      ['app/admin/mfa/default.tsx', page(ENROLMENT)],
+    ])
+    const ignored = new Map([
+      ['app/admin/@ok/default.tsx', page('requirePlatformAdmin')],
+      ['app/(dashboard)/default.tsx', 'export default function Default() {}'],
+    ])
+
+    expect(unchecked(new Map([...fixture, ...ignored]))).toEqual([...fixture.keys()])
+  })
+
+  it('fails any route file under app/admin, checked or not', () => {
+    const checked = `import { requirePlatformAdmin } from '@/lib/auth/platform-admin'
+      export async function GET() { await requirePlatformAdmin() }`
+    const fixture = new Map([
+      ['app/admin/route.ts', checked],
+      ['app/admin/a/[id]/route.js', checked],
+      ['app/(x)/admin/route.tsx', checked],
+    ])
+    const ignored = new Map([
+      ['app/api/admin/a/route.ts', checked],
+      ['app/admin/a/route-list.ts', checked],
+    ])
+
+    expect(adminRoutes(new Map([...fixture, ...ignored]))).toEqual([...fixture.keys()])
+  })
+
+  it('fails a server action that does not call the check', () => {
+    const imported = "import { requirePlatformAdmin } from '@/lib/auth/platform-admin'\n"
+    const checked = 'export async function a() { await requirePlatformAdmin() }'
+    const fixture = new Map([
+      ['app/admin/a.ts', "'use server'\nexport async function a() {}"],
+      ['app/admin/b.ts', `'use server'\n${imported}${checked}\nexport const b = async () => {}`],
+      ['app/admin/c.ts', "'use server'\nexport { a } from './a'"],
+      [
+        'app/admin/mfa/actions.ts',
+        `"use server"
+         import { ${ENROLMENT} } from '@/lib/auth/platform-admin'
+         export async function a() { await ${ENROLMENT}() }`,
+      ],
+      [
+        'app/admin/d/page.tsx',
+        `${imported}export default async function Page() {
+           await requirePlatformAdmin()
+           async function save() { 'use server' }
+           return <form action={save} />
+         }`,
+      ],
+      ['app/(x)/admin/e.tsx', "export const save = async () => { 'use server' }"],
+    ])
+    const ignored = new Map([
+      ['app/admin/ok.ts', `'use server'\n${imported}${checked}`],
+      [
+        'app/admin/ok/page.tsx',
+        `${imported}export default async function Page() {
+           await requirePlatformAdmin()
+           const save = async () => { 'use server'; await requirePlatformAdmin() }
+           return <form action={save} />
+         }`,
+      ],
+      ['app/admin/plain.ts', "// 'use server'\nexport async function a() {}"],
+      ['app/(dashboard)/actions.ts', "'use server'\nexport async function a() {}"],
+    ])
+
+    expect(uncheckedActions(new Map([...fixture, ...ignored]))).toEqual([...fixture.keys()])
+  })
+
   it('fails the enrolment check anywhere but the two-factor page', () => {
     const fixture = new Map([
       ['app/admin/mfa/page.tsx', page(ENROLMENT)],
@@ -121,6 +237,14 @@ describe('admin-pages guard', () => {
 
     it('has no admin page without its check', () => {
       expect(unchecked(files)).toEqual([])
+    }, TREE_TIMEOUT)
+
+    it('has no route file under app/admin', () => {
+      expect(adminRoutes(files)).toEqual([])
+    })
+
+    it('has no server action without its check', () => {
+      expect(uncheckedActions(files)).toEqual([])
     }, TREE_TIMEOUT)
 
     it('has no use of the enrolment check outside the two-factor page', () => {

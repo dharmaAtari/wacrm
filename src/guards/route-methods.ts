@@ -183,6 +183,34 @@ export interface Calls {
 
 const noCalls = (): Calls => ({ checks: new Set(), login: false })
 
+/** The checks a function makes, itself or through functions of this file. */
+function callsOf(start: ts.Node, trusted: Set<string>): Calls {
+  const result = noCalls()
+  const seen = new Set([start])
+  let root = start
+  const visit = (node: ts.Node) => {
+    // A nested function counts only if something runs it.
+    if (node !== root && ts.isFunctionLike(node) && !isRunInPlace(node)) return
+    if (ts.isCallExpression(node) && isConsumed(node)) {
+      const callee = node.expression
+      if (ts.isIdentifier(callee)) {
+        const local = lookUp(callee.text, node)
+        if (local) seen.add(local)
+        else if (trusted.has(callee.text)) result.checks.add(callee.text)
+      } else if (callee.getText().endsWith('.auth.getUser')) {
+        result.login = true
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  // A Set also yields what is added while it is being walked.
+  for (const node of seen) {
+    root = node
+    visit(node)
+  }
+  return result
+}
+
 /** What each exported method of one file calls, by method name. */
 export function methodCalls(
   path: string,
@@ -235,42 +263,49 @@ export function methodCalls(
     }
   }
 
-  /** The checks a function makes, itself or through functions of this file. */
-  const callsOf = (start: ts.Node): Calls => {
-    const result = noCalls()
-    const seen = new Set([start])
-    let root = start
-    const visit = (node: ts.Node) => {
-      // A nested function counts only if something runs it.
-      if (node !== root && ts.isFunctionLike(node) && !isRunInPlace(node)) return
-      if (ts.isCallExpression(node) && isConsumed(node)) {
-        const callee = node.expression
-        if (ts.isIdentifier(callee)) {
-          const local = lookUp(callee.text, node)
-          if (local) seen.add(local)
-          else if (trusted.has(callee.text)) result.checks.add(callee.text)
-        } else if (callee.getText().endsWith('.auth.getUser')) {
-          result.login = true
-        }
-      }
-      ts.forEachChild(node, visit)
-    }
-    // A Set also yields what is added while it is being walked.
-    for (const node of seen) {
-      root = node
-      visit(node)
-    }
-    return result
-  }
-
   const calls = new Map(
     [...exported]
       .filter(([name]) => name === '*' || names.test(name))
       .map(([name, local]): [string, Calls] => {
         const node = local === null ? undefined : locals.get(local)
-        return [name, node ? callsOf(node) : noCalls()]
+        return [name, node ? callsOf(node, trusted) : noCalls()]
       }),
   )
   // A route file with no method this can read is not a route that is fine.
   return calls.size > 0 ? calls : new Map([['*', noCalls()]])
+}
+
+/** Whether a file or a function body opens with the `'use server'` directive. */
+function usesServer(statements: ts.NodeArray<ts.Statement>): boolean {
+  for (const statement of statements) {
+    if (!ts.isExpressionStatement(statement)) return false
+    if (!ts.isStringLiteral(statement.expression)) return false
+    if (statement.expression.text === 'use server') return true
+  }
+  return false
+}
+
+/**
+ * What each server action of one file calls: every export of a `'use server'`
+ * file, and every function with that directive in its body.
+ */
+export function serverActionCalls(path: string, source: string): Calls[] {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
+  const trusted = trustedChecks(file)
+  const calls = usesServer(file.statements) ? [...methodCalls(path, source, /./).values()] : []
+
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isFunctionLike(node) &&
+      'body' in node &&
+      node.body &&
+      ts.isBlock(node.body as ts.Node) &&
+      usesServer((node.body as ts.Block).statements)
+    ) {
+      calls.push(callsOf(node, trusted))
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+  return calls
 }

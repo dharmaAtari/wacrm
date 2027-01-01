@@ -7,12 +7,19 @@ import { TREE_TIMEOUT, sourceFiles } from './route-methods'
 // src/lib/admin/:
 // - rows are read only from the tables in READABLE; any other table may only
 //   be counted, with `.select(..., { head: true })`;
+// - a head count is filtered only on the columns in COUNT_FILTERS, is awaited
+//   where it is written, and takes no second select;
 // - a select may not embed a table that is not in READABLE;
-// - only `admin_*` functions and discard_empty_pending_account are called.
+// - nothing is inserted, updated, upserted or deleted: writes go through the
+//   `admin_*` functions. Any method with one of those names is refused,
+//   whatever it is called on;
+// - only `admin_*` functions and discard_empty_pending_account are called;
+// - none of these methods is reached with brackets.
 // A name or column list that is not written out is refused.
 //
 // What this does NOT show: reads made by a module this code imports from
-// elsewhere, a request built by hand, or a method reached as `client['from']`.
+// elsewhere, a request built by hand, a method reached by a computed name
+// (`client[name]`) or taken apart (`const { from } = client`).
 
 const READABLE = new Set([
   'accounts',
@@ -23,29 +30,77 @@ const READABLE = new Set([
   'platform_audit_log',
 ])
 const OTHER_FUNCTIONS = new Set(['discard_empty_pending_account'])
+const WRITES = new Set(['insert', 'update', 'upsert', 'delete'])
+const BRACKETED = new Set(['from', 'rpc', ...WRITES])
+// A filtered count answers a question about the column, so content columns
+// would leak what was written. Only these may be asked about.
+const COUNT_FILTER_COLUMNS = new Set(['id', 'account_id', 'user_id', 'status', 'created_at'])
+const COUNT_FILTERS = new Set([
+  'eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'like', 'ilike', 'is', 'in', 'not', 'filter',
+])
+/** Chained on a count without changing what is asked. */
+const COUNT_ENDINGS = new Set(['throwOnError', 'abortSignal'])
 
-/** What the admin code reads that it must not, as `path: what`. */
 /** A name written out in the source, or undefined. */
 const literal = (node: ts.Node | undefined) =>
   node && ts.isStringLiteralLike(node) ? node.text : undefined
 
-/** Whether `call` is directly followed by a select that returns no rows. */
-function isHeadCount(call: ts.CallExpression): boolean {
+/** The method called on the result of `call`, and that call, if there is one. */
+function chained(call: ts.CallExpression) {
   const access = call.parent
-  if (!ts.isPropertyAccessExpression(access) || access.name.text !== 'select') return false
-  const select = access.parent
-  if (!ts.isCallExpression(select) || select.expression !== access) return false
-  const options = select.arguments[1]
-  if (!options || !ts.isObjectLiteralExpression(options)) return false
+  if (!ts.isPropertyAccessExpression(access)) return undefined
+  const next = access.parent
+  if (!ts.isCallExpression(next) || next.expression !== access) return undefined
+  return { method: access.name.text, call: next }
+}
+
+/** The select directly on `call`, if it returns no rows. */
+function headCount(call: ts.CallExpression): ts.CallExpression | undefined {
+  const select = chained(call)
+  if (select?.method !== 'select') return undefined
+  const options = select.call.arguments[1]
+  if (!options || !ts.isObjectLiteralExpression(options)) return undefined
   // A spread or a computed key could take `head` back.
   let head = false
   for (const property of options.properties) {
-    if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name)) return false
+    if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name)) return undefined
     if (property.name.text === 'head') {
       head = property.initializer.kind === ts.SyntaxKind.TrueKeyword
     }
   }
-  return head
+  return head ? select.call : undefined
+}
+
+/**
+ * Whether the query built by `node` is run where it is written, so nothing
+ * more can be chained on it out of sight.
+ */
+function isRunHere(node: ts.Node): boolean {
+  const { parent } = node
+  if (ts.isAwaitExpression(parent) || ts.isExpressionStatement(parent)) return true
+  return (
+    ts.isArrayLiteralExpression(parent) &&
+    ts.isCallExpression(parent.parent) &&
+    /^Promise\.(all|allSettled)$/.test(parent.parent.expression.getText()) &&
+    isRunHere(parent.parent)
+  )
+}
+
+/** What is wrong with what is chained on a head count. */
+function countProblems(select: ts.CallExpression): string[] {
+  const problems: string[] = []
+  let end = select
+  for (let next = chained(end); next && next.method !== 'then'; next = chained(end)) {
+    const { method, call } = next
+    end = call
+    if (COUNT_ENDINGS.has(method)) continue
+    const column = literal(call.arguments[0])
+    if (!COUNT_FILTERS.has(method) || column === undefined) problems.push(method)
+    else if (!COUNT_FILTER_COLUMNS.has(column)) problems.push(column)
+  }
+  const then = chained(end)?.method === 'then'
+  if (!then && !isRunHere(end)) problems.push('head count not awaited')
+  return problems
 }
 
 /** Whether a column list embeds only readable tables. */
@@ -58,20 +113,32 @@ function embedsOnlyReadable(columns: string): boolean {
   )
 }
 
+/** What the admin code reads or writes that it must not, as `path: what`. */
 function contentReads(files: Map<string, string>): string[] {
   const found: string[] = []
   for (const [path, source] of files) {
     if (!path.startsWith('lib/admin/')) continue
     const visit = (node: ts.Node) => {
       ts.forEachChild(node, visit)
+      if (ts.isElementAccessExpression(node)) {
+        const method = literal(node.argumentExpression)
+        if (method && BRACKETED.has(method)) found.push(`${path}: ${method}`)
+        return
+      }
       if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return
       const { name, expression: receiver } = node.expression
       const first = node.arguments[0]
       const value = literal(first)
       const refuse = () => found.push(`${path}: ${value ?? node.getText()}`)
 
-      if (name.text === 'from' && receiver.getText() !== 'Array') {
-        if (value === undefined || (!READABLE.has(value) && !isHeadCount(node))) refuse()
+      if (WRITES.has(name.text)) {
+        found.push(`${path}: ${name.text}`)
+      } else if (name.text === 'from' && receiver.getText() !== 'Array') {
+        const count = headCount(node)
+        if (value === undefined || (!READABLE.has(value) && !count)) refuse()
+        else if (count && !READABLE.has(value)) {
+          for (const problem of countProblems(count)) found.push(`${path}: ${problem}`)
+        }
       } else if (name.text === 'rpc') {
         if (!value?.startsWith('admin_') && !OTHER_FUNCTIONS.has(value ?? '')) refuse()
       } else if (name.text === 'select' && first) {
@@ -107,7 +174,6 @@ describe('admin-no-content guard', () => {
       "db.from('messages').select('id', { count: 'exact', head: false })",
       "db.from('messages').select('id', { head: true, ...options })",
       "db.from('messages').select('id', options)",
-      "db.from('messages').update({ a: 1 })",
       "const q = db.from('messages')",
       "db.storage.from('chat-media').download(path)",
     ]) {
@@ -151,6 +217,72 @@ describe('admin-no-content guard', () => {
     expect(
       lib("db.rpc('admin_update_plan', a); db.rpc('discard_empty_pending_account', b)"),
     ).toEqual([])
+  })
+
+  it('fails a write to any table', () => {
+    for (const method of ['insert', 'update', 'upsert', 'delete']) {
+      for (const source of [
+        `db.from('accounts').${method}(a)`,
+        `const q = db.from('plans'); q.${method}(a)`,
+        `db.from('platform_settings')['${method}'](a)`,
+      ]) {
+        expect(lib(source), source).toEqual([`lib/admin/x.ts: ${method}`])
+      }
+    }
+  })
+
+  it('fails a head count filtered on anything but a plain column', () => {
+    const count = "db.from('messages').select('id', { count: 'exact', head: true })"
+    for (const [filter, what] of [
+      [".eq('content_text', x)", 'content_text'],
+      [".eq('account_id', id).ilike('content_text', x)", 'content_text'],
+      [".like('note_text', x)", 'note_text'],
+      [".not('content', 'is', null)", 'content'],
+      [".filter('body_text', 'ilike', x)", 'body_text'],
+      [".textSearch('fts', x)", 'textSearch'],
+      [".or('content_text.ilike.%a%')", 'or'],
+      ['.match({ content_text: x })', 'match'],
+      ['.eq(column, x)', 'eq'],
+    ]) {
+      expect(lib(`await ${count}${filter}`), filter).toEqual([`lib/admin/x.ts: ${what}`])
+    }
+  })
+
+  it('fails a head count kept where more could be chained on it', () => {
+    const count = "db.from('messages').select('id', { head: true })"
+    for (const source of [
+      `const q = ${count}`,
+      `const q = ${count}.eq('account_id', id)`,
+      `function f() { return ${count} }`,
+      `const all = [${count}]`,
+      `use(${count})`,
+    ]) {
+      expect(lib(source), source).toEqual(['lib/admin/x.ts: head count not awaited'])
+    }
+    expect(
+      lib(`await Promise.all([${count}.eq('account_id', a).neq('user_id', b)])
+           const { count } = await ${count}.in('status', s).gte('created_at', t)`),
+    ).toEqual([])
+  })
+
+  it('fails a second select after a head count', () => {
+    for (const source of [
+      "await db.from('messages').select('id', { head: true }).select('content_text')",
+      "await db.from('messages').select('id', { head: true }).eq('account_id', a).select()",
+    ]) {
+      expect(lib(source), source).toContain('lib/admin/x.ts: select')
+    }
+  })
+
+  it('fails from and rpc reached with brackets', () => {
+    for (const [source, what] of [
+      ["db['from']('messages').select('content_text')", 'from'],
+      ["db[`rpc`]('match_ai_knowledge_fts', a)", 'rpc'],
+      ["const read = db['from']", 'from'],
+      ["db['rpc'].call(db, name)", 'rpc'],
+    ]) {
+      expect(lib(source), source).toContain(`lib/admin/x.ts: ${what}`)
+    }
   })
 
   it('reads only src/lib/admin', () => {

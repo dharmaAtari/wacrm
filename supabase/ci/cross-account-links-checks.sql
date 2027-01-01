@@ -88,6 +88,23 @@ BEGIN
     RAISE EXCEPTION 'a message was allowed to reply to another conversation''s message';
   EXCEPTION WHEN foreign_key_violation OR check_violation THEN NULL;
   END;
+
+  BEGIN
+    INSERT INTO public.contact_notes (user_id, account_id, contact_id, note_text)
+    VALUES ('a0000000-0000-4000-8000-000000000051', current_setting('ci.account_a')::UUID,
+            'c1000000-0000-4000-8000-0000000000b1', 'x');
+    RAISE EXCEPTION 'a note was allowed to reference another account''s contact';
+  EXCEPTION WHEN foreign_key_violation OR check_violation THEN NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.deals (user_id, account_id, pipeline_id, stage_id, title, value, conversation_id)
+    VALUES ('a0000000-0000-4000-8000-000000000051', current_setting('ci.account_a')::UUID,
+            'd1000000-0000-4000-8000-0000000000a1', 'e1000000-0000-4000-8000-0000000000a1', 'Deal', 1,
+            'c0000000-0000-4000-8000-0000000000b1');
+    RAISE EXCEPTION 'a deal was allowed to reference another account''s conversation';
+  EXCEPTION WHEN foreign_key_violation OR check_violation THEN NULL;
+  END;
 END
 $$;
 
@@ -105,6 +122,35 @@ VALUES ('aa000000-0000-4000-8000-0000000000a1', 'a0000000-0000-4000-8000-0000000
         current_setting('ci.account_a')::UUID, 'd1000000-0000-4000-8000-0000000000a1',
         'e1000000-0000-4000-8000-0000000000a1', 'Deal', 1, 'c1000000-0000-4000-8000-0000000000a1');
 
+INSERT INTO public.contact_notes (id, user_id, account_id, contact_id, note_text)
+VALUES ('ab000000-0000-4000-8000-0000000000a1', 'a0000000-0000-4000-8000-000000000051',
+        current_setting('ci.account_a')::UUID, 'c1000000-0000-4000-8000-0000000000a1', 'ok');
+
+UPDATE public.deals SET conversation_id = 'c0000000-0000-4000-8000-0000000000a1'
+WHERE id = 'aa000000-0000-4000-8000-0000000000a1';
+
+-- Changing an existing row is refused as well as creating one.
+DO $$
+BEGIN
+  BEGIN
+    UPDATE public.contact_notes SET contact_id = 'c1000000-0000-4000-8000-0000000000b1'
+    WHERE id = 'ab000000-0000-4000-8000-0000000000a1';
+    RAISE EXCEPTION 'a note was moved to another account''s contact';
+  EXCEPTION WHEN foreign_key_violation OR check_violation THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE public.deals SET conversation_id = 'c0000000-0000-4000-8000-0000000000b1'
+    WHERE id = 'aa000000-0000-4000-8000-0000000000a1';
+    RAISE EXCEPTION 'a deal was moved to another account''s conversation';
+  EXCEPTION WHEN foreign_key_violation OR check_violation THEN NULL;
+  END;
+END
+$$;
+
+-- The deal still points at the conversation that goes with the contact.
+UPDATE public.deals SET conversation_id = NULL WHERE id = 'aa000000-0000-4000-8000-0000000000a1';
+
 DELETE FROM public.contacts WHERE id = 'c1000000-0000-4000-8000-0000000000a1';
 
 DO $$
@@ -117,6 +163,9 @@ BEGIN
   END IF;
   IF v_contact IS NOT NULL THEN
     RAISE EXCEPTION 'deleting a contact left the deal pointing at it (contact_id=%)', v_contact;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.contact_notes WHERE id = 'ab000000-0000-4000-8000-0000000000a1') THEN
+    RAISE EXCEPTION 'deleting a contact left its note behind';
   END IF;
 END
 $$;

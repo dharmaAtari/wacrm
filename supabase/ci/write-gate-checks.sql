@@ -16,7 +16,7 @@ DECLARE
     "public.webhook_endpoints.webhook_endpoints_update": "safety action: switch off a webhook address",
     "public.webhook_endpoints.webhook_endpoints_delete": "safety action: delete a webhook address",
     "public.profiles.profiles_update": "decision 3: own profile edits in every status",
-    "public.notifications.notifications_update": "decision 3: marking notifications read in every status",
+    "public.notifications.notifications_update": "decision 3: marking notifications read while suspended or pending; a cancelled account reads none, so cannot mark them",
     "storage.objects.Users can delete their own avatar": "decision 3: only upload and replace need a writable account"
   }';
   -- Browser-callable functions that write and stay open: name -> reason.
@@ -213,13 +213,14 @@ DO $$
 DECLARE
   v_account CONSTANT uuid := current_setting('ci.account')::uuid;
   v_owner CONSTANT text := '{"sub":"a0000000-0000-4000-8000-000000000077","role":"authenticated"}';
-  -- Writes that stay allowed while not writable, and in which statuses.
+  -- Writes that stay allowed while not writable: 'safety' until cancelled,
+  -- 'always' in every status.
   safety CONSTANT text[] := ARRAY['api_keys UPDATE', 'api_keys DELETE',
-    'webhook_endpoints DELETE', 'account_invitations DELETE'];
-  always CONSTANT text[] := ARRAY['accounts UPDATE', 'profiles UPDATE', 'notifications UPDATE'];
-  -- Rows that stay readable when cancelled: the account, the caller's own
-  -- profile and the caller's own notifications.
-  kept CONSTANT text[] := ARRAY['accounts', 'profiles', 'notifications'];
+    'webhook_endpoints DELETE', 'account_invitations DELETE', 'notifications UPDATE'];
+  always CONSTANT text[] := ARRAY['accounts UPDATE', 'profiles UPDATE'];
+  -- Rows that stay readable when cancelled: the account and the caller's own
+  -- profile.
+  kept CONSTANT text[] := ARRAY['accounts', 'profiles'];
   v_status text;
   t record;
   v_rel regclass;

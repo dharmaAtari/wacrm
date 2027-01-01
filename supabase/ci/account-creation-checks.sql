@@ -119,6 +119,97 @@ BEGIN
 END
 $$;
 
+-- A suspension for breaking the rules is recorded, and only an admin lifts it.
+DO $$
+DECLARE
+  v_account CONSTANT uuid := current_setting('ci.account')::uuid;
+  v_admin CONSTANT uuid := 'ad000000-0000-4000-8000-000000000079';
+  v_before integer;
+BEGIN
+  -- Suspended for not paying, then found breaking the rules.
+  UPDATE public.accounts SET status = 'active', suspended_reason = NULL WHERE id = v_account;
+  PERFORM public.account_transition(v_account, 'suspended', 'system', 'non_payment');
+  SELECT count(*) INTO v_before FROM public.platform_audit_log WHERE account_id = v_account;
+
+  PERFORM public.account_transition(v_account, 'suspended', 'razorpay', 'policy');
+  IF (SELECT suspended_reason FROM public.accounts WHERE id = v_account) <> 'non_payment'
+     OR (SELECT count(*) FROM public.platform_audit_log WHERE account_id = v_account) <> v_before THEN
+    RAISE EXCEPTION 'a second suspension without an admin changed the reason';
+  END IF;
+
+  PERFORM public.account_transition(v_account, 'suspended', 'admin', 'policy', v_admin);
+  IF (SELECT suspended_reason FROM public.accounts WHERE id = v_account) IS DISTINCT FROM 'policy' THEN
+    RAISE EXCEPTION 'a second suspension with reason policy was dropped';
+  END IF;
+  IF (SELECT count(*) FROM public.platform_audit_log WHERE account_id = v_account) <> v_before + 1
+     OR NOT EXISTS (SELECT 1 FROM public.platform_audit_log
+                    WHERE account_id = v_account AND actor = 'admin' AND admin_user_id = v_admin
+                      AND action = 'org.status' AND details ->> 'reason' = 'policy'
+                      AND details ->> 'from' = 'suspended' AND details ->> 'to' = 'suspended') THEN
+    RAISE EXCEPTION 'changing the reason to policy wrote no audit row';
+  END IF;
+
+  -- Repeating it, or suspending again for not paying, changes nothing.
+  PERFORM public.account_transition(v_account, 'suspended', 'admin', 'policy', v_admin);
+  PERFORM public.account_transition(v_account, 'suspended', 'system', 'non_payment');
+  PERFORM public.account_transition(v_account, 'suspended', 'admin', 'non_payment', v_admin);
+  IF (SELECT suspended_reason FROM public.accounts WHERE id = v_account) IS DISTINCT FROM 'policy'
+     OR (SELECT count(*) FROM public.platform_audit_log WHERE account_id = v_account) <> v_before + 1 THEN
+    RAISE EXCEPTION 'a repeated suspension changed the policy reason';
+  END IF;
+END
+$$;
+
+-- Cancelling does not clear the reason, so a payment cannot lift it either way.
+DO $$
+DECLARE
+  v_account CONSTANT uuid := current_setting('ci.account')::uuid;
+  v_admin CONSTANT uuid := 'ad000000-0000-4000-8000-000000000079';
+  v_to public.account_status_enum;
+BEGIN
+  UPDATE public.accounts SET status = 'suspended', suspended_reason = 'policy' WHERE id = v_account;
+  BEGIN
+    PERFORM public.account_transition(v_account, 'cancelled', 'owner');
+    RAISE EXCEPTION 'a policy suspension was cancelled without an admin';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM public.account_transition(v_account, 'cancelled', 'admin', 'requested', v_admin);
+
+  FOREACH v_to IN ARRAY ARRAY['active', 'suspended']::public.account_status_enum[] LOOP
+    BEGIN
+      PERFORM public.account_transition(v_account, v_to, 'razorpay');
+      RAISE EXCEPTION 'a policy lock was lost through cancel: razorpay moved it to %', v_to;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+  END LOOP;
+
+  PERFORM public.account_transition(v_account, 'suspended', 'admin', NULL, v_admin);
+  IF (SELECT suspended_reason FROM public.accounts WHERE id = v_account) IS DISTINCT FROM 'policy' THEN
+    RAISE EXCEPTION 'suspending a cancelled account again lost the policy reason';
+  END IF;
+  BEGIN
+    PERFORM public.account_transition(v_account, 'active', 'razorpay');
+    RAISE EXCEPTION 'a policy suspension was lifted without an admin after cancel';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END
+$$;
+
+-- An admin can still lift it, from cancelled as well.
+DO $$
+DECLARE
+  v_account CONSTANT uuid := current_setting('ci.account')::uuid;
+  v_admin CONSTANT uuid := 'ad000000-0000-4000-8000-000000000079';
+BEGIN
+  UPDATE public.accounts SET status = 'cancelled', suspended_reason = 'policy' WHERE id = v_account;
+  PERFORM public.account_transition(v_account, 'active', 'admin', NULL, v_admin);
+  IF (SELECT status FROM public.accounts WHERE id = v_account) <> 'active'
+     OR (SELECT suspended_reason FROM public.accounts WHERE id = v_account) IS NOT NULL THEN
+    RAISE EXCEPTION 'an admin could not reactivate a policy suspension';
+  END IF;
+END
+$$;
+
 -- Suspending and cancelling stop everything that was waiting.
 DO $$
 DECLARE

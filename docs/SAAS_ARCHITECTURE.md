@@ -951,7 +951,16 @@ BEGIN
     RAISE EXCEPTION 'account_not_found' USING ERRCODE = 'no_data_found';
   END IF;
   IF v.status = p_to THEN
-    RETURN v.status;                         -- repeated events change nothing
+    -- Repeated events change nothing, except that an admin may record that an
+    -- account already suspended also broke the rules (078).
+    IF p_to = 'suspended' AND p_reason = 'policy' AND p_admin_user_id IS NOT NULL
+       AND v.suspended_reason IS DISTINCT FROM 'policy' THEN
+      UPDATE public.accounts SET suspended_reason = 'policy' WHERE id = p_account_id;
+      INSERT INTO public.platform_audit_log (actor, admin_user_id, account_id, action, details)
+      VALUES (p_actor, p_admin_user_id, p_account_id, 'org.status',
+              p_details || jsonb_build_object('from', v.status, 'to', p_to, 'reason', p_reason));
+    END IF;
+    RETURN v.status;
   END IF;
 
   IF NOT EXISTS (
@@ -970,8 +979,9 @@ BEGIN
       USING ERRCODE = 'invalid_parameter_value';
   END IF;
 
-  -- A payment must not lift a suspension you imposed for breaking the rules.
-  IF v.status = 'suspended' AND v.suspended_reason = 'policy' AND p_admin_user_id IS NULL THEN
+  -- A payment must not lift a suspension you imposed for breaking the rules. The
+  -- reason outlives a cancellation, so this asks in every status (078).
+  IF v.suspended_reason = 'policy' AND p_admin_user_id IS NULL THEN
     RAISE EXCEPTION 'policy_suspension_needs_admin' USING ERRCODE = 'insufficient_privilege';
   END IF;
 
@@ -990,6 +1000,7 @@ BEGIN
       WHEN p_to IN ('active', 'trial') THEN NULL
       ELSE suspended_at END,
     suspended_reason = CASE
+      WHEN p_to = 'suspended' AND suspended_reason = 'policy' THEN suspended_reason
       WHEN p_to = 'suspended' THEN coalesce(p_reason, 'non_payment')
       WHEN p_to IN ('active', 'trial') THEN NULL
       ELSE suspended_reason END,
@@ -2415,9 +2426,11 @@ BEGIN
                              'plan_id', p_plan_id, 'period_end', p_period_end),
           p_ip, p_user_agent);
 
-  -- Paying reactivates, except after a suspension for breaking the rules.
-  IF v_acc.status IN ('created', 'pending', 'trial', 'past_due', 'cancelled')
-     OR (v_acc.status = 'suspended' AND v_acc.suspended_reason IS DISTINCT FROM 'policy')
+  -- Paying reactivates, but never lifts a policy lock, also not one that was
+  -- cancelled since. The admin id passed below would get past the guard in
+  -- account_transition, so this function has to ask itself.
+  IF v_acc.suspended_reason IS DISTINCT FROM 'policy'
+     AND v_acc.status IN ('created', 'pending', 'trial', 'past_due', 'suspended', 'cancelled')
   THEN
     PERFORM public.account_transition(p_account_id, 'active', 'admin', 'payment',
                                       p_admin_user_id, jsonb_build_object('payment_id', v_payment_id));

@@ -12,7 +12,7 @@ The architecture left some paths unnamed, and phase 1 changed what it assumed.
 
 1. A self sign-up is `pending`. Until Phase 3 it is activated with `account_transition` in SQL.
 2. Webhook: an account that is not writable still stores the incoming contact and message, but runs no automation, flow, AI reply or customer webhook. A cancelled account stores nothing.
-3. Own profile edits and marking notifications read are allowed in every status. Avatar upload and replace need a writable account.
+3. Own profile edits are allowed in every status, and marking notifications read in every status but `cancelled` (see 11). Avatar upload and replace need a writable account.
 4. `touch_presence` is not gated.
 5. Disconnecting WhatsApp and deleting the AI key are refused while not writable.
 6. Integration tests set a test account's status by a direct service-role update on that account id, so no permanent audit rows enter the owner's database. `account_transition` is tested only in SQL checks inside a rolled-back transaction.
@@ -20,6 +20,7 @@ The architecture left some paths unnamed, and phase 1 changed what it assumed.
 8. API-access plan limits are enforced in Phase 4, not now.
 9. Status is read on every request, never cached in server memory.
 10. No account's status is changed by the builder except test accounts. Task 2.9 (review real accounts) is the owner's.
+11. A `cancelled` account reads no notifications, and so cannot mark them read (migration 078). Notification text can name a customer, and a cancelled account reads nothing. Reactivating brings them back.
 
 ## Consequences
 

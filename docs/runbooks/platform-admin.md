@@ -248,11 +248,14 @@ Whoever can read that mailbox can ask for a new password link.
    the screen**, so make sure nobody is watching and you are not sharing your
    screen. Then paste this, with the admin's id in place of `ADMIN_ID`, and
    press Enter. Leave `$1` and the last line, `\bind :pw \g`, exactly as they
-   are, with no quotes around `:pw` and no semicolon. They send the password
-   apart from the statement, so a statement that fails does not write it to
-   the database log:
+   are, with no quotes around `:pw` and no semicolon before that line. They
+   send the password apart from the statement, so a statement that fails does
+   not write it to the database log. Keep the first line, `SET`, too: the
+   database logs any statement that takes more than 10 seconds, and without
+   that line the log would include the password:
 
    ```sql
+   SET auto_explain.log_parameter_max_length = 0;
    UPDATE auth.users
    SET encrypted_password = extensions.crypt($1, extensions.gen_salt('bf', 10)),
        updated_at = now()
@@ -261,10 +264,13 @@ Whoever can read that mailbox can ask for a new password link.
    \bind :pw \g
    ```
 
-   It must show **one row** and `UPDATE 1`. `UPDATE 0` means nothing was
+   It must show `SET`, then **one row** and `UPDATE 1`. If `SET` shows an error
+   instead, the password may be in the database log: once the error is fixed,
+   do this step again with a new password. `UPDATE 0` means nothing was
    changed: the password is shorter than 12 characters, or the `\prompt` line
-   was not run in this window (do both again), or the id is wrong. Type `\q` and press Enter, then
-   close the PowerShell window so that the password is no longer on screen.
+   was not run in this window (do both again), or the id is wrong. Type `\q`
+   and press Enter, then close the PowerShell window so that the password is no
+   longer on screen.
 6. End the sessions and links again, in case someone signed in or asked for a
    link before the password changed:
 

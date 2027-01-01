@@ -85,6 +85,38 @@ export function formatCurrency(
   }
 }
 
+export interface CurrencyTotal {
+  currency: string;
+  total: number;
+  /** How many rows went into `total`. */
+  count: number;
+}
+
+/**
+ * Sum values per currency; amounts in different currencies are never
+ * added together. `fallback` (the account currency) stands in for a row
+ * with none, comes first, and is the zero shown when there are no rows.
+ */
+export function totalsByCurrency(
+  rows: { value?: number | null; currency?: string | null }[],
+  fallback: string,
+): CurrencyTotal[] {
+  const totals = new Map<string, CurrencyTotal>();
+  for (const row of rows) {
+    const currency = (row.currency || fallback).trim().toUpperCase();
+    const entry = totals.get(currency) ?? { currency, total: 0, count: 0 };
+    entry.total += Number(row.value) || 0;
+    entry.count += 1;
+    totals.set(currency, entry);
+  }
+  if (totals.size === 0) return [{ currency: fallback, total: 0, count: 0 }];
+  return [...totals.values()].sort((a, b) => {
+    if (a.currency === fallback) return -1;
+    if (b.currency === fallback) return 1;
+    return a.currency.localeCompare(b.currency);
+  });
+}
+
 /**
  * Compact currency for tight spaces (donut center, legend rows):
  * "$1.2M" / "€34.5k" / "₹900". Uses the currency's symbol from

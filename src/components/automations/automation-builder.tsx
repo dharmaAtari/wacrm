@@ -711,7 +711,10 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
         : await fetch(`/api/automations`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify(payload),
+            body: JSON.stringify({
+              ...payload,
+              timezone: browserTimeZone(),
+            }),
           })
 
       const body = await res.json().catch(() => ({}))

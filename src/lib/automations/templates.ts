@@ -5,6 +5,7 @@ import type {
   AutomationTriggerType,
 } from '@/types'
 import { getT } from '@/lib/i18n/translate'
+import { withConditionTimezone } from './time-of-day'
 
 export type TemplateSlug =
   | 'welcome_message'
@@ -133,6 +134,23 @@ export const AUTOMATION_TEMPLATES: Record<TemplateSlug, AutomationTemplateDefini
       },
     ],
   },
+}
+
+/** For a business-hours condition when the caller names no time zone. */
+const SEED_TIMEZONE = 'Asia/Kolkata'
+
+/** A template's steps, with `timeZone` stored on each time-of-day condition. */
+export function templateSteps(
+  template: AutomationTemplateDefinition,
+  timeZone: string = SEED_TIMEZONE,
+) {
+  return template.steps.map((seed) => ({
+    ...seed,
+    step_config: withConditionTimezone(
+      seed.step_config as Record<string, unknown>,
+      timeZone,
+    ),
+  }))
 }
 
 export function getTemplate(slug: string): AutomationTemplateDefinition | null {

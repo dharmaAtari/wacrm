@@ -1,9 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   inserts: 0,
   insertError: null as unknown,
   limits: null as unknown,
+  idsTaken: true,
+  insertSteps: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/account', () => ({
@@ -48,8 +50,8 @@ vi.mock('@/lib/automations/admin-client', () => ({
 }))
 
 vi.mock('@/lib/automations/steps-tree', () => ({
-  insertSteps: vi.fn(),
-  stepIdsTakenElsewhere: async () => true,
+  insertSteps: h.insertSteps,
+  stepIdsTakenElsewhere: async () => h.idsTaken,
 }))
 
 import {
@@ -131,4 +133,41 @@ describe('POST /api/automations at the plan limit', () => {
     h.insertError = otherCheckError
     expect((await create()).status).toBe(500)
   })
+})
+
+describe('POST /api/automations time zone', () => {
+  const create = (extra: Record<string, unknown>) =>
+    POST(
+      new Request('http://t/api/automations', {
+        method: 'POST',
+        body: JSON.stringify({ template: 'out_of_office', ...extra }),
+      })
+    )
+  const seededZone = () => h.insertSteps.mock.calls[0][1][0].step_config.timezone
+
+  beforeEach(() => {
+    h.idsTaken = false
+    h.inserts = 0
+    h.insertError = null
+    h.limits = null
+  })
+
+  it('stores the sent zone on a seeded business-hours condition', async () => {
+    expect((await create({ timezone: 'America/Sao_Paulo' })).status).toBe(201)
+    expect(seededZone()).toBe('America/Sao_Paulo')
+  })
+
+  it('stores Asia/Kolkata when no zone is sent', async () => {
+    expect((await create({})).status).toBe(201)
+    expect(seededZone()).toBe('Asia/Kolkata')
+  })
+
+  it.each(['Mars/Olympus', '', '+05:30', 42])(
+    'answers 422 for the zone %j and creates nothing',
+    async (timezone) => {
+      expect((await create({ timezone })).status).toBe(422)
+      expect(h.inserts).toBe(0)
+      expect(h.insertSteps).not.toHaveBeenCalled()
+    }
+  )
 })

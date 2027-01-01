@@ -18,7 +18,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/use-auth";
-import { formatCurrency } from "@/lib/currency";
+import {
+  formatCurrency,
+  totalsByCurrency,
+  type CurrencyTotal,
+} from "@/lib/currency";
 import { useTranslations } from "next-intl";
 
 interface PipelineAnalyticsProps {
@@ -59,16 +63,22 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
     const openDeals = active.filter((d) => d.status !== "won");
 
     const totalCount = active.length;
-    const totalValue = active.reduce((sum, d) => sum + Number(d.value || 0), 0);
-    const avgValue = totalCount > 0 ? totalValue / totalCount : 0;
+    const totalValue = totalsByCurrency(active, defaultCurrency);
+    const avgValue = totalValue.map(({ currency, total, count }) => ({
+      currency,
+      total: count > 0 ? total / count : 0,
+      count,
+    }));
 
     const stageById = new Map(sortedStages.map((s) => [s.id, s]));
-    const weightedValue = openDeals.reduce((sum, d) => {
-      const stage = stageById.get(d.stage_id);
-      if (!stage) return sum;
-      const prob = computeStageProbability(stage, sortedStages);
-      return sum + Number(d.value || 0) * prob;
-    }, 0);
+    const weightedValue = totalsByCurrency(
+      openDeals.map((d) => {
+        const stage = stageById.get(d.stage_id);
+        const prob = stage ? computeStageProbability(stage, sortedStages) : 0;
+        return { currency: d.currency, value: Number(d.value || 0) * prob };
+      }),
+      defaultCurrency,
+    );
 
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -91,7 +101,7 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
       wonThisMonth,
       lostThisMonth,
     };
-  }, [deals, sortedStages]);
+  }, [deals, sortedStages, defaultCurrency]);
 
   return (
     <TooltipProvider>
@@ -106,21 +116,21 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
         <Metric
           icon={<DollarSign className="h-4 w-4 text-primary" />}
           label={t("pipelineValue")}
-          value={formatCurrency(stats.totalValue, defaultCurrency)}
+          value={<Amounts totals={stats.totalValue} />}
           tooltip={t("pipelineValueTooltip")}
           t={t}
         />
         <Metric
           icon={<Target className="h-4 w-4 text-blue-700 dark:text-blue-400" />}
           label={t("avgDealSize")}
-          value={formatCurrency(stats.avgValue, defaultCurrency)}
+          value={<Amounts totals={stats.avgValue} />}
           tooltip={t("avgDealSizeTooltip")}
           t={t}
         />
         <Metric
           icon={<TrendingUp className="h-4 w-4 text-purple-700 dark:text-purple-400" />}
           label={t("weightedValue")}
-          value={formatCurrency(stats.weightedValue, defaultCurrency)}
+          value={<Amounts totals={stats.weightedValue} />}
           tooltip={t("weightedValueTooltip")}
           t={t}
         />
@@ -143,6 +153,15 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
   );
 }
 
+/** One line per currency. */
+function Amounts({ totals }: { totals: CurrencyTotal[] }) {
+  return totals.map(({ currency, total }) => (
+    <span key={currency} className="block">
+      {formatCurrency(total, currency)}
+    </span>
+  ));
+}
+
 function Metric({
   icon,
   label,
@@ -152,7 +171,7 @@ function Metric({
 }: {
   icon: React.ReactNode;
   label: string;
-  value: string;
+  value: React.ReactNode;
   tooltip: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   t: any;

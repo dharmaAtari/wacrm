@@ -3033,7 +3033,8 @@
       "copyFailed": "복제하지 못했습니다",
       "invalidActiveConfig": "잘못된 설정으로는 자동화를 활성 상태로 유지할 수 없습니다",
       "invalidActivateConfig": "잘못된 설정으로는 자동화를 활성화할 수 없습니다",
-      "nameTriggerRequired": "이름과 트리거는 필수입니다"
+      "nameTriggerRequired": "이름과 트리거는 필수입니다",
+      "invalidTimeZone": "timezone은 Asia/Kolkata와 같은 올바른 시간대 이름이어야 합니다"
     },
     "contacts": {
       "tagIdRequired": "tag_id는 필수입니다"

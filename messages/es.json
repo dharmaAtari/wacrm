@@ -3033,7 +3033,8 @@
       "copyFailed": "error al duplicar",
       "invalidActiveConfig": "No se puede mantener la automatización activa con una configuración no válida",
       "invalidActivateConfig": "No se puede activar la automatización con una configuración no válida",
-      "nameTriggerRequired": "El nombre y el disparador son obligatorios"
+      "nameTriggerRequired": "El nombre y el disparador son obligatorios",
+      "invalidTimeZone": "timezone debe ser un nombre de zona horaria válido, como Asia/Kolkata"
     },
     "contacts": {
       "tagIdRequired": "tag_id es obligatorio"

@@ -3,7 +3,8 @@ import { createClient } from '@/lib/supabase/server'
 import { planLimitRefusal, planLimitResponse } from '@/lib/account-state/limits'
 import { requireWritable, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
-import { getTemplate } from '@/lib/automations/templates'
+import { getTemplate, templateSteps } from '@/lib/automations/templates'
+import { isValidTimeZone } from '@/lib/automations/time-of-day'
 import {
   insertSteps,
   stepIdsTakenElsewhere,
@@ -71,7 +72,12 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
   if (!body) return NextResponse.json({ error: t('common.invalidJson') }, { status: 400 })
 
-  const { name, description, trigger_type, trigger_config, is_active, steps, template } = body
+  const { name, description, trigger_type, trigger_config, is_active, steps, template, timezone } = body
+
+  // A named zone only: newer runtimes also accept offsets such as +05:30.
+  if (timezone != null && (!isValidTimeZone(timezone) || /^[+-]/.test(timezone))) {
+    return NextResponse.json({ error: t('automations.invalidTimeZone') }, { status: 422 })
+  }
 
   let effectiveSteps: BuilderStepInput[] | undefined = steps
   let effectiveName = name
@@ -86,7 +92,7 @@ export async function POST(request: Request) {
       effectiveDescription = effectiveDescription ?? tpl.description
       effectiveTriggerType = effectiveTriggerType ?? tpl.trigger_type
       effectiveTriggerConfig = effectiveTriggerConfig ?? tpl.trigger_config
-      effectiveSteps = tpl.steps as unknown as BuilderStepInput[]
+      effectiveSteps = templateSteps(tpl, timezone ?? undefined)
     }
   }
 

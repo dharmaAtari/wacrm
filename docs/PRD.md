@@ -1,0 +1,126 @@
+# Fgito WACRM: product requirements
+
+Version 0.1 (draft), 1 January 2027. Owner: Dharmvir Dharmacharya.
+
+This says **what** the product must do and for whom. How it is built is in [SAAS_ARCHITECTURE.md](SAAS_ARCHITECTURE.md), prices and costs in [SAAS_PLAN.md](SAAS_PLAN.md), the task list in [phase.md](phase.md).
+
+## 1. Summary
+
+Fgito WACRM is a WhatsApp CRM on the official WhatsApp Business Cloud API. A business's whole team sells and supports from one WhatsApp number, with contacts, a sales pipeline, broadcasts, automations and AI-assisted replies.
+
+The product exists for one business today. The work now turns it into a service sold to many separate businesses (SaaS).
+
+## 2. Problem
+
+- A small business runs sales and support on one phone. Only one person can answer, and chats are lost when staff change.
+- Nobody can see who promised what, which leads are open, or whether a broadcast reached anyone.
+- Selling the system to a second business is not possible yet: there is no way to create, limit, suspend or bill a customer.
+
+## 3. Users
+
+| User | Wants |
+| --- | --- |
+| Business owner | Control of the account, the team, the bill and the data |
+| Admin | Set up WhatsApp, templates, automations and team members |
+| Agent | Answer chats, update contacts and deals, send broadcasts |
+| Viewer | See everything, change nothing |
+| Platform operator (Fgito) | Create customers, set plans, suspend, get paid, keep it running |
+| Developer or AI tool | Send and read through the public API or MCP server |
+
+## 4. Goals and non-goals
+
+**Goals**
+1. A team shares one WhatsApp number without losing or double-answering chats.
+2. One business can never see or change another business's data.
+3. The operator can sell the product: create a customer, set a plan, take payment, suspend.
+4. A customer can see what they pay for and how much they have used.
+
+**Not goals (for now)**
+- Unofficial WhatsApp automation or scraping.
+- Channels other than WhatsApp.
+- Reselling Meta's message fees or adding a markup to them.
+- A native mobile app.
+- Per-customer subdomains or custom domains.
+
+## 5. Features available today
+
+"Built" means the feature is in the app. It does not mean it has been tested with a live WhatsApp number.
+
+| Area | Requirements | Status |
+| --- | --- | --- |
+| Shared inbox | Many agents on one number; assign; open, pending, closed; filters for unread, waiting, unassigned, expiring; media, voice notes, reactions, quoted replies; quick replies, buttons, lists, templates | Built |
+| Contacts | Profiles, notes, tags, custom fields; CSV import with duplicate removal; filter by tag and country; source and related deals | Built |
+| Sales pipelines | Drag-and-drop stages; deals with value, owner, status; analytics | Built |
+| Templates | Create, submit to Meta, sync status | Built |
+| Broadcasts | Send a template to all, tags, filters or CSV; personalise; track delivered, read, replied, failed; resume | Built; reliability work in phase 6 |
+| Automations | Triggers (message, keyword, new contact, assignment, tag, button, time); send, wait, branch, tag, assign, create deal, call a webhook; run history; up to 200 steps | Built; wait steps need a scheduler (phase 6) |
+| Chat flows | Visual builder, buttons and lists, collect answers, hand over to a person | Built (beta) |
+| AI assistant | Draft replies, auto-reply with a limit, knowledge base; the customer's own AI key | Built |
+| Dashboard and notifications | Overview figures, notifications, browser alerts, presence | Built |
+| Team and security | Four roles, invite links, ownership transfer; secrets stored encrypted | Built |
+| Public API and MCP | API keys with scopes; contacts, conversations, messages, broadcasts, signed webhooks | Built |
+| Languages and appearance | English, Spanish, Portuguese, Korean; light, dark, phone width | Built; some screens not yet restyled |
+
+## 6. What we are building: SaaS
+
+| Phase | What the product must do | Status |
+| --- | --- | --- |
+| 1. Safety baseline | Tests prove one business can't reach another's data; secrets and message text stay out of logs and errors | Built and reviewed. Waiting for a real send test and a first CI run |
+| 2. Account states | Accounts are pending, trial, active, past due, suspended or cancelled. Suspended is read-only; cancelled shows only a reactivate page | In progress: database done and under review |
+| 3. Admin dashboard | Operator creates a customer, who gets a set-password email and a 14-day trial; suspend and reactivate without touching the database; two-factor login for operators | Not started |
+| 4. Plan limits | Users, contacts, broadcasts, automations, storage and API access refused by the server at the limit; usage panel | Not started |
+| 5. Send gate and opt-out | Every send passes one check; STOP and START are honoured | Not started |
+| 6. Queue and worker | Broadcasts finish with the browser closed and never send twice; no incoming message lost | Not started |
+| 7. Production | Deploy, backups, restore drill, alerts, login emails from our domain | Not started |
+| 8. Lifecycle and manual payment | Reminders, trial end, suspension after non-payment, GST invoices, first pilots | Not started |
+| 9. Export and delete | Give a customer their data; delete it on request | Not started |
+| 10. Razorpay | Self-serve subscription and renewal | Not started |
+| 11. Embedded Signup | Customer connects WhatsApp alone, after Meta approval | Not started |
+| 12. Scale | Shared rate limits, media retention, load testing | Not started |
+
+## 7. Plans
+
+Prices are proposals and have not been tested with customers. Meta's message fees are paid by the customer to Meta.
+
+| | Starter | Growth | Business |
+| --- | --- | --- | --- |
+| Per month | ₹999 | ₹1,999 | ₹4,499 |
+| Per year | ₹9,990 | ₹19,990 | ₹44,990 |
+| Users | 3 | 8 | 20 |
+| Contacts | 2,000 | 10,000 | 50,000 |
+| Broadcast recipients per month | 5,000 | 30,000 | 100,000 |
+| Active automations and flows | 5 | 25 | 100 |
+| Media storage | 1 GB | 5 GB | 25 GB |
+| API and webhooks | No | Yes | Yes |
+
+Trial: 14 days, Growth limits and API, 100 broadcast recipients.
+
+## 8. Requirements that apply to everything
+
+1. **Security comes first.** Every business record belongs to one account and is protected in the database. Anything unclear is refused.
+2. Roles are checked on the server. Hiding a button is not a permission.
+3. Incoming webhooks are verified by signature. Stored secrets are encrypted and never sent to the browser.
+4. No secrets, tokens or message text in logs or error responses.
+5. Every screen works in light, dark and phone width, with loading, empty and error states, in four languages.
+6. Database changes are add-only.
+
+## 9. Success measures (proposed, not yet agreed)
+
+| Measure | Target |
+| --- | --- |
+| Cross-business data leaks | 0 |
+| Pilot customers paying | 3 to 5 |
+| Time from creating a customer to their first message sent | Under 1 day with help |
+| Broadcasts that finish without a double send | 100% |
+| Support time per customer per week | Measured during the pilot |
+
+## 10. Dependencies and risks
+
+- **Meta approval.** Business verification and App Review are needed before customers can connect themselves. Until then, at most 5 pilots (10 at the very most).
+- **Meta limits.** A new business can message 250 people a day at first. Customers must be told before they buy.
+- **One operator.** About 40 customers is the ceiling for one person.
+- **Open security items** are listed in [reviews/README.md](reviews/README.md).
+
+## 11. Open questions
+
+The decisions waiting for the owner are in [phase.md](phase.md#decisions-to-make). The ones that block building soonest: the domain, whether the public sign-up page stays, the grace and suspension periods, and the GST and invoice format.

@@ -35,6 +35,9 @@ let A: Awaited<ReturnType<typeof seedEverything>> & {
   spareKey: string
   invitation: string
   openInvite: string
+  /** Kept for the cancelled account to revoke and delete. */
+  lastKey: string
+  lastInvitation: string
 }
 const media: StoredFile[] = []
 const mediaId = `${Date.now()}7`
@@ -61,6 +64,8 @@ beforeAll(async () => {
     spareKey: (await createApiKey(a)).id,
     invitation: (await createInvitation(a)).id,
     openInvite: (await createInvitation(a)).token,
+    lastKey: (await createApiKey(a)).id,
+    lastInvitation: (await createInvitation(a)).id,
   }
   // Connected and active, so that only the account status can stop a call out.
   const config = await admin()
@@ -354,6 +359,22 @@ describe('a cancelled account', () => {
     }
 
     expect(got).toEqual(wanted)
+  })
+
+  it('can still have an API key revoked', async () => {
+    const got = await answer(`/api/account/api-keys/${A.lastKey}`, a, { method: 'DELETE' })
+
+    expect(got).toEqual(OK)
+    expect((await rows('api_keys', 'id', A.lastKey))[0].revoked_at).not.toBeNull()
+  })
+
+  it('can still have an invitation deleted', async () => {
+    const got = await answer(`/api/account/invitations/${A.lastInvitation}`, a, {
+      method: 'DELETE',
+    })
+
+    expect(got).toEqual(OK)
+    expect(await rows('account_invitations', 'id', A.lastInvitation)).toEqual([])
   })
 
   it('can still be left, handed over and have people removed', async () => {

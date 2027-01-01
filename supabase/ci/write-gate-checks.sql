@@ -2,7 +2,7 @@
 -- A business that is not writable cannot write anywhere; a cancelled one
 -- cannot read either.
 --
--- 1 only reads. 2 to 4 use probe rows in a transaction that is rolled back.
+-- 1 only reads. 2 to 5 use probe rows in transactions that are rolled back.
 
 -- 1. No write path is left without the gate.
 DO $$
@@ -214,13 +214,16 @@ DECLARE
   v_account CONSTANT uuid := current_setting('ci.account')::uuid;
   v_owner CONSTANT text := '{"sub":"a0000000-0000-4000-8000-000000000077","role":"authenticated"}';
   -- Writes that stay allowed while not writable: 'safety' until cancelled,
-  -- 'always' in every status.
+  -- 'always' in every status. Section 5 covers what a cancelled account may
+  -- still revoke.
   safety CONSTANT text[] := ARRAY['api_keys UPDATE', 'api_keys DELETE',
-    'webhook_endpoints DELETE', 'account_invitations DELETE', 'notifications UPDATE'];
-  always CONSTANT text[] := ARRAY['accounts UPDATE', 'profiles UPDATE'];
-  -- Rows that stay readable when cancelled: the account and the caller's own
-  -- profile.
-  kept CONSTANT text[] := ARRAY['accounts', 'profiles'];
+    'webhook_endpoints DELETE', 'notifications UPDATE'];
+  always CONSTANT text[] := ARRAY['accounts UPDATE', 'profiles UPDATE',
+    'account_invitations DELETE'];
+  -- Rows that stay readable when cancelled: the account, the caller's own
+  -- profile, and for an admin the keys and invitations they may need to
+  -- revoke (079).
+  kept CONSTANT text[] := ARRAY['accounts', 'profiles', 'api_keys', 'account_invitations'];
   v_status text;
   t record;
   v_rel regclass;
@@ -551,6 +554,115 @@ BEGIN
   END IF;
   RESET ROLE;
   RAISE NOTICE 'write gate checks passed';
+END
+$$;
+
+ROLLBACK;
+
+-- 5. A cancelled account's admin can still revoke an API key and delete an
+-- invitation (079). Nobody else can, and nothing more than that.
+BEGIN;
+
+INSERT INTO auth.users (id, email) VALUES
+  ('a0000000-0000-4000-8000-000000000079', 'safety-owner@ci.test'),
+  ('b0000000-0000-4000-8000-000000000079', 'safety-agent@ci.test'),
+  ('c0000000-0000-4000-8000-000000000079', 'safety-outsider@ci.test');
+
+CREATE FUNCTION pg_temp.act_as(p_user text) RETURNS void LANGUAGE sql AS $$
+  SELECT set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true),
+         set_config('role', 'authenticated', true);
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.act_as(text) TO authenticated;
+
+DO $$
+DECLARE
+  v_owner CONSTANT text := 'a0000000-0000-4000-8000-000000000079';
+  v_agent CONSTANT text := 'b0000000-0000-4000-8000-000000000079';
+  v_outsider CONSTANT text := 'c0000000-0000-4000-8000-000000000079';
+  v_key CONSTANT uuid := '79000000-0000-4000-8000-000000000001';
+  v_stopped CONSTANT uuid := '79000000-0000-4000-8000-000000000002';
+  v_invite CONSTANT uuid := '79000000-0000-4000-8000-000000000003';
+  v_account uuid;
+  v_count integer;
+  v_seen integer;
+  v_user text;
+  v_change text;
+BEGIN
+  SELECT account_id INTO STRICT v_account FROM profiles WHERE user_id = v_owner::uuid;
+  UPDATE accounts SET status = 'active' WHERE owner_user_id IN (v_owner::uuid, v_outsider::uuid);
+  INSERT INTO api_keys (id, account_id, created_by, name, key_prefix, key_hash, revoked_at) VALUES
+    (v_key, v_account, v_owner::uuid, 'live', 'ci', 'ci-safety-live', NULL),
+    (v_stopped, v_account, v_owner::uuid, 'stopped', 'ci', 'ci-safety-stopped', now());
+  INSERT INTO account_invitations (id, account_id, token_hash, role, created_by_user_id, expires_at)
+  VALUES (v_invite, v_account, 'ci-safety-invite', 'agent', v_owner::uuid, now() + interval '1 day');
+  UPDATE profiles SET account_id = v_account, account_role = 'agent' WHERE user_id = v_agent::uuid;
+  UPDATE accounts SET status = 'cancelled' WHERE id = v_account;
+
+  -- A member below admin, and an admin of another account.
+  FOREACH v_user IN ARRAY ARRAY[v_agent, v_outsider] LOOP
+    PERFORM pg_temp.act_as(v_user);
+    SELECT (SELECT count(*) FROM public.api_keys WHERE account_id = v_account)
+         + (SELECT count(id) FROM public.account_invitations WHERE account_id = v_account)
+      INTO v_seen;
+    UPDATE public.api_keys SET revoked_at = now() WHERE id = v_key;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    IF v_seen <> 0 OR v_count <> 0 THEN
+      RAISE EXCEPTION 'cancelled: % saw % rows and revoked % keys', v_user, v_seen, v_count;
+    END IF;
+    DELETE FROM public.account_invitations WHERE id = v_invite;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    IF v_count <> 0 THEN
+      RAISE EXCEPTION 'cancelled: % deleted an invitation', v_user;
+    END IF;
+    RESET ROLE;
+  END LOOP;
+
+  -- The admin: nothing but revoking and deleting. Each of these is refused,
+  -- or finds no row.
+  PERFORM pg_temp.act_as(v_owner);
+  FOREACH v_change IN ARRAY ARRAY[
+    format('UPDATE public.api_keys SET revoked_at = NULL WHERE id = %L', v_key),
+    format('UPDATE public.api_keys SET revoked_at = NULL WHERE id = %L', v_stopped),
+    format('UPDATE public.api_keys SET name = ''changed'' WHERE id = %L', v_key)
+  ] LOOP
+    BEGIN
+      EXECUTE v_change;
+      GET DIAGNOSTICS v_count = ROW_COUNT;
+      IF v_count <> 0 THEN
+        RAISE EXCEPTION 'cancelled: this should be refused: %', v_change;
+      END IF;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+  END LOOP;
+  DELETE FROM public.api_keys WHERE id = v_key;
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'cancelled: a key was deleted';
+  END IF;
+  BEGIN
+    INSERT INTO public.api_keys (account_id, created_by, name, key_prefix, key_hash)
+    VALUES (v_account, v_owner::uuid, 'new', 'ci', 'ci-safety-new');
+    RAISE EXCEPTION 'cancelled: a key was created';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  -- As the routes do it, asking for the row back.
+  WITH done AS (
+    UPDATE public.api_keys SET revoked_at = now()
+    WHERE id = v_key AND account_id = v_account AND revoked_at IS NULL
+    RETURNING id
+  )
+  SELECT count(*) INTO v_count FROM done;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'cancelled: the admin could not revoke an API key';
+  END IF;
+  DELETE FROM public.account_invitations WHERE id = v_invite;
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'cancelled: the admin could not delete an invitation';
+  END IF;
+  RESET ROLE;
+  RAISE NOTICE 'cancelled safety action checks passed';
 END
 $$;
 

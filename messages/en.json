@@ -2863,7 +2863,8 @@
         "platformAdminOrganization": "A platform admin's organization cannot be changed here.",
         "ownerAlreadyActive": "The owner has already signed in.",
         "notProvisioned": "This organization has not been set up yet.",
-        "resendFailed": "The setup email could not be sent."
+        "resendFailed": "The setup email could not be sent.",
+        "internalPlan": "The internal plan cannot be edited."
       }
     },
     "common": {

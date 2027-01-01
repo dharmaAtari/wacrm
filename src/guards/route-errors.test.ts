@@ -30,6 +30,7 @@ const SRC = fileURLToPath(new URL('..', import.meta.url))
 const HELPERS = [
   'lib/admin/organization-detail.ts',
   'lib/admin/organizations.ts',
+  'lib/admin/platform.ts',
   'lib/admin/route-errors.ts',
   'lib/automations/engine.ts',
   'lib/automations/steps-tree.ts',

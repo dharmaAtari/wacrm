@@ -2863,7 +2863,8 @@
         "platformAdminOrganization": "La organización de un administrador de la plataforma no se puede cambiar aquí.",
         "ownerAlreadyActive": "El propietario ya ha iniciado sesión.",
         "notProvisioned": "Esta organización todavía no está configurada.",
-        "resendFailed": "No se pudo enviar el correo de configuración."
+        "resendFailed": "No se pudo enviar el correo de configuración.",
+        "internalPlan": "El plan interno no se puede editar."
       }
     },
     "common": {

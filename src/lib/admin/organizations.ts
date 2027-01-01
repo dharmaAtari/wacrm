@@ -26,6 +26,7 @@ const STATUSES = {
   account_belongs_to_platform_admin: 409,
   owner_already_active: 409,
   not_provisioned: 409,
+  internal_plan: 422,
 } as const
 
 export type OrganizationErrorCode = keyof typeof STATUSES
@@ -55,7 +56,7 @@ export interface CreateOrganizationInput {
 
 // The same rule as the `accounts_slug_format` constraint.
 export const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** The request body of `POST /api/admin/organizations`, checked. */
 export function parseCreateOrganization(body: unknown): CreateOrganizationInput {
@@ -274,13 +275,22 @@ const SEARCH_MAX = 100
 export const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/
 export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
+/** Whether `text` is a timestamp on a day that exists, not 30 February. */
+export function isTimestamp(text: string): boolean {
+  if (!TIMESTAMP.test(text) || Number.isNaN(Date.parse(text))) return false
+  // `Date.parse` moves a day past the end of its month into the next one.
+  const day = text.slice(0, 10)
+  const parsed = Date.parse(`${day}T00:00:00Z`)
+  return !Number.isNaN(parsed) && new Date(parsed).toISOString().startsWith(day)
+}
+
 /** The last row of a page, as base64url. Both parts are plain ASCII. */
-function writeCursor(createdAt: string, id: string): string {
+export function writeCursor(createdAt: string, id: string): string {
   return btoa(`${createdAt}|${id}`).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
 }
 
 /** Where the page after `cursor` starts. Both parts go into a filter. */
-function readCursor(cursor: string): { createdAt: string; id: string } {
+export function readCursor(cursor: string, idShape: RegExp): { createdAt: string; id: string } {
   let text = ''
   try {
     text = atob(cursor.replaceAll('-', '+').replaceAll('_', '/'))
@@ -288,7 +298,7 @@ function readCursor(cursor: string): { createdAt: string; id: string } {
     // Not base64: refused below.
   }
   const [createdAt = '', id = '', extra] = text.split('|')
-  if (extra !== undefined || !TIMESTAMP.test(createdAt) || !UUID.test(id)) {
+  if (extra !== undefined || !isTimestamp(createdAt) || !idShape.test(id)) {
     throw new OrganizationError('invalid', ['cursor'])
   }
   return { createdAt, id }
@@ -302,7 +312,7 @@ function containsPattern(search: string): string {
 }
 
 // The values of `account_status_enum`.
-const ACCOUNT_STATUSES = [
+export const ACCOUNT_STATUSES = [
   'created',
   'pending',
   'trial',
@@ -330,7 +340,7 @@ export async function listOrganizations(
   if (plan !== undefined && (!plan || plan.length > PLAN_ID_MAX)) {
     throw new OrganizationError('invalid', ['plan'])
   }
-  const after = cursor ? readCursor(cursor) : null
+  const after = cursor ? readCursor(cursor, UUID) : null
   const db = supabaseAdmin()
 
   let query = db

@@ -13,10 +13,10 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 
 import {
   failure,
+  isTimestamp,
   OrganizationError,
   sendSetupEmail,
   SLUG,
-  TIMESTAMP,
   UUID,
 } from './organizations'
 import type { RequestMeta } from './request'
@@ -66,8 +66,8 @@ export function parseOrganizationPatch(body: unknown, now = Date.now()): Organiz
         else fields.push(key)
         break
       case 'trial_ends_at': {
-        const at = TIMESTAMP.test(text) ? Date.parse(text) : NaN
-        // Written out again: the database refuses a day such as 30 February.
+        const at = isTimestamp(text) ? Date.parse(text) : NaN
+        // Written out again, in UTC.
         if (at > now && at <= now + TRIAL_END_MAX_MS) patch.trial_ends_at = new Date(at).toISOString()
         else fields.push(key)
         break

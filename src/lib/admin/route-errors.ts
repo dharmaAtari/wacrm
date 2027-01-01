@@ -20,6 +20,7 @@ const MESSAGE_KEYS: Record<OrganizationErrorCode, string> = {
   account_belongs_to_platform_admin: 'platformAdminOrganization',
   owner_already_active: 'ownerAlreadyActive',
   not_provisioned: 'notProvisioned',
+  internal_plan: 'internalPlan',
 }
 
 /** The admin errors, which `toErrorResponse` does not know. */

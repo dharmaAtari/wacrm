@@ -245,6 +245,15 @@ describe('GET [id]', () => {
       expect(queries[0].calls[0][2], table).toEqual({ count: 'exact', head: true })
       expect(queries[0].calls, table).toContainEqual(['eq', 'account_id', ID])
     }
+    for (const table of ['profiles', 'accounts']) {
+      const [query, ...others] = db.queries.filter((q) => q.table === table)
+      expect(others, table).toEqual([])
+      expect(query.calls, table).toContainEqual([
+        'eq',
+        table === 'accounts' ? 'id' : 'account_id',
+        ID,
+      ])
+    }
     expect(db.queries.find((q) => q.table === 'whatsapp_config')?.calls).toContainEqual([
       'eq',
       'status',
@@ -435,6 +444,9 @@ describe('POST [id]/resend-setup', () => {
       p_user_agent: 'Browser',
     })
     expect(db.resetPasswordForEmail).toHaveBeenCalledWith(LOGIN_EMAIL, expect.anything())
+    const accounts = db.queries.filter((q) => q.table === 'accounts')
+    expect(accounts).toHaveLength(1)
+    expect(accounts[0].calls).toContainEqual(['eq', 'id', ID])
     expect(db.rpc.mock.invocationCallOrder[0]).toBeLessThan(
       db.resetPasswordForEmail.mock.invocationCallOrder[0],
     )

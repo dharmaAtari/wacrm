@@ -32,6 +32,15 @@ describe('parseOrganizationPatch', () => {
     ).toEqual({ trial_ends_at: '2028-01-01T00:00:00.000Z' })
   })
 
+  it.each(['2027-02-30T00:00:00Z', '2027-04-31T12:00:00+05:30', '2027-02-29T00:00:00Z'])(
+    'refuses the impossible date %s',
+    (trial_ends_at) => {
+      expect(() => parseOrganizationPatch({ trial_ends_at }, NOW)).toThrow(
+        expect.objectContaining({ status: 422, fields: ['trial_ends_at'] }),
+      )
+    },
+  )
+
   it.each(['2027-01-01T00:00:00Z', '2028-01-01T00:00:01Z', '2027-13-01T00:00:00Z', '2027-02-01'])(
     'refuses the trial end %s',
     (trial_ends_at) => {

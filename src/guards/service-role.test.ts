@@ -36,6 +36,8 @@ const APPROVED: Record<string, string> = {
     'Platform admin, one organization by the id in the URL: the caller passed requirePlatformAdmin; reads platform tables and head counts only (decision 0004).',
   'lib/admin/organizations.ts':
     'Platform admin, across accounts on purpose: the caller passed requirePlatformAdmin; reads platform tables and head counts only (decision 0004).',
+  'lib/admin/platform.ts':
+    'Platform admin, across accounts on purpose: the caller passed requirePlatformAdmin; reads platform tables and head counts only (decision 0004).',
 
   'app/api/ai/config/route.ts': SESSION,
   'app/api/ai/draft/route.ts': 'Session route: only writes a usage row for the caller\'s account.',

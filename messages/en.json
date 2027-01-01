@@ -3066,6 +3066,11 @@
       "errorTitle": "Could not check your account status",
       "errorBody": "Some actions may be refused. Try again in a moment."
     },
+    "created": {
+      "title": "Your free trial has not started",
+      "body": "It starts when the account owner opens the app. If you are the owner, try again.",
+      "action": "Try again"
+    },
     "pending": {
       "title": "Waiting for activation",
       "body": "Your account has been created but is not active yet. You can use it once your service provider activates it.",

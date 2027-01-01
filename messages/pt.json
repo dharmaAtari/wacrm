@@ -3066,6 +3066,11 @@
       "errorTitle": "Não foi possível verificar o status da sua conta",
       "errorBody": "Algumas ações podem ser recusadas. Tente novamente em instantes."
     },
+    "created": {
+      "title": "Seu teste gratuito não começou",
+      "body": "Ele começa quando o proprietário da conta abre o aplicativo. Se você é o proprietário, tente novamente.",
+      "action": "Tentar novamente"
+    },
     "pending": {
       "title": "Aguardando ativação",
       "body": "Sua conta foi criada, mas ainda não está ativa. Você poderá usá-la quando seu provedor do serviço ativá-la.",

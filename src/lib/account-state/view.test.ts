@@ -5,6 +5,8 @@ import {
   buildAccountStateResponse,
   dashboardRedirect,
   fetchAccountState,
+  shouldStartTrial,
+  startTrial,
   statusScreen,
   type AccountStateLoad,
   type AccountStateResponse,
@@ -120,19 +122,62 @@ describe('dashboardRedirect', () => {
     ['active', null],
     ['past_due', null],
     ['suspended', null],
-  ])('sends %s to %s', (status, target) => {
-    expect(dashboardRedirect(ok(status))).toBe(target)
+  ])('sends %s to %s once a trial start was tried', (status, target) => {
+    expect(dashboardRedirect(ok(status), true)).toBe(target)
+  })
+
+  it('keeps a created account until the trial start was tried', () => {
+    expect(dashboardRedirect(ok('created'), false)).toBeNull()
+    expect(dashboardRedirect(ok('pending'), false)).toBe('/account/pending')
   })
 
   it('goes nowhere while loading or after a failed load', () => {
-    expect(dashboardRedirect({ kind: 'loading' })).toBeNull()
-    expect(dashboardRedirect({ kind: 'error' })).toBeNull()
+    expect(dashboardRedirect({ kind: 'loading' }, false)).toBeNull()
+    expect(dashboardRedirect({ kind: 'error' }, true)).toBeNull()
+  })
+})
+
+describe('shouldStartTrial', () => {
+  it.each(STATUSES)('is true for %s only when it is created', (status) => {
+    expect(shouldStartTrial(ok(status), false)).toBe(status === 'created')
+  })
+
+  it('is never true a second time, so a failure cannot loop', () => {
+    expect(shouldStartTrial(ok('created'), true)).toBe(false)
+  })
+
+  it('is false while loading or after a failed load', () => {
+    expect(shouldStartTrial({ kind: 'loading' }, false)).toBe(false)
+    expect(shouldStartTrial({ kind: 'error' }, false)).toBe(false)
+  })
+})
+
+describe('startTrial', () => {
+  it('posts once', async () => {
+    const request = vi.fn(async () => new Response('{"status":"trial"}'))
+
+    await startTrial(request)
+
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith(
+      '/api/account/start-trial',
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it.each([
+    ['a refusal', vi.fn(async () => new Response('{}', { status: 403 }))],
+    ['a server error', vi.fn(async () => new Response('{}', { status: 500 }))],
+    ['a failed request', vi.fn(async () => Promise.reject(new Error('offline')))],
+  ])('does not throw or retry on %s', async (_name, request) => {
+    await expect(startTrial(request)).resolves.toBeUndefined()
+    expect(request).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('statusScreen', () => {
   it.each([
-    ['created', 'pending'],
+    ['created', 'created'],
     ['pending', 'pending'],
     ['cancelled', 'cancelled'],
     ['active', 'leave'],
@@ -150,7 +195,7 @@ describe('statusScreen', () => {
 
   it('cannot loop: no status is both sent away and sent back', () => {
     for (const status of STATUSES) {
-      const away = dashboardRedirect(ok(status)) !== null
+      const away = dashboardRedirect(ok(status), true) !== null
       const back = statusScreen(ok(status)) === 'leave'
       expect(away && back, status).toBe(false)
     }

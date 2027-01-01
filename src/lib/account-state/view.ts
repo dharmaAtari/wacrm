@@ -106,13 +106,38 @@ export async function fetchAccountState(
   }
 }
 
+/**
+ * Whether the dashboard should try to start the trial now. `tried` makes it
+ * once per visit, so an account that stays `created` cannot loop.
+ */
+export function shouldStartTrial(load: AccountStateLoad, tried: boolean): boolean {
+  return !tried && load.kind === 'ok' && load.state.status === 'created'
+}
+
+/**
+ * Asks the server to start the trial. It reports nothing: the caller reloads
+ * the state, which says what happened.
+ */
+export async function startTrial(request: typeof fetch = fetch): Promise<void> {
+  try {
+    await request('/api/account/start-trial', {
+      method: 'POST',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+  } catch {
+    // The reloaded state is still `created`, and the waiting screen offers a retry.
+  }
+}
+
 /** Where the dashboard sends this account, or null to stay. */
 export function dashboardRedirect(
   load: AccountStateLoad,
+  trialTried: boolean,
 ): '/account/pending' | '/account/cancelled' | null {
   if (load.kind !== 'ok') return null
   switch (load.state.status) {
     case 'created':
+      return trialTried ? '/account/pending' : null
     case 'pending':
       return '/account/pending'
     case 'cancelled':
@@ -129,10 +154,11 @@ export function dashboardRedirect(
  */
 export function statusScreen(
   load: AccountStateLoad,
-): 'loading' | 'error' | 'pending' | 'cancelled' | 'open' | 'leave' {
+): 'loading' | 'error' | 'created' | 'pending' | 'cancelled' | 'open' | 'leave' {
   if (load.kind !== 'ok') return load.kind
   switch (load.state.status) {
     case 'created':
+      return 'created'
     case 'pending':
       return 'pending'
     case 'cancelled':

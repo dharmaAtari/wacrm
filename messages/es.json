@@ -3066,6 +3066,11 @@
       "errorTitle": "No se pudo comprobar el estado de tu cuenta",
       "errorBody": "Es posible que algunas acciones se rechacen. Vuelve a intentarlo en un momento."
     },
+    "created": {
+      "title": "Tu prueba gratuita no ha comenzado",
+      "body": "Comienza cuando el propietario de la cuenta abre la aplicación. Si eres el propietario, vuelve a intentarlo.",
+      "action": "Reintentar"
+    },
     "pending": {
       "title": "Pendiente de activación",
       "body": "Tu cuenta se ha creado, pero aún no está activa. Podrás usarla cuando tu proveedor del servicio la active.",

@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/card";
 
 const SCREENS = {
+  created: { icon: Hourglass, tone: "bg-primary/10 text-primary" },
   pending: { icon: Hourglass, tone: "bg-primary/10 text-primary" },
   cancelled: { icon: XCircle, tone: "bg-destructive/10 text-destructive" },
   open: { icon: MessageSquare, tone: "bg-primary/10 text-primary" },
@@ -76,9 +77,10 @@ export function AccountStatusScreen() {
         ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
-        {screen === "open" ? (
+        {screen === "open" || screen === "created" ? (
+          // For `created`, opening the dashboard tries to start the trial again.
           <Button onClick={() => window.location.replace("/dashboard")}>
-            {t("open.action")}
+            {t(`${screen}.action`)}
           </Button>
         ) : (
           <Button

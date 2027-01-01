@@ -2579,7 +2579,7 @@ stateDiagram-v2
   cancelled --> [*]: deleted 30 days later
 ```
 
-As of phase 2 only SQL changes a status: a self sign-up stays `pending` until `account_transition` is run. The triggers in the table below that name the admin pages, the worker, payments or emails arrive in later phases; `start_trial_if_created()` exists and nothing calls it yet.
+As of phase 2 only SQL changes a status: a self sign-up stays `pending` until `account_transition` is run. The triggers in the table below that name the admin pages, the worker, payments or emails arrive in later phases; `start_trial_if_created()` is called through `POST /api/account/start-trial` (phase 3).
 
 **The `policy` lock (080).** A suspension or a cancellation with reason `policy` records the lock, and an admin may add it to an account already suspended or cancelled. Only an admin can then change that account's status, so a payment cannot reactivate it.
 
@@ -2761,6 +2761,7 @@ Pages: `/admin` (overview), `/admin/organizations`, `/admin/organizations/new`, 
 | Method and path | Auth | Request | Success | Errors |
 | --- | --- | --- | --- | --- |
 | `GET /api/account/state` | Session, any role, any status | – | `200 { "status": "trial", "plan": {id, name}, "writable": true, "trial_ends_at": "…", "grace_ends_at": null, "current_period_end": null, "suspended_reason": null, "limits": {"max_users": 8, "max_contacts": 10000, "max_broadcast_recipients": 100, "max_active_automations": 25, "storage_mb": 1024, "api_access": true}, "usage": {"users": 1, "contacts": 0, "active_automations": 0, "broadcast_recipients": 0, "storage_bytes": 0} }` | `401` |
+| `POST /api/account/start-trial` | Session, owner, not cancelled | – | `200 { "status": "trial" }`; a status other than `created` comes back unchanged | `401`, `403`, `429` |
 | `GET /api/billing/invoices` | Session, admin or owner, any status | – | `200 { "items": [ {id, invoice_number, issued_on, total_paise, is_tax_invoice} ] }` | `401`, `403` |
 | `GET /api/billing/invoices/[id]` | Same | – | `200` the full invoice row, for the printable page | `404` |
 | `POST /api/broadcasts` | Session, agent or above, writable | `{ "name": "Diwali offer", "template_name": "diwali_2027", "template_language": "en", "audience": { "contact_ids": ["…"] } \| { "tag_ids": ["…"] } \| { "csv_rows": [ {"phone": "+91…", "params": ["Asha"]} ] }, "variables": {…}, "scheduled_at": null }` | `202 { "broadcast_id": "…", "total_recipients": 480, "skipped": {"opted_out": 3, "invalid_phone": 1}, "status": "sending" }` | `402 plan_limit_broadcast_recipients` (nothing is created), `402 plan_limit_contacts` (CSV rows that would create contacts), `400 whatsapp_not_configured`, `422 invalid`, `403 account_*` |

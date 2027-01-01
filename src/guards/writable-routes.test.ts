@@ -33,6 +33,8 @@ const ANY_STATE_ROUTES: Record<string, string> = {
 
 /** Writing methods gated somewhere other than in the route. */
 const GATED_ELSEWHERE: Record<string, string> = {
+  'account/start-trial/route.ts POST':
+    'A created account may not write yet; start_trial_if_created moves only created, and only for its owner.',
   'invitations/[token]/redeem/route.ts POST':
     'redeem_invitation refuses an inviting account that is not writable.',
   'whatsapp/webhook/route.ts POST':

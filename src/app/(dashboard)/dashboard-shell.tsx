@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
-import { dashboardRedirect } from "@/lib/account-state/view";
+import {
+  dashboardRedirect,
+  shouldStartTrial,
+  startTrial,
+} from "@/lib/account-state/view";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { AccountAccessAlert } from "@/components/layout/account-access-alert";
@@ -17,9 +21,13 @@ import { BrowserNotificationsListener } from "@/components/notifications/browser
 // client components can't export Next's metadata object.
 
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
-  const { user, loading, accountState } = useAuth();
+  const { user, loading, accountState, refreshAccountState } = useAuth();
+  // The owner's first visit starts the trial: one call, then a reload.
+  const [trialTried, setTrialTried] = useState(false);
+  const trialRequested = useRef(false);
+  const startingTrial = shouldStartTrial(accountState, trialTried);
   // Set only by a load that succeeded and says the account belongs elsewhere.
-  const statusPage = dashboardRedirect(accountState);
+  const statusPage = dashboardRedirect(accountState, trialTried);
   const router = useRouter();
   const t = useTranslations("DashboardShell");
 
@@ -34,6 +42,14 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     }
   }, [user, loading, router]);
 
+  useEffect(() => {
+    if (!startingTrial || trialRequested.current) return;
+    trialRequested.current = true;
+    startTrial()
+      .then(refreshAccountState)
+      .then(() => setTrialTried(true));
+  }, [startingTrial, refreshAccountState]);
+
   // A full navigation, so the status page never starts from cached state.
   useEffect(() => {
     if (statusPage) window.location.replace(statusPage);
@@ -41,7 +57,10 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
   // The first answer is awaited so that a waiting or closed account does not
   // see pages full of errors. A failed load falls through to the app.
-  if (loading || (user && (accountState.kind === "loading" || statusPage))) {
+  if (
+    loading ||
+    (user && (accountState.kind === "loading" || startingTrial || statusPage))
+  ) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">

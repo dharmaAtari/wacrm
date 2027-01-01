@@ -64,7 +64,7 @@ describe('escapeCsvCell', () => {
     expect(escapeCsvCell(value)).toBe(cell(expected))
   })
 
-  it.each(['x;-42', 'Home; +91 98765 43210', 'x;+44 20;+1 (555) 010', 'a;b', 'x,=1', 'a\nLisbon'])(
+  it.each(['x;-42', 'x;-42  ', 'x;+1 (555)', 'Home; +91 98765 43210', 'x;+44 20;+1 (555) 010', 'a;b', 'x,=1', 'a\nLisbon'])(
     'leaves %j unchanged',
     (value) => {
       expect(escapeCsvCell(value)).toBe(cell(value))
@@ -84,6 +84,13 @@ describe('escapeCsvCell', () => {
     ['x;"+SUM(A1);', 'x;\'""+SUM(A1);'],
     ['x\t"=1', 'x\t\'""=1'],
   ])('looks past a double quote after a cell break in %j', (value, expected) => {
+    expect(escapeCsvCell(value)).toBe(cell(expected))
+  })
+
+  it.each([
+    ['x;-1-', "x;'-1-"],
+    ['x;-1-(', "x;'-1-("],
+  ])('does not take an unfinished sum after a cell break for a number: %j', (value, expected) => {
     expect(escapeCsvCell(value)).toBe(cell(expected))
   })
 

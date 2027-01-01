@@ -14,6 +14,8 @@ const CELL_BREAK = /(\r\n|[;\t\r\n])/
 // What may stand between a cell break and the sign that still starts a formula.
 const SKIPPED = /^[\s"]+/
 const FORMULA_START = /^[=+\-@＝＋－＠]/
+// A number in a later cell also has to end like one: "-1-" is a formula.
+const NUMBER_END = /[\d)] *$/
 
 // Puts ' after every cell break that leads to a formula. One pass from the
 // end, so a long run of blank cells costs no more than any other text.
@@ -24,7 +26,10 @@ function defuseCellBreaks(value: string): string {
   for (let i = parts.length - 1; i >= 2; i -= 2) {
     const rest = parts[i].replace(SKIPPED, '')
     // A blank cell keeps the verdict of what follows it.
-    if (rest) formula = FORMULA_START.test(rest) && !PLAIN_NUMBER.test(rest)
+    if (rest) {
+      const number = PLAIN_NUMBER.test(rest) && NUMBER_END.test(rest)
+      formula = FORMULA_START.test(rest) && !number
+    }
     if (formula) parts[i - 1] += "'"
   }
   return parts.join('')

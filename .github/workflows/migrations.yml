@@ -153,3 +153,29 @@ jobs:
           ROLLBACK;
           SQL
           } | docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1
+
+      # In number order, as 078 alone puts back an older account_transition.
+      - name: Check that the later account state migrations can run twice
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          {
+            echo 'BEGIN;'
+            cat supabase/migrations/078_same_account_links.sql \
+              supabase/migrations/079_cancelled_safety_actions.sql \
+              supabase/migrations/080_policy_lock_and_key_hash.sql
+            cat <<'SQL'
+          DO $$
+          BEGIN
+            IF has_column_privilege('authenticated', 'public.api_keys'::regclass, 'key_hash', 'SELECT') THEN
+              RAISE EXCEPTION 'a second run opened api_keys.key_hash';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'account_transition'
+                           AND prosrc LIKE '%p_to = ''cancelled'' AND p_reason = ''policy''%') THEN
+              RAISE EXCEPTION 'a second run lost the policy lock on cancelling';
+            END IF;
+            RAISE NOTICE 'second run check passed';
+          END
+          $$;
+          ROLLBACK;
+          SQL
+          } | docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1

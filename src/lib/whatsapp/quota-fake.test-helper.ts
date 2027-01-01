@@ -71,3 +71,29 @@ export const releasedArgs = (accountId: string, n: number) => ({
   p_period_start: PERIOD,
   p_n: n,
 })
+
+/** A template whose body needs one value, so a send without it cannot be built. */
+export const oneVariableTemplate = {
+  id: 'tpl-1',
+  user_id: 'user-1',
+  name: 't',
+  language: 'en_US',
+  body_text: 'Hi {{1}}',
+}
+
+/** The ways a request that did leave for Meta can fail. */
+export const failedRequests: [string, () => Promise<Response>][] = [
+  [
+    'Meta rejects it',
+    async () =>
+      new Response(JSON.stringify({ error: { message: 'Bad template', code: 132000 } }), {
+        status: 400,
+      }),
+  ],
+  [
+    'the network times out',
+    async () => {
+      throw new DOMException('The operation timed out', 'TimeoutError')
+    },
+  ],
+]

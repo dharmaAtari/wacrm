@@ -25,7 +25,10 @@ const db = () => fake.db as unknown as SupabaseClient
 
 beforeEach(() => {
   fake = quotaFake({ whatsapp_config: { phone_number_id: '1', access_token: 'x' } })
-  h.send.mockReset().mockResolvedValue({ messageId: 'wamid.1' })
+  h.send.mockReset().mockImplementation(async ({ onRequest }) => {
+    onRequest()
+    return { messageId: 'wamid.1' }
+  })
   h.load.mockReset().mockResolvedValue(writable)
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -106,7 +109,10 @@ describe('deliverBroadcast quota', () => {
   const kept = async () => true
 
   it('gives nothing back when every recipient was handed to Meta', async () => {
-    h.send.mockRejectedValue(new Error('rejected'))
+    h.send.mockImplementation(async ({ onRequest }) => {
+      onRequest()
+      throw new Error('rejected')
+    })
 
     await deliverBroadcast(db(), plan(3), kept)
 

@@ -354,8 +354,12 @@ async function sendPlanned(
     const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
     let lastError: string | null = null;
-
-    onHanded();
+    // Counted once, however many variants are tried.
+    let requested = false;
+    const onRequest = () => {
+      if (!requested) onHanded();
+      requested = true;
+    };
     for (const variant of variants) {
       try {
         const result = await sendTemplateMessage({
@@ -367,6 +371,7 @@ async function sendPlanned(
           language: plan.templateLanguage,
           template: plan.templateRow ?? undefined,
           params: recipient.params,
+          onRequest,
         });
         sentMessageId = result.messageId;
         lastError = null;

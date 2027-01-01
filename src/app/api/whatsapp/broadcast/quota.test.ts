@@ -44,7 +44,10 @@ const suspended = { status: 'suspended', writable: false, readable: true }
 beforeEach(() => {
   fake = quotaFake({ whatsapp_config: { phone_number_id: '1', access_token: 'x' } })
   h.db = fake.db
-  h.send.mockReset().mockResolvedValue({ messageId: 'wamid.1' })
+  h.send.mockReset().mockImplementation(async ({ onRequest }) => {
+    onRequest()
+    return { messageId: 'wamid.1' }
+  })
   h.load.mockReset().mockResolvedValue(writable)
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -87,7 +90,10 @@ describe('POST /api/whatsapp/broadcast quota', () => {
   })
 
   it('gives back invalid numbers but not those Meta rejected', async () => {
-    h.send.mockRejectedValue(new Error('rejected'))
+    h.send.mockImplementation(async ({ onRequest }) => {
+      onRequest()
+      throw new Error('rejected')
+    })
 
     await send([{ phone: '12' }, ...people(2)])
 

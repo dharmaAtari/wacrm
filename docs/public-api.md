@@ -77,6 +77,8 @@ may be reworded.
 | 403    | `account_suspended` | The organization is suspended; writes are refused |
 | 403    | `plan_feature_api` | The plan has no API access; every request is refused and no webhooks are sent, from event subscriptions or automation steps |
 | 403    | `account_cancelled` | The organization is cancelled; every request is refused |
+| 402    | `plan_limit_contacts` | The plan's contact limit is reached; no new contact is added |
+| 402    | `plan_limit_broadcast_recipients` | The broadcast does not fit in the plan's recipient quota; nothing is sent |
 | 429    | `rate_limited` | Per-key rate limit exceeded                      |
 | 400    | `bad_request`  | Malformed input                                  |
 | 404    | `not_found`    | No such resource                                 |
@@ -317,6 +319,20 @@ been sent and the campaign can be resumed from the dashboard:
     "accepted": 2,
     "rejected": 0,
     "duplicates": 0
+  }
+}
+```
+
+The plan limits how many broadcast recipients can be sent to, per month or
+in total. A recipient counts once it is handed to Meta, even if Meta rejects
+it. A request whose recipients (after removing duplicates) do not all fit is
+refused as a whole with `402`, and nothing is sent:
+
+```json
+{
+  "error": {
+    "code": "plan_limit_broadcast_recipients",
+    "message": "This send does not fit in the plan's limit of 1,000 broadcast recipients."
   }
 }
 ```

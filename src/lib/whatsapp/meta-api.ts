@@ -466,6 +466,8 @@ interface PostMessageArgs {
   type: string
   payload: unknown
   contextMessageId?: string
+  /** Called once the message is built, just before the request to Meta. */
+  onRequest?: () => void
 }
 
 /** Wrap `payload` in Meta's message envelope, send it, return the message id. */
@@ -478,6 +480,7 @@ async function postMessage(args: PostMessageArgs): Promise<MetaSendResult> {
     [type]: payload,
   }
   if (contextMessageId) body.context = { message_id: contextMessageId }
+  args.onRequest?.()
   const response = await postToMessagesEndpoint(phoneNumberId, accessToken, body)
   const data = await response.json()
   return { messageId: data.messages[0].id }
@@ -608,6 +611,11 @@ export interface SendTemplateMessageArgs {
   messageParams?: SendTimeParams
   /** Meta's message_id of the message being replied to. */
   contextMessageId?: string
+  /**
+   * Called just before the request to Meta. A send that fails without
+   * this call never left: its template parts or media could not be built.
+   */
+  onRequest?: () => void
 }
 
 /**
@@ -635,6 +643,7 @@ export async function sendTemplateMessage(
     template,
     messageParams,
     contextMessageId,
+    onRequest,
   } = args
 
   const templatePayload: Record<string, unknown> = {
@@ -672,6 +681,7 @@ export async function sendTemplateMessage(
     type: 'template',
     payload: templatePayload,
     contextMessageId,
+    onRequest,
   })
 }
 

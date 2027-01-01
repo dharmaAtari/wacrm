@@ -60,7 +60,10 @@ const markedSending = () => fake.state.updates.some((u) => u.row.status === 'sen
 beforeEach(() => {
   setUp([recipient('r-1'), recipient('r-2')])
   h.tasks.length = 0
-  h.send.mockReset().mockResolvedValue({ messageId: 'wamid.1' })
+  h.send.mockReset().mockImplementation(async ({ onRequest }) => {
+    onRequest()
+    return { messageId: 'wamid.1' }
+  })
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 

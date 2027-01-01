@@ -248,8 +248,12 @@ export async function POST(request: Request) {
       let sentMessageId: string | null = null
       let lastError: string | null = null
       let lastFailure = ''
-
-      handed++
+      // Counted once, however many variants are tried.
+      let requested = false
+      const onRequest = () => {
+        if (!requested) handed++
+        requested = true
+      }
       for (const variant of variants) {
         try {
           const result = await sendTemplateMessage({
@@ -262,6 +266,7 @@ export async function POST(request: Request) {
             template: templateRow ?? undefined,
             messageParams: recipient.messageParams,
             params: recipient.params ?? [],
+            onRequest,
           })
           sentMessageId = result.messageId
           lastError = null

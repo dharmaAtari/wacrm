@@ -78,6 +78,22 @@ describe('escapeCsvCell', () => {
     },
   )
 
+  it.each([
+    ['x;"=1+1;', 'x;\'""=1+1;'],
+    ['x; "=1', 'x;\' ""=1'],
+    ['x;"+SUM(A1);', 'x;\'""+SUM(A1);'],
+    ['x\t"=1', 'x\t\'""=1'],
+  ])('looks past a double quote after a cell break in %j', (value, expected) => {
+    expect(escapeCsvCell(value)).toBe(cell(expected))
+  })
+
+  it('stays fast on a long run of newlines', () => {
+    const value = '\n'.repeat(40_000)
+    const started = performance.now()
+    expect(escapeCsvCell(value)).toBe(cell(value))
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+
   it('keeps quotes, commas and newlines inside one field', () => {
     expect(escapeCsvCell('Ana "A", Ltd\nLisbon')).toBe(cell('Ana ""A"", Ltd\nLisbon'))
   })

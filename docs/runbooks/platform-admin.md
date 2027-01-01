@@ -199,7 +199,15 @@ Whoever can read that mailbox can ask for a new password link.
    RETURNING token_type, created_at;
    ```
 
-   No rows is fine for either: there was nothing to remove.
+   Then cancel any sign-in that is still half finished:
+
+   ```sql
+   DELETE FROM auth.flow_state
+   WHERE user_id = 'ADMIN_ID'
+   RETURNING authentication_method, created_at;
+   ```
+
+   No rows is fine for any of the three: there was nothing to remove.
 4. Remove the lost codes. First list them:
 
    ```sql
@@ -239,17 +247,23 @@ Whoever can read that mailbox can ask for a new password link.
    At `New password:`, paste the new password and press Enter. **It shows on
    the screen**, so make sure nobody is watching and you are not sharing your
    screen. Then paste this, with the admin's id in place of `ADMIN_ID`, and
-   press Enter. Leave `:'pw'` exactly as it is:
+   press Enter. Leave `$1` and the last line, `\bind :pw \g`, exactly as they
+   are, with no quotes around `:pw` and no semicolon. They send the password
+   apart from the statement, so a statement that fails does not write it to
+   the database log:
 
    ```sql
    UPDATE auth.users
-   SET encrypted_password = extensions.crypt(:'pw', extensions.gen_salt('bf', 10)),
+   SET encrypted_password = extensions.crypt($1, extensions.gen_salt('bf', 10)),
        updated_at = now()
-   WHERE id = 'ADMIN_ID'
-   RETURNING email, updated_at;
+   WHERE id = 'ADMIN_ID' AND length($1) >= 12
+   RETURNING email, updated_at
+   \bind :pw \g
    ```
 
-   It must show **one row** and `UPDATE 1`. Type `\q` and press Enter, then
+   It must show **one row** and `UPDATE 1`. `UPDATE 0` means nothing was
+   changed: the password is shorter than 12 characters, or the `\prompt` line
+   was not run in this window (do both again), or the id is wrong. Type `\q` and press Enter, then
    close the PowerShell window so that the password is no longer on screen.
 6. End the sessions and links again, in case someone signed in or asked for a
    link before the password changed:
@@ -266,9 +280,39 @@ Whoever can read that mailbox can ask for a new password link.
    RETURNING token_type, created_at;
    ```
 
+   ```sql
+   DELETE FROM auth.flow_state
+   WHERE user_id = 'ADMIN_ID'
+   RETURNING authentication_method, created_at;
+   ```
+
    Then **wait one full hour**. A session that was already open can keep
    working for that long.
-7. List the codes again, because one may have been added since step 4:
+7. After the hour, run all three deletes once more:
+
+   ```sql
+   DELETE FROM auth.sessions
+   WHERE user_id = 'ADMIN_ID'
+   RETURNING id, created_at;
+   ```
+
+   ```sql
+   DELETE FROM auth.one_time_tokens
+   WHERE user_id = 'ADMIN_ID'
+   RETURNING token_type, created_at;
+   ```
+
+   ```sql
+   DELETE FROM auth.flow_state
+   WHERE user_id = 'ADMIN_ID'
+   RETURNING authentication_method, created_at;
+   ```
+
+   If the first one shows **any row**, someone signed in after the password
+   changed. **Stop**: secure the admin's mailbox (see the top of this
+   section) and start again from step 3.
+
+   Then list the codes again, because one may have been added since step 4:
 
    ```sql
    SELECT id, friendly_name, factor_type, status, created_at

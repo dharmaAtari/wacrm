@@ -627,6 +627,19 @@ describe('sendMessageToConversation — what a failure may say', () => {
     expect(error.message).toContain('may have been delivered');
   });
 
+  it('says the same of a send whose answer was lost', async () => {
+    const { sendTextMessage } = await import('@/lib/whatsapp/meta-api');
+    const { MetaUnknownDeliveryError } = await import('@/lib/errors');
+    vi.mocked(sendTextMessage).mockRejectedValueOnce(new MetaUnknownDeliveryError('reset'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const error = (await send()) as Error & { code: string };
+
+    log.mockRestore();
+    expect(error.code).toBe('meta_timeout');
+    expect(error.message).toContain('may have been delivered');
+  });
+
   it('logs only the code of a failed save', async () => {
     messageSaveError = 'Failing row contains (hello, secret customer text)';
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});

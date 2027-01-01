@@ -37,7 +37,7 @@ import {
   reserveBroadcastQuota,
 } from '@/lib/whatsapp/broadcast-quota';
 import { loadPlanLimit, planLimitMessage } from '@/lib/account-state/limits';
-import { MetaTimeoutError, UserFacingError, publicErrorText } from '@/lib/errors'
+import { MetaUnknownDeliveryError, UserFacingError, publicErrorText } from '@/lib/errors'
 import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry'
 import { getT } from '@/lib/i18n/translate'
 
@@ -388,7 +388,7 @@ async function sendPlanned(
           getT('LibErrors.send')('requestFailed')
         );
         lastError = message;
-        if (error instanceof MetaTimeoutError) {
+        if (error instanceof MetaUnknownDeliveryError) {
           lastError = UNKNOWN_DELIVERY_ERROR;
           break;
         }

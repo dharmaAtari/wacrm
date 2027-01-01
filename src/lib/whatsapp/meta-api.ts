@@ -50,6 +50,16 @@ function metaFetch(
   )
 }
 
+/** Network failures that happen before a connection: nothing was sent. */
+const NOTHING_SENT_CODES = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'UND_ERR_CONNECT_TIMEOUT',
+])
+
+const unknownDelivery = () => new MetaUnknownDeliveryError(tSend('deliveryUnknown'))
+
 export interface MetaSendResult {
   messageId: string
 }
@@ -467,23 +477,43 @@ function recipientFields(to: string): Record<string, unknown> {
     : { recipient_type: 'individual', to }
 }
 
-/** POST to `/messages`; throws `MetaApiError` on non-2xx. */
+/**
+ * POST to `/messages`. Throws `MetaApiError` when Meta says no, and
+ * `MetaUnknownDeliveryError` when it is not known whether the message left.
+ */
 async function postToMessagesEndpoint(
   phoneNumberId: string,
   accessToken: string,
   body: Record<string, unknown>,
 ): Promise<Response> {
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await metaFetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
-  }, META_REQUEST_TIMEOUT_MS, 'deliveryUnknown')
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${accessToken}`,
+  }
+  // Throws before the request on a token that no header can carry, which
+  // `fetch` would report like a lost connection.
+  new Headers(headers)
+  let response: Response
+  try {
+    response = await metaFetch(
+      url,
+      { method: 'POST', headers, body: JSON.stringify(body) },
+      META_REQUEST_TIMEOUT_MS,
+      'deliveryUnknown',
+    )
+  } catch (error) {
+    const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code
+    if (error instanceof MetaTimeoutError || NOTHING_SENT_CODES.has(String(code))) {
+      throw error
+    }
+    throw unknownDelivery()
+  }
   if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`, accessToken)
+    const error = await readMetaError(response, `Meta API error: ${response.status}`, accessToken)
+    // A gateway's own 5xx is not Meta saying no.
+    if (response.status >= 500 && error.code === null) throw unknownDelivery()
+    throw error
   }
   return response
 }
@@ -512,12 +542,18 @@ async function postMessage(args: PostMessageArgs): Promise<MetaSendResult> {
   if (contextMessageId) body.context = { message_id: contextMessageId }
   args.onRequest?.()
   const response = await postToMessagesEndpoint(phoneNumberId, accessToken, body)
-  // The deadline also covers the body, and by now the message is sent.
-  const data = await untilDeadline<{ messages: { id: string }[] }>(
-    response.json(),
-    'deliveryUnknown',
-  )
-  return { messageId: data.messages[0].id }
+  // By now Meta has accepted the request: whatever goes wrong while reading
+  // its answer, the message may be on its way.
+  let data: { messages?: { id?: unknown }[] } | null
+  try {
+    data = await untilDeadline(response.json(), 'deliveryUnknown')
+  } catch (error) {
+    if (error instanceof MetaTimeoutError) throw error
+    throw unknownDelivery()
+  }
+  const id = data?.messages?.[0]?.id
+  if (typeof id !== 'string' || !id) throw unknownDelivery()
+  return { messageId: id }
 }
 
 export interface SendTextMessageArgs {
@@ -801,7 +837,12 @@ export async function uploadResumableMedia(
 // ============================================================
 
 import type { MetaTemplateSubmitPayload } from './template-components'
-import { MetaTimeoutError, UserFacingError, redactSecret } from '@/lib/errors'
+import {
+  MetaTimeoutError,
+  MetaUnknownDeliveryError,
+  UserFacingError,
+  redactSecret,
+} from '@/lib/errors'
 
 export interface SubmitMessageTemplateArgs {
   wabaId: string

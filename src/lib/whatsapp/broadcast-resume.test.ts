@@ -11,7 +11,7 @@ import {
   RESUME_MAX_SCAN_PAGES,
 } from './broadcast-resume';
 import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry';
-import { MetaTimeoutError } from '@/lib/errors';
+import { MetaUnknownDeliveryError } from '@/lib/errors';
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (v: string) => `decrypted:${v}`,
@@ -468,13 +468,13 @@ describe('planBroadcastResume', () => {
     },
   );
 
-  it('stamps a timed-out send as unknown delivery and keeps it charged', async () => {
+  it('stamps an unconfirmed send as unknown delivery and keeps it charged', async () => {
     const writes: PlanWrites = {};
     const rpc = vi.fn(async () => ({ data: null, error: null }));
     const db = Object.assign(planDb({ broadcast: { status: 'active' } }, writes), { rpc });
     sendTemplate.mockReset().mockImplementation(async (args) => {
       args.onRequest();
-      throw new MetaTimeoutError('slow');
+      throw new MetaUnknownDeliveryError('reset');
     });
 
     await deliverBroadcast(

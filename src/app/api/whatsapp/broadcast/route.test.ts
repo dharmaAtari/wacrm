@@ -43,7 +43,7 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
 
 import { POST } from './route'
 import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry'
-import { MetaTimeoutError } from '@/lib/errors'
+import { MetaTimeoutError, MetaUnknownDeliveryError } from '@/lib/errors'
 
 function send(phones: string[]) {
   return POST(
@@ -144,5 +144,17 @@ describe('POST /api/whatsapp/broadcast timeouts', () => {
       status: 'failed',
       error: UNKNOWN_DELIVERY_ERROR,
     })
+  })
+})
+
+describe('POST /api/whatsapp/broadcast with no clear answer from Meta', () => {
+  it('reports unknown delivery and tries no other variant', async () => {
+    state.send.mockRejectedValue(new MetaUnknownDeliveryError('reset'))
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+
+    const body = await (await send(['+4915112345678'])).json()
+
+    expect(state.send).toHaveBeenCalledTimes(1)
+    expect(body.results[0].error).toBe(UNKNOWN_DELIVERY_ERROR)
   })
 })

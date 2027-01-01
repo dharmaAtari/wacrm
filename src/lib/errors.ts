@@ -13,10 +13,18 @@ export class UserFacingError extends Error {
 }
 
 /**
- * Meta did not answer in time. The request may still have been carried out,
- * so a send that ends this way is of unknown delivery, not failed.
+ * Meta did not say what became of a request. It may still have been carried
+ * out, so a send that ends this way is of unknown delivery, not failed.
  */
-export class MetaTimeoutError extends UserFacingError {
+export class MetaUnknownDeliveryError extends UserFacingError {
+  constructor(message: string) {
+    super(message)
+    this.name = 'MetaUnknownDeliveryError'
+  }
+}
+
+/** Meta did not answer in time. */
+export class MetaTimeoutError extends MetaUnknownDeliveryError {
   constructor(message: string) {
     super(message)
     this.name = 'MetaTimeoutError'

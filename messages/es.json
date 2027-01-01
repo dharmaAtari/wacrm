@@ -951,7 +951,7 @@
       "unknown": "Desconocido"
     },
     "detail": {
-      "deliveryUnknown": "Entrega desconocida: WhatsApp no respondió a tiempo. Es posible que el mensaje se haya entregado.",
+      "deliveryUnknown": "Entrega desconocida: WhatsApp no confirmó el mensaje. Es posible que se haya entregado.",
       "backToBroadcasts": "Volver a difusiones",
       "notFound": "Difusión no encontrada",
       "template": "Plantilla: {name}",
@@ -1139,12 +1139,11 @@
     "sending": {
       "notSignedIn": "No has iniciado sesión.",
       "notLinkedToAccount": "Tu perfil no está vinculado a una cuenta.",
-      "lookupCsvContactsFailed": "No se pudieron buscar los contactos del CSV: {error}",
-      "createCsvContactsFailed": "No se pudieron crear los contactos del CSV: {error}",
+      "lookupCsvContactsFailed": "No se pudieron buscar los contactos del CSV.",
+      "createCsvContactsFailed": "No se pudieron crear los contactos del CSV.",
       "noContactsForAudience": "No se encontraron contactos para esta audiencia.",
-      "createBroadcastFailed": "No se pudo crear la difusión: {error}",
-      "unknownErrorLower": "error desconocido",
-      "insertRecipientBatchFailed": "No se pudo insertar el lote de destinatarios {batch}: {error}",
+      "createBroadcastFailed": "No se pudo crear la difusión.",
+      "insertRecipientBatchFailed": "No se pudo insertar el lote de destinatarios {batch}.",
       "fetchRecipientsFailed": "No se pudieron obtener los destinatarios de la difusión",
       "apiRequestFailed": "Falló la solicitud a la API de difusión",
       "noPhoneOnContact": "El contacto no tiene número de teléfono",
@@ -2716,7 +2715,7 @@
     "rateLimitExceeded": "Se superó el límite de solicitudes",
     "send": {
       "timedOut": "WhatsApp no respondió a tiempo.",
-      "deliveryUnknown": "WhatsApp no respondió a tiempo. Es posible que el mensaje se haya entregado; compruébalo antes de volver a enviarlo.",
+      "deliveryUnknown": "WhatsApp no confirmó el mensaje. Es posible que se haya entregado; compruébalo antes de volver a enviarlo.",
       "contactNotFound": "contacto no encontrado en esta cuenta",
       "noWhatsAppAddress": "el contacto no tiene una dirección de WhatsApp utilizable (teléfono: {phone})",
       "none": "ninguno",

@@ -951,7 +951,7 @@
       "unknown": "Unknown"
     },
     "detail": {
-      "deliveryUnknown": "Delivery unknown: WhatsApp did not answer in time. The message may have been delivered.",
+      "deliveryUnknown": "Delivery unknown: WhatsApp did not confirm the message. It may have been delivered.",
       "backToBroadcasts": "Back to Broadcasts",
       "notFound": "Broadcast not found",
       "template": "Template: {name}",
@@ -1139,12 +1139,11 @@
     "sending": {
       "notSignedIn": "You are not signed in.",
       "notLinkedToAccount": "Your profile is not linked to an account.",
-      "lookupCsvContactsFailed": "Failed to look up CSV contacts: {error}",
-      "createCsvContactsFailed": "Failed to create CSV contacts: {error}",
+      "lookupCsvContactsFailed": "Failed to look up CSV contacts.",
+      "createCsvContactsFailed": "Failed to create CSV contacts.",
       "noContactsForAudience": "No contacts found for this audience.",
-      "createBroadcastFailed": "Failed to create broadcast: {error}",
-      "unknownErrorLower": "unknown error",
-      "insertRecipientBatchFailed": "Failed to insert recipient batch {batch}: {error}",
+      "createBroadcastFailed": "Failed to create broadcast.",
+      "insertRecipientBatchFailed": "Failed to insert recipient batch {batch}.",
       "fetchRecipientsFailed": "Failed to fetch broadcast recipients",
       "apiRequestFailed": "Broadcast API request failed",
       "noPhoneOnContact": "No phone number on contact",
@@ -2716,7 +2715,7 @@
     "rateLimitExceeded": "Rate limit exceeded",
     "send": {
       "timedOut": "WhatsApp did not answer in time.",
-      "deliveryUnknown": "WhatsApp did not answer in time. The message may have been delivered, so check before sending it again.",
+      "deliveryUnknown": "WhatsApp did not confirm the message. It may have been delivered, so check before sending it again.",
       "contactNotFound": "contact not found for this account",
       "noWhatsAppAddress": "contact has no usable WhatsApp address (phone: {phone})",
       "none": "none",

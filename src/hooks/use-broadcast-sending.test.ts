@@ -1,18 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { usageBody } from '@/lib/account-state/usage.test-helper'
+import en from '../../messages/en.json'
+import es from '../../messages/es.json'
+import ko from '../../messages/ko.json'
+import pt from '../../messages/pt.json'
 import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry'
 
 // There is no DOM here: React's state and the auth context are stubbed so the
 // hook can be called as a plain function.
 const h = vi.hoisted(() => ({
   contacts: [] as { id: string; phone: string }[],
-  writes: [] as { table: string; op: string; values: unknown }[],
+  writes: [] as { table: string; op: string; values: unknown; id?: unknown }[],
   requests: [] as string[],
   usage: null as unknown,
   sendStatus: [] as number[],
   existing: [] as { id: string; phone: string }[],
   excluded: new Set<string>(),
+  /** Makes this recipient update throw, counting from 1. */
+  failUpdate: 0,
+  broadcastError: null as { message: string } | null,
+  lease: { status: 'held', lease: 'lease-1' } as Record<string, string>,
 }))
 
 vi.mock('react', async (importOriginal) => ({
@@ -34,7 +42,7 @@ vi.mock('@/lib/broadcast-audience', () => ({
   fetchTaggedContactIds: async () => h.excluded,
 }))
 vi.mock('@/lib/whatsapp/broadcast-delivery-lease', () => ({
-  acquireWizardDeliveryLease: async () => ({ status: 'held', lease: 'lease-1' }),
+  acquireWizardDeliveryLease: async () => h.lease,
   renewWizardDeliveryLease: async () => ({ status: 'held', lease: 'lease-1' }),
 }))
 vi.mock('@/lib/supabase/client', () => ({
@@ -48,10 +56,19 @@ vi.mock('@/lib/supabase/client', () => ({
           contact,
         }))
       const chain: Record<string, unknown> = {}
-      for (const name of ['select', 'eq', 'is', 'in', 'order']) chain[name] = () => chain
+      for (const name of ['select', 'is', 'in', 'order']) chain[name] = () => chain
+      chain.eq = (column: string, value: unknown) => {
+        const write = h.writes.at(-1)
+        if (column === 'id' && write?.op === 'update') write.id = value
+        return chain
+      }
       for (const op of ['insert', 'update']) {
         chain[op] = (values: unknown) => {
           h.writes.push({ table, op, values })
+          if (table === 'broadcast_recipients' && op === 'update') {
+            const count = h.writes.filter((w) => w.table === table && w.op === op).length
+            if (count === h.failUpdate) throw new Error('raw database text')
+          }
           return chain
         }
       }
@@ -63,7 +80,10 @@ vi.mock('@/lib/supabase/client', () => ({
         data: from === 0 ? (pages[table]?.() ?? []) : [],
         error: null,
       })
-      chain.single = async () => ({ data: { id: 'b-1' }, error: null })
+      chain.single = async () =>
+        h.broadcastError
+          ? { data: null, error: h.broadcastError }
+          : { data: { id: 'b-1' }, error: null }
       chain.then = (resolve: (r: unknown) => unknown) => resolve({ data: null, error: null })
       return chain
     },
@@ -94,6 +114,9 @@ beforeEach(() => {
   h.sendStatus = []
   h.existing = []
   h.excluded = new Set()
+  h.failUpdate = 0
+  h.broadcastError = null
+  h.lease = { status: 'held', lease: 'lease-1' }
   vi.useFakeTimers()
   let sends = 0
   vi.stubGlobal('fetch', async (url: string, init?: { body?: string }) => {
@@ -332,6 +355,86 @@ describe('the broadcast wizard and what it stores as a recipient error', () => {
 
     await run()
 
-    expect(stored()).toEqual(new Set(['Unknown error']))
+    expect(stored()).toEqual(new Set([UNKNOWN_DELIVERY_ERROR]))
+  })
+
+  const sentAll = async () =>
+    Response.json({ results: h.contacts.map((c) => ({ phone: c.phone, status: 'sent' })) })
+
+  it('does not rewrite a row it has recorded when a later write throws', async () => {
+    h.failUpdate = 2
+    answer(sentAll)
+
+    await run()
+
+    const first = recipientUpdates().filter((w) => w.id === 'r-c0')
+    expect(first.map((w) => (w.values as { status: string }).status)).toEqual(['sent'])
+    expect(recipientUpdates().at(-1)).toMatchObject({
+      id: 'r-c1',
+      values: { status: 'failed', error_message: UNKNOWN_DELIVERY_ERROR },
+    })
+  })
+
+  it('records unknown delivery for a recipient the answer says nothing about', async () => {
+    answer(async () => Response.json({ results: [] }))
+
+    await run()
+
+    expect(stored()).toEqual(new Set([UNKNOWN_DELIVERY_ERROR]))
+  })
+
+  it('says a contact has no phone only when it has none', async () => {
+    h.contacts = [h.contacts[0], { id: 'c1', phone: '' }]
+    answer(async () =>
+      Response.json({ results: [{ phone: h.contacts[0].phone, status: 'sent' }] }),
+    )
+
+    await run()
+
+    expect(recipientUpdates().at(-1)).toMatchObject({
+      id: 'r-c1',
+      values: { error_message: 'No phone number on contact' },
+    })
+  })
+})
+
+describe('the broadcast wizard and what it tells the user', () => {
+  it('names no database text when the broadcast cannot be created', async () => {
+    h.broadcastError = { message: 'Failing row contains (secret value)' }
+
+    const error = await run().catch((e: Error) => e)
+
+    expect((error as Error).message).toContain('Failed to create broadcast')
+    expect((error as Error).message).not.toContain('secret value')
+  })
+
+  it.each([
+    ['en', en],
+    ['es', es],
+    ['pt', pt],
+    ['ko', ko],
+  ])('has no place for raw error text in %s', (_, messages) => {
+    const sending = messages.Broadcasts.sending
+    for (const key of [
+      'lookupCsvContactsFailed',
+      'createCsvContactsFailed',
+      'createBroadcastFailed',
+      'insertRecipientBatchFailed',
+    ] as const) {
+      expect(sending[key]).not.toContain('{error}')
+    }
+  })
+})
+
+describe('the broadcast wizard when the delivery lease fails', () => {
+  it('logs no raw database message', async () => {
+    h.lease = { status: 'error', message: 'Failing row contains (secret value)' }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await run()
+
+    expect(log).toHaveBeenCalled()
+    expect(log.mock.calls.flat().join(' ')).not.toContain('secret value')
+    log.mockRestore()
   })
 })

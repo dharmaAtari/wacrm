@@ -951,7 +951,7 @@
       "unknown": "Desconhecido"
     },
     "detail": {
-      "deliveryUnknown": "Entrega desconhecida: o WhatsApp não respondeu a tempo. A mensagem pode ter sido entregue.",
+      "deliveryUnknown": "Entrega desconhecida: o WhatsApp não confirmou a mensagem. Ela pode ter sido entregue.",
       "backToBroadcasts": "Voltar aos disparos",
       "notFound": "Disparo não encontrado",
       "template": "Modelo: {name}",
@@ -1139,12 +1139,11 @@
     "sending": {
       "notSignedIn": "Você não está conectado.",
       "notLinkedToAccount": "Seu perfil não está vinculado a uma conta.",
-      "lookupCsvContactsFailed": "Falha ao consultar os contatos do CSV: {error}",
-      "createCsvContactsFailed": "Falha ao criar os contatos do CSV: {error}",
+      "lookupCsvContactsFailed": "Falha ao consultar os contatos do CSV.",
+      "createCsvContactsFailed": "Falha ao criar os contatos do CSV.",
       "noContactsForAudience": "Nenhum contato encontrado para este público.",
-      "createBroadcastFailed": "Falha ao criar o disparo: {error}",
-      "unknownErrorLower": "erro desconhecido",
-      "insertRecipientBatchFailed": "Falha ao inserir o lote de destinatários {batch}: {error}",
+      "createBroadcastFailed": "Falha ao criar o disparo.",
+      "insertRecipientBatchFailed": "Falha ao inserir o lote de destinatários {batch}.",
       "fetchRecipientsFailed": "Falha ao buscar os destinatários do disparo",
       "apiRequestFailed": "Falha na requisição à API de disparo",
       "noPhoneOnContact": "O contato não tem número de telefone",
@@ -2716,7 +2715,7 @@
     "rateLimitExceeded": "Limite de requisições excedido",
     "send": {
       "timedOut": "O WhatsApp não respondeu a tempo.",
-      "deliveryUnknown": "O WhatsApp não respondeu a tempo. A mensagem pode ter sido entregue; verifique antes de enviá-la novamente.",
+      "deliveryUnknown": "O WhatsApp não confirmou a mensagem. Ela pode ter sido entregue; verifique antes de enviá-la novamente.",
       "contactNotFound": "contato não encontrado nesta conta",
       "noWhatsAppAddress": "o contato não tem um endereço de WhatsApp utilizável (telefone: {phone})",
       "none": "nenhum",

@@ -110,7 +110,8 @@ class DeliveryLeaseInterrupted extends Error {
 function heldLeaseOrThrow(result: DeliveryLeaseResult): string {
   if (result.status === 'held') return result.lease;
   if (result.status === 'error') {
-    console.error('[broadcast] delivery lease renewal failed:', result.message);
+    // The message is raw database text: it stays out of the console.
+    console.error('[broadcast] delivery lease renewal failed');
   }
   throw new DeliveryLeaseInterrupted(
     result.status === 'lost' ? 'lease_lost' : 'lease_error',
@@ -285,9 +286,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             .order('id')
             .range(from, to),
       );
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      throw new Error(t('lookupCsvContactsFailed', { error: message }));
+    } catch {
+      throw new Error(t('lookupCsvContactsFailed'));
     }
 
     const byKey = new Map<string, Contact>();
@@ -326,7 +326,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       if (insertErr) {
         const limitMessage = await contactLimitMessage(insertErr);
         if (limitMessage) throw new Error(limitMessage);
-        throw new Error(t('createCsvContactsFailed', { error: insertErr.message }));
+        throw new Error(t('createCsvContactsFailed'));
       }
       for (const c of (inserted ?? []) as Contact[]) {
         const key = normalizeKey(c.phone ?? '');
@@ -421,11 +421,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         .single();
 
       if (broadcastError || !broadcast) {
-        throw new Error(
-          t('createBroadcastFailed', {
-            error: broadcastError?.message ?? t('unknownErrorLower'),
-          }),
-        );
+        throw new Error(t('createBroadcastFailed'));
       }
 
       // ── Step 3: Insert recipient rows ─────────────────────────────
@@ -480,7 +476,6 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           throw new Error(
             t('insertRecipientBatchFailed', {
               batch: i / INSERT_BATCH_SIZE + 1,
-              error: recipientError.message,
             }),
           );
         }
@@ -541,6 +536,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         }
 
         let mayHaveSent = false;
+        // Rows of this batch that already say what happened to them.
+        const recorded = new Set<string>();
         try {
           // Send the batch, waiting out a 429 rather than writing the
           // whole batch off as failed. Only 429 is replayed — see
@@ -551,7 +548,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             results?: BroadcastApiResult[];
           } = {};
           for (let attempt = 1; ; attempt++) {
-            // Until an answer below 500 is read, the server may have sent.
+            // Until a refusal is read, the server may have sent.
             mayHaveSent = true;
             const res = await fetch('/api/whatsapp/broadcast', {
               method: 'POST',
@@ -564,7 +561,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             });
 
             data = await res.json();
-            mayHaveSent = res.status >= 500;
+            mayHaveSent = res.ok || res.status >= 500;
             if (res.ok) break;
 
             // Over the plan's quota: no later batch will fit either. Nothing
@@ -608,9 +605,14 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
                 .from('broadcast_recipients')
                 .update({
                   status: 'failed',
-                  error_message: t('noPhoneOnContact'),
+                  // A number that was sent but not answered for may have
+                  // been messaged.
+                  error_message: phone
+                    ? UNKNOWN_DELIVERY_ERROR
+                    : t('noPhoneOnContact'),
                 })
                 .eq('id', recipient.id);
+              recorded.add(recipient.id);
               continue;
             }
 
@@ -634,6 +636,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
                 })
                 .eq('id', recipient.id);
             }
+            recorded.add(recipient.id);
           }
         } catch (err) {
           if (err instanceof DeliveryLeaseInterrupted) {
@@ -648,6 +651,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
               ? err.message
               : t('unknownError');
           for (const recipient of batch) {
+            if (recorded.has(recipient.id)) continue;
             failedCount++;
             await supabase
               .from('broadcast_recipients')

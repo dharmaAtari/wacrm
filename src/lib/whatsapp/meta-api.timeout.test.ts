@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as meta from './meta-api'
-import { MetaTimeoutError } from '@/lib/errors'
+import { MetaTimeoutError, MetaUnknownDeliveryError } from '@/lib/errors'
 
 vi.mock('@/lib/storage/media-access', () => ({
   resolveMetaMediaLink: async (link: string) => link,
@@ -163,10 +163,63 @@ describe('a call that times out', () => {
     expect((error as Error).message).not.toContain('delivered')
   })
 
-  it('leaves another network failure as it was', async () => {
-    const refused = new TypeError('fetch failed')
-    fetchMock.mockRejectedValue(refused)
+  it('leaves a network failure of another call as it was', async () => {
+    const reset = new TypeError('fetch failed')
+    fetchMock.mockRejectedValue(reset)
 
-    await expect(calls.sendTextMessage.run()).rejects.toBe(refused)
+    await expect(calls.verifyPhoneNumber.run()).rejects.toBe(reset)
+  })
+})
+
+const network = (code: string) =>
+  new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code }) })
+
+const failure = () => calls.sendTextMessage.run().catch((e: Error) => e as Error)
+
+describe('a send with no clear answer', () => {
+  it.each([
+    ['the connection is reset', () => Promise.reject(network('ECONNRESET'))],
+    ['the socket closes', () => Promise.reject(network('UND_ERR_SOCKET'))],
+    ['the failure has no code', () => Promise.reject(new TypeError('fetch failed'))],
+    ['the body cannot be read', async () => new Response('<html>ok</html>')],
+    ['there is no message id', async () => Response.json({ messages: [] })],
+    ['the answer is empty', async () => Response.json(null)],
+    ['a gateway fails without Meta', async () => new Response('<html>502</html>', { status: 502 })],
+  ])('is of unknown delivery when %s', async (_name, answer) => {
+    fetchMock.mockImplementation(answer)
+
+    const error = await failure()
+
+    expect(error).toBeInstanceOf(MetaUnknownDeliveryError)
+    expect(error).toHaveProperty('message', expect.stringContaining('may have been delivered'))
+  })
+
+  it.each(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'])(
+    'is a plain failure on %s, which proves nothing was sent',
+    async (code) => {
+      const refused = network(code)
+      fetchMock.mockRejectedValue(refused)
+
+      await expect(calls.sendTextMessage.run()).rejects.toBe(refused)
+    },
+  )
+
+  it.each([400, 500])('is a failure when Meta answers %i with its error', async (status) => {
+    fetchMock.mockImplementation(async () =>
+      Response.json({ error: { message: 'Template is paused', code: 132015 } }, { status }),
+    )
+
+    const error = await failure()
+
+    expect(error).toBeInstanceOf(meta.MetaApiError)
+  })
+
+  it('is a plain failure when the request cannot be built', async () => {
+    const error = await meta
+      .sendTextMessage({ ...send, accessToken: 'bad\ntoken', text: 'hi' })
+      .catch((e: Error) => e as Error)
+
+    expect(error).not.toBeInstanceOf(MetaUnknownDeliveryError)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

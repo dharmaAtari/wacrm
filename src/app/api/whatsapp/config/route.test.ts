@@ -7,6 +7,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
 
 let callerRole = 'admin'
 let signedIn = true
+let accountStatus = 'active'
 
 const configInserts: Record<string, unknown>[] = []
 const configUpdates: Record<string, unknown>[] = []
@@ -39,7 +40,7 @@ function makeSupabaseMock() {
             error: null,
           }
         case 'accounts':
-          return { data: { id: 'acct-1', name: 'Acme', status: 'active' }, error: null }
+          return { data: { id: 'acct-1', name: 'Acme', status: accountStatus }, error: null }
         case 'whatsapp_config':
           return { data: storedConfig, error: null }
         default:
@@ -175,6 +176,7 @@ beforeEach(() => {
   __resetRateLimitForTests()
   callerRole = 'admin'
   signedIn = true
+  accountStatus = 'active'
   storedConfig = null
   configInserts.length = 0
   configUpdates.length = 0
@@ -398,5 +400,45 @@ describe('GET /api/whatsapp/config', () => {
 
     expect(body.has_verify_token).toBe(expected)
     expect(JSON.stringify(body)).not.toContain('enc-verify')
+  })
+})
+
+describe('GET /api/whatsapp/config for an account that may not write', () => {
+  it.each(['suspended', 'pending', 'created'])(
+    'answers from the stored row without calling Meta (%s)',
+    async (status) => {
+      accountStatus = status
+      storedConfig = { ...STORED_CONFIG, verify_token: 'enc-verify' }
+
+      const res = await GET()
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        connected: true,
+        live_check: false,
+        waba_subscription: { checked: false, subscribed: null, app_id_match: null },
+        has_verify_token: true,
+      })
+      expect(metaCallCount()).toBe(0)
+    },
+  )
+
+  it('says not connected when the stored row says so', async () => {
+    accountStatus = 'suspended'
+    storedConfig = { ...STORED_CONFIG, status: 'disconnected' }
+
+    const body = await (await GET()).json()
+
+    expect(body.connected).toBe(false)
+    expect(metaCallCount()).toBe(0)
+  })
+
+  it.each(['trial', 'past_due'])('still checks with Meta while writable (%s)', async (status) => {
+    accountStatus = status
+    storedConfig = STORED_CONFIG
+
+    await GET()
+
+    expect(meta.verifyPhoneNumber).toHaveBeenCalledTimes(1)
   })
 })

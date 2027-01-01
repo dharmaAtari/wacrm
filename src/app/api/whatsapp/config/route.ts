@@ -6,6 +6,7 @@ import {
   requireWritable,
   toErrorResponse,
 } from '@/lib/auth/account'
+import { isWritable } from '@/lib/account-state/status'
 import {
   getSubscribedApps,
   listWabaPhoneNumbers,
@@ -70,6 +71,9 @@ function metaFailure(err: unknown, step: MetaConnectStep, ctx: MetaErrorContext)
  * whether the saved config is healthy. Returns 200 in all non-auth cases
  * so the UI can render an appropriate message rather than show a 500.
  *
+ * An account that may not write gets no live check:
+ *   { connected: <stored status>, live_check: false, waba_subscription, has_verify_token }
+ *
  * Response shape:
  *   { connected: true,  phone_info: {...},
  *     waba_subscription: { checked, subscribed, app_id_match, error? } }
@@ -97,7 +101,7 @@ export async function GET() {
     }
 
     // The read below skips row-level security: a cancelled account stops here.
-    await getCurrentAccount()
+    const { lifecycleStatus } = await getCurrentAccount()
 
     const { data: config, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')
@@ -125,6 +129,17 @@ export async function GET() {
     }
 
     const has_verify_token = Boolean(config.verify_token)
+
+    // An account that may not write does not act on Meta, and this check is a
+    // call out. Answer what the stored row says.
+    if (!isWritable(lifecycleStatus)) {
+      return NextResponse.json({
+        connected: config.status === 'connected',
+        live_check: false,
+        waba_subscription: { checked: false, subscribed: null, app_id_match: null },
+        has_verify_token,
+      })
+    }
 
     // Try to decrypt the stored token with the current ENCRYPTION_KEY.
     // If this fails, the key changed (or was never consistent across envs).

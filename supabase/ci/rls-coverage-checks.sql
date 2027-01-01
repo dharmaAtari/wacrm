@@ -37,7 +37,8 @@ BEGIN
   -- Server-only tables: members hold nothing at all.
   SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO offenders
   FROM pg_class c
-  WHERE c.oid = ANY (ARRAY['public.platform_audit_log']::regclass[])
+  WHERE c.oid = ANY (ARRAY['public.platform_audit_log', 'public.platform_admins',
+                       'public.platform_settings']::regclass[])
     AND (
       has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
       OR has_any_column_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE')

@@ -297,7 +297,9 @@ DECLARE
   -- Tables with no business data: {"table_name": "reason"}.
   skipped CONSTANT jsonb := '{
     "plans": "the price list, the same for every business",
-    "platform_audit_log": "server only; account-columns-checks.sql proves browsers hold nothing on it"
+    "platform_audit_log": "server only; account-columns-checks.sql proves browsers hold nothing on it",
+    "platform_admins": "server only, no business data; platform-admin-checks.sql proves browsers hold nothing",
+    "platform_settings": "server only, one row for the whole service; platform-admin-checks.sql proves browsers hold nothing"
   }';
   v_a_user CONSTANT text := 'a0000000-0000-4000-8000-000000000066';
   v_b_user CONSTANT text := 'b0000000-0000-4000-8000-000000000066';

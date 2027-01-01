@@ -32,6 +32,7 @@ DECLARE
     'broadcast_delivery_in_flight(uuid) authenticated',
     'dashboard_overview(integer,text) authenticated',
     'filter_contacts_by_tags(uuid[],text,integer,integer,text) authenticated',
+    'is_platform_admin() authenticated',
     'leave_account() authenticated',
     'match_ai_knowledge_fts(uuid,text,integer) authenticated',
     'match_ai_knowledge_semantic(uuid,text,integer) authenticated',

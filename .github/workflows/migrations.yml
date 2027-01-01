@@ -130,6 +130,11 @@ jobs:
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
           docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/account-creation-checks.sql
 
+      - name: Check the platform admin tables and functions
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/platform-admin-checks.sql
+
       # Running 077 again must not set a suspended account back to active.
       - name: Check that the account state migration can run twice
         run: |
@@ -155,14 +160,16 @@ jobs:
           } | docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1
 
       # In number order, as 078 alone puts back an older account_transition.
-      - name: Check that the later account state migrations can run twice
+      - name: Check that the later account state and admin migrations can run twice
         run: |
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
           {
             echo 'BEGIN;'
+            echo "UPDATE public.platform_settings SET seller_name = 'rerun';"
             cat supabase/migrations/078_same_account_links.sql \
               supabase/migrations/079_cancelled_safety_actions.sql \
-              supabase/migrations/080_policy_lock_and_key_hash.sql
+              supabase/migrations/080_policy_lock_and_key_hash.sql \
+              supabase/migrations/081_platform_admin.sql
             cat <<'SQL'
           DO $$
           BEGIN
@@ -172,6 +179,12 @@ jobs:
             IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'account_transition'
                            AND prosrc LIKE '%p_to = ''cancelled'' AND p_reason = ''policy''%') THEN
               RAISE EXCEPTION 'a second run lost the policy lock on cancelling';
+            END IF;
+            IF (SELECT string_agg(seller_name, ',') FROM public.platform_settings) IS DISTINCT FROM 'rerun' THEN
+              RAISE EXCEPTION 'a second run of 081 reset the platform settings';
+            END IF;
+            IF has_table_privilege('service_role', 'public.platform_admins', 'INSERT, UPDATE, DELETE') THEN
+              RAISE EXCEPTION 'a second run let the server write platform_admins';
             END IF;
             RAISE NOTICE 'second run check passed';
           END

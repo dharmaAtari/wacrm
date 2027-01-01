@@ -279,6 +279,26 @@ BEGIN
     RAISE EXCEPTION 'the storage policies do not ask for the account state — migration 077 did not apply';
   END IF;
 
+  IF to_regclass('public.platform_admins') IS NULL OR to_regclass('public.platform_settings') IS NULL THEN
+    RAISE EXCEPTION 'the platform admin tables are missing — migration 081 did not apply';
+  END IF;
+  -- Asked through query_to_xml so that a missing table reaches the message above.
+  IF (xpath('/row/n/text()', query_to_xml('SELECT count(*) AS n FROM public.platform_settings', false, true, '')))[1]::text <> '1' THEN
+    RAISE EXCEPTION 'platform_settings does not hold exactly one row — migration 081 did not apply';
+  END IF;
+  IF to_regprocedure('public.assert_platform_admin(uuid,boolean)') IS NULL
+     OR to_regprocedure('public.is_platform_admin()') IS NULL
+     OR to_regprocedure('public.is_reserved_slug(text)') IS NULL
+     OR to_regprocedure('public.admin_provision_account(uuid,uuid,text,text,text,text,text,integer,inet,text)') IS NULL
+     OR to_regprocedure('public.discard_empty_pending_account(uuid)') IS NULL
+     OR to_regprocedure('public.admin_set_account_status(uuid,uuid,public.account_status_enum,text,inet,text)') IS NULL
+     OR to_regprocedure('public.admin_update_account(uuid,uuid,jsonb,inet,text)') IS NULL
+     OR to_regprocedure('public.admin_update_settings(uuid,jsonb,inet,text)') IS NULL
+     OR to_regprocedure('public.admin_update_plan(uuid,text,jsonb,inet,text)') IS NULL
+     OR to_regprocedure('public.admin_record_action(uuid,uuid,text,jsonb,inet,text)') IS NULL THEN
+    RAISE EXCEPTION 'the platform admin functions are missing — migration 081 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

@@ -51,6 +51,26 @@ BEGIN
 END
 $$;
 
+-- A sign-up that was never used can be undone, so that its login can be deleted
+-- (081). Only the server may ask.
+DO $$
+DECLARE
+  v_d CONSTANT uuid := 'd0000000-0000-4000-8000-000000000079';
+  v_discarded boolean;
+BEGIN
+  INSERT INTO auth.users (id, email) VALUES (v_d, 'new-d@ci.test');
+  PERFORM pg_temp.assert_new_account(v_d);
+  -- On its own line: a query beside the call would not see what it deleted.
+  v_discarded := public.discard_empty_pending_account(v_d);
+  IF v_discarded IS NOT TRUE
+     OR EXISTS (SELECT 1 FROM public.accounts WHERE owner_user_id = v_d)
+     OR EXISTS (SELECT 1 FROM public.profiles WHERE user_id = v_d) THEN
+    RAISE EXCEPTION 'an unused sign-up could not be discarded';
+  END IF;
+  DELETE FROM auth.users WHERE id = v_d;
+END
+$$;
+
 -- Every pair of statuses: allowed ones move and write one audit row, the same
 -- status changes nothing, everything else is refused.
 DO $$

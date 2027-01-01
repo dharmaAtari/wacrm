@@ -39,7 +39,7 @@ export async function POST(
     .eq('account_id', accountId)
     .maybeSingle()
   if (origErr) {
-    console.error('[POST /api/automations/:id/duplicate]', origErr.message)
+    console.error('[POST /api/automations/:id/duplicate]', origErr.code)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
   if (!original) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
@@ -62,20 +62,20 @@ export async function POST(
     .select()
     .single()
   if (copyErr || !copy) {
-    console.error('[POST /api/automations/:id/duplicate]', copyErr?.message)
+    console.error('[POST /api/automations/:id/duplicate]', copyErr?.code)
     return NextResponse.json({ error: t('automations.copyFailed') }, { status: 500 })
   }
 
   const stepsError = await copySteps(id, copy.id).catch(errorForLog)
   if (stepsError) {
-    console.error('[POST /api/automations/:id/duplicate] copying steps failed:', stepsError)
+    console.error('[POST /api/automations/:id/duplicate] copying steps failed:', errorForLog(stepsError))
     const { error: cleanupError } = await admin
       .from('automations')
       .delete()
       .eq('id', copy.id)
       .eq('account_id', accountId)
     if (cleanupError) {
-      console.error('[POST /api/automations/:id/duplicate] removing the empty copy failed:', cleanupError.message)
+      console.error('[POST /api/automations/:id/duplicate] removing the empty copy failed:', cleanupError.code)
     }
     return NextResponse.json({ error: t('automations.copyFailed') }, { status: 500 })
   }

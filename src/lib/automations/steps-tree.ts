@@ -1,5 +1,6 @@
 import { chunk } from '@/lib/supabase/paged-query'
 import { supabaseAdmin } from './admin-client'
+import { errorForLog } from '@/lib/errors'
 
 // ------------------------------------------------------------
 // Builder payload → flat rows for automation_steps.
@@ -38,7 +39,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 /** Logs a database failure and returns text that does not name it. */
 function failed(error: { message: string }): string {
-  console.error('[automations/steps-tree]', error.message)
+  console.error('[automations/steps-tree]', errorForLog(error))
   return 'automation steps: database request failed'
 }
 

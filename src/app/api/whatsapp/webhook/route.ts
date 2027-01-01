@@ -561,7 +561,7 @@ async function lookupInternalIdByMetaId(
     .eq('conversation_id', conversationId)
     .maybeSingle()
   if (error) {
-    console.error('[webhook] lookupInternalIdByMetaId failed:', error.message)
+    console.error('[webhook] lookupInternalIdByMetaId failed:', error.code)
     return null
   }
   return data?.id ?? null
@@ -604,7 +604,7 @@ async function handleReaction(
       .eq('actor_type', 'customer')
       .eq('actor_id', contactId)
     if (delError) {
-      console.error('[webhook] reaction delete failed:', delError.message)
+      console.error('[webhook] reaction delete failed:', delError.code)
     }
     return
   }
@@ -622,7 +622,7 @@ async function handleReaction(
       { onConflict: 'message_id,actor_type,actor_id' }
     )
   if (upsertError) {
-    console.error('[webhook] reaction upsert failed:', upsertError.message)
+    console.error('[webhook] reaction upsert failed:', upsertError.code)
   }
 }
 
@@ -1285,7 +1285,7 @@ async function findContactByWaUserId(
     .maybeSingle()
 
   if (error) {
-    console.error('[webhook] BSUID contact lookup failed:', error.message)
+    console.error('[webhook] BSUID contact lookup failed:', error.code)
     return null
   }
   return data ?? null
@@ -1382,7 +1382,7 @@ async function findOrCreateContact(
         // message still belongs to the contact we matched.
         console.error(
           '[webhook] contact identity backfill failed:',
-          updateError.message
+          updateError.code
         )
       } else if (updated) {
         existingContact = updated

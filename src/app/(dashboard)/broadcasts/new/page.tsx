@@ -15,6 +15,7 @@ import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import { Check } from '@/components/icons';
 import { useTranslations } from 'next-intl';
+import { errorForLog } from '@/lib/errors';
 
 const steps = [
   { label: 'template', key: 'template' },
@@ -65,7 +66,7 @@ export default function NewBroadcastPage() {
       // Previously swallowed with console.error — the wizard would
       // just no-op, leaving the user confused. Surface the reason.
       const message = err instanceof Error ? err.message : t('broadcastFailed');
-      console.error('Broadcast failed:', err);
+      console.error('Broadcast failed:', errorForLog(err));
       toast.error(message);
     }
   }

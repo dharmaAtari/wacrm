@@ -72,7 +72,7 @@ export async function GET(request: Request) {
     // by Supabase, so /login's message tells the user to just sign in.
     console.warn('[GET /auth/callback] session exchange failed:', {
       kind: link.kind,
-      message: error.message,
+      code: error.code,
     });
     // A token_hash needs no verifier cookie, so this code means the link
     // itself is old or used, and /login can offer a new one.

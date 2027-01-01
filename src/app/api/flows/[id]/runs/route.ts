@@ -56,7 +56,7 @@ export async function GET(
     .order('started_at', { ascending: false })
     .limit(50)
   if (runsErr) {
-    console.error('[GET /api/flows/:id/runs]', runsErr.message)
+    console.error('[GET /api/flows/:id/runs]', runsErr.code)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
 
@@ -76,7 +76,7 @@ export async function GET(
       .order('created_at', { ascending: true })
     if (evsErr) {
       // Non-fatal — the page can still show runs without timelines.
-      console.error('[flows-runs] events fetch failed:', evsErr.message)
+      console.error('[flows-runs] events fetch failed:', evsErr.code)
     } else if (evs) {
       events = evs as typeof events
     }

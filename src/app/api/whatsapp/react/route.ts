@@ -138,7 +138,7 @@ export async function POST(request: Request) {
       const delError = await removeBusinessReaction(supabase, targetMessage.id);
 
       if (delError) {
-        console.error('[whatsapp/react] DB delete failed:', delError.message);
+        console.error('[whatsapp/react] DB delete failed:', errorForLog(delError));
         return NextResponse.json(
           { error: t('react.dbDeleteFailed') },
           { status: 500 },
@@ -156,7 +156,7 @@ export async function POST(request: Request) {
       );
 
       if (upsertError) {
-        console.error('[whatsapp/react] DB upsert failed:', upsertError.message);
+        console.error('[whatsapp/react] DB upsert failed:', errorForLog(upsertError));
         return NextResponse.json(
           { error: t('react.dbUpsertFailed') },
           { status: 500 },

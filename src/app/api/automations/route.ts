@@ -30,7 +30,7 @@ export async function GET() {
     .select('*')
     .order('created_at', { ascending: false })
   if (error) {
-    console.error('[GET /api/automations]', error.message)
+    console.error('[GET /api/automations]', error.code)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
   return NextResponse.json({ automations: data ?? [] })
@@ -146,7 +146,7 @@ export async function POST(request: Request) {
   if (insertErr || !automation) {
     const refusal = await planLimitRefusal(admin, accountId, insertErr)
     if (refusal) return planLimitResponse(refusal)
-    console.error('[POST /api/automations] insert failed:', insertErr?.message)
+    console.error('[POST /api/automations] insert failed:', insertErr?.code)
     return NextResponse.json(
       { error: t('common.insertFailed') },
       { status: 500 },

@@ -23,6 +23,7 @@ import { getDateLocale } from "@/i18n/date-locale";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { errorForLog } from "@/lib/errors";
 
 /**
  * Run history viewer.
@@ -132,7 +133,7 @@ export default function FlowRunsPage() {
         }
       } catch (err) {
         if (!cancelled) {
-          console.error(err);
+          console.error(errorForLog(err));
           toast.error(t("loadError"));
         }
       } finally {

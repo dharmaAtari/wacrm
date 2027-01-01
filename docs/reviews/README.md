@@ -48,7 +48,7 @@ These are not solved by the SaaS phases.
 | A foreign id can be saved inside automation or flow settings (engines do not act on it) | Before a second business |
 | Media lookup at Meta does not send `phone_number_id`; needs a live test | Before a second business |
 | `messages.media_url` has no index | Next migration that touches messages |
-| About 45 log lines print a database `error.message` | Later |
+| ~~Log lines print a database `error.message` or a whole error~~ | Fixed: every log line prints a code or `errorForLog`, and `src/guards/route-errors.test.ts` fails on a new one |
 | Automation PATCH counts steps after checking their ids | Later |
 | Rows written before phase 1 may hold database error text in automation and flow logs | Later |
 | Guard tests do not cover every form; extend the row-level security check to views before adding one | Later |

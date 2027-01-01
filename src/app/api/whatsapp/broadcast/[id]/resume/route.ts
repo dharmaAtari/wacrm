@@ -95,7 +95,7 @@ export async function POST(
         .maybeSingle();
       // 22P02: the id is not a uuid, so there is no such broadcast.
       if (ownError && ownError.code !== '22P02') {
-        console.error('[broadcast-resume] lookup failed:', ownError.message);
+        console.error('[broadcast-resume] lookup failed:', ownError.code);
         return NextResponse.json(
           { error: t('common.internalServerError') },
           { status: 500 }

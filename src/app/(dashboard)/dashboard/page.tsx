@@ -30,6 +30,7 @@ import { PipelineCard } from '@/components/dashboard/pipeline-card'
 import { ReplyQueueCard } from '@/components/dashboard/reply-queue-card'
 import { SetupChecklist } from '@/components/dashboard/setup-checklist'
 import { TeamCard } from '@/components/dashboard/team-card'
+import { errorForLog } from '@/lib/errors'
 
 const POLL_MS = 60_000
 const REALTIME_DEBOUNCE_MS = 2_000
@@ -68,7 +69,7 @@ function DashboardPageInner() {
       })
       .catch((err) => {
         if (request !== requestRef.current) return
-        console.error('[dashboard] overview failed:', err)
+        console.error('[dashboard] overview failed:', errorForLog(err))
         setFailed(true)
       })
   }, [])
@@ -80,7 +81,7 @@ function DashboardPageInner() {
   useEffect(() => {
     loadActivity(createClient(), 50)
       .then(setActivity)
-      .catch((err) => console.error('[dashboard] activity failed:', err))
+      .catch((err) => console.error('[dashboard] activity failed:', errorForLog(err)))
       .finally(() => setActivityLoading(false))
   }, [])
 

@@ -83,7 +83,7 @@ export default function PipelinesPage() {
       .select("*")
       .order("created_at");
     if (error) {
-      console.error("Failed to load pipelines:", error.message);
+      console.error("Failed to load pipelines:", error.code);
       return [];
     }
     return data ?? [];
@@ -129,7 +129,7 @@ export default function PipelinesPage() {
       .single();
 
     if (error || !pipeline) {
-      console.error("Failed to seed pipeline:", error?.message);
+      console.error("Failed to seed pipeline:", error?.code);
       return null;
     }
 

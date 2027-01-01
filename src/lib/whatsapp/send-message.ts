@@ -285,11 +285,11 @@ export async function sendMessageToConversation(
       .from('whatsapp_config')
       .update({ access_token: encrypt(accessToken) })
       .eq('id', config.id)
-      .then(({ error }: { error: { message: string } | null }) => {
+      .then(({ error }: { error: { code?: string } | null }) => {
         if (error) {
           console.warn(
             '[send-message] access_token GCM upgrade failed:',
-            error.message
+            error.code
           );
         }
       });
@@ -551,7 +551,7 @@ export async function sendMessageToConversation(
       .eq('contact_id', contact.id)
       .eq('status', 'active');
     if (pauseErr) {
-      console.error('[flows] pause-on-agent-send failed:', pauseErr.message);
+      console.error('[flows] pause-on-agent-send failed:', pauseErr.code);
     }
   } catch (err) {
     console.error(

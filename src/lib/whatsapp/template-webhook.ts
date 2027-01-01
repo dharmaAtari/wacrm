@@ -160,7 +160,7 @@ async function findConfigsForWaba(event: TemplateEvent): Promise<WabaConfig[]> {
   if (error) {
     console.error(
       `[template-webhook] ${event.kind} for template ${describeTemplate(event)} — whatsapp_config lookup failed:`,
-      error.message,
+      error.code,
     )
     return []
   }
@@ -202,7 +202,7 @@ async function applyTemplateEvent(event: TemplateEvent): Promise<void> {
     console.error(
       `[template-webhook] ${event.kind} failed for meta_template_id`,
       event.metaTemplateId,
-      error.message,
+      error.code,
     )
     return
   }
@@ -353,7 +353,7 @@ async function createStubForUnknownTemplate(
   if ((insertError as { code?: string }).code !== PG_UNIQUE_VIOLATION) {
     console.error(
       `[template-webhook] ${kind} for unknown template ${where} — stub insert failed:`,
-      insertError.message,
+      insertError.code,
     )
     return
   }
@@ -367,7 +367,7 @@ async function createStubForUnknownTemplate(
   if (error) {
     console.error(
       `[template-webhook] ${kind} for unknown template ${where} — retry after unique violation failed:`,
-      error.message,
+      error.code,
     )
     return
   }

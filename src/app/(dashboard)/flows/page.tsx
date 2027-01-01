@@ -34,6 +34,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { errorForLog } from "@/lib/errors";
 
 /**
  * Flows list page.
@@ -118,7 +119,7 @@ export default function FlowsPage() {
         }
       } catch (err) {
         if (!cancelled) {
-          console.error(err);
+          console.error(errorForLog(err));
           toast.error(t("loadError"));
         }
       } finally {
@@ -149,7 +150,7 @@ export default function FlowsPage() {
       setNewName("");
       router.push(`/flows/${json.flow.id}`);
     } catch (err) {
-      console.error(err);
+      console.error(errorForLog(err));
       toast.error(t("createError"));
     } finally {
       setCreating(false);
@@ -188,7 +189,7 @@ export default function FlowsPage() {
       setFlows((prev) => prev.filter((f) => f.id !== flow.id));
       toast.success(t("deleteSuccess"));
     } catch (err) {
-      console.error(err);
+      console.error(errorForLog(err));
       toast.error(t("deleteError"));
     }
   }

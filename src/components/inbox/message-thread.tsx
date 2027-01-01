@@ -78,6 +78,7 @@ import {
   isTempMessage,
   newTempMessageId,
 } from "@/lib/inbox/optimistic-messages";
+import { errorForLog } from "@/lib/errors";
 
 const MESSAGE_PAGE_SIZE = 200;
 
@@ -232,7 +233,7 @@ export function MessageThread({
 
       if (cancelled) return;
       if (error) {
-        console.error("Failed to fetch sent templates:", error);
+        console.error("Failed to fetch sent templates:", error.code);
         return;
       }
       setSentTemplates((data as MessageTemplate[]) ?? []);
@@ -288,7 +289,7 @@ export function MessageThread({
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error) {
-          console.error("Failed to fetch profiles:", error);
+          console.error("Failed to fetch profiles:", error.code);
           return;
         }
         setProfiles((data as Profile[]) ?? []);
@@ -391,7 +392,7 @@ export function MessageThread({
       if (cancelled) return;
 
       if (error) {
-        console.error("Failed to fetch messages:", error);
+        console.error("Failed to fetch messages:", error.code);
       } else {
         const newestPage = ((data ?? []) as Message[]).slice().reverse();
         setOlderPages({
@@ -431,7 +432,7 @@ export function MessageThread({
       if (!page.stillOpen) return;
       const { data, error } = page.value;
       if (error) {
-        console.error("Failed to fetch older messages:", error);
+        console.error("Failed to fetch older messages:", error.code);
         toast.error(t("loadOlderFailed"));
         return;
       }
@@ -475,7 +476,7 @@ export function MessageThread({
         .eq("conversation_id", conversationId);
       if (cancelled) return;
       if (error) {
-        console.error("Failed to fetch reactions:", error);
+        console.error("Failed to fetch reactions:", error.code);
         return;
       }
       setReactions((data as MessageReaction[]) ?? []);
@@ -583,7 +584,7 @@ export function MessageThread({
       .update({ unread_count: 0 })
       .eq("id", conversationId)
       .then(({ error }) => {
-        if (error) console.error("Failed to reset unread_count:", error);
+        if (error) console.error("Failed to reset unread_count:", error.code);
       });
   }, [conversationId, hasUnread]);
 
@@ -636,7 +637,7 @@ export function MessageThread({
 
         if (!res.ok) {
           const reason = payload?.error || `HTTP ${res.status}`;
-          console.error("Failed to send message:", reason);
+          console.error("Failed to send message:", res.status);
           toast.error(t("sendFailed", { reason }));
           // Mark the optimistic bubble as failed so the user sees what happened
           onUpdateMessage(tempId, { status: "failed" });
@@ -648,7 +649,7 @@ export function MessageThread({
         // flip status to 'sent' so the UI stops showing "sending".
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
       } catch (err) {
-        console.error("Failed to send message:", err);
+        console.error("Failed to send message:", errorForLog(err));
         const reason = err instanceof Error ? err.message : t("networkError");
         toast.error(t("sendFailed", { reason }));
         onUpdateMessage(tempId, { status: "failed" });
@@ -702,7 +703,7 @@ export function MessageThread({
 
         if (!res.ok) {
           const reason = data?.error || `HTTP ${res.status}`;
-          console.error("Failed to send media:", reason);
+          console.error("Failed to send media:", res.status);
           toast.error(t("sendFailed", { reason }));
           onUpdateMessage(tempId, { status: "failed" });
           // The upload never reached the recipient — GC the orphaned
@@ -713,7 +714,7 @@ export function MessageThread({
 
         onUpdateMessage(tempId, confirmedSendUpdate(data));
       } catch (err) {
-        console.error("Failed to send media:", err);
+        console.error("Failed to send media:", errorForLog(err));
         const reason = err instanceof Error ? err.message : t("networkError");
         toast.error(t("sendFailed", { reason }));
         onUpdateMessage(tempId, { status: "failed" });
@@ -759,7 +760,7 @@ export function MessageThread({
 
         if (!res.ok) {
           const reason = data?.error || `HTTP ${res.status}`;
-          console.error("Failed to send interactive message:", reason);
+          console.error("Failed to send interactive message:", res.status);
           toast.error(t("sendFailed", { reason }));
           onUpdateMessage(tempId, { status: "failed" });
           return;
@@ -767,7 +768,7 @@ export function MessageThread({
 
         onUpdateMessage(tempId, confirmedSendUpdate(data));
       } catch (err) {
-        console.error("Failed to send interactive message:", err);
+        console.error("Failed to send interactive message:", errorForLog(err));
         const reason = err instanceof Error ? err.message : t("networkError");
         toast.error(t("sendFailed", { reason }));
         onUpdateMessage(tempId, { status: "failed" });
@@ -849,7 +850,7 @@ export function MessageThread({
 
         if (!res.ok) {
           const reason = payload?.error || `HTTP ${res.status}`;
-          console.error("Failed to send template:", reason);
+          console.error("Failed to send template:", res.status);
           toast.error(t("sendTemplateFailed", { reason }));
           onUpdateMessage(tempId, { status: "failed" });
           return;
@@ -857,7 +858,7 @@ export function MessageThread({
 
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
       } catch (err) {
-        console.error("Failed to send template:", err);
+        console.error("Failed to send template:", errorForLog(err));
         const reason = err instanceof Error ? err.message : t("networkError");
         toast.error(t("sendTemplateFailed", { reason }));
         onUpdateMessage(tempId, { status: "failed" });
@@ -982,7 +983,7 @@ export function MessageThread({
         .single();
 
       if (error) {
-        console.error("Failed to update assignment:", error);
+        console.error("Failed to update assignment:", error.code);
         toast.error(t("assignmentUpdateFailed"));
         return;
       }

@@ -20,7 +20,7 @@ export async function GET() {
       .select('*')
       .order('created_at', { ascending: false })
     if (error) {
-      console.error('[GET /api/quick-replies]', error.message)
+      console.error('[GET /api/quick-replies]', error.code)
       return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
     }
     return NextResponse.json({ quick_replies: data ?? [] })
@@ -80,7 +80,7 @@ export async function POST(request: Request) {
     .single()
 
   if (error) {
-    console.error('[POST /api/quick-replies]', error.message)
+    console.error('[POST /api/quick-replies]', error.code)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
   return NextResponse.json({ quick_reply: data }, { status: 201 })

@@ -12,7 +12,7 @@ function fakeTagsDb(options: {
   lookups: TagRow[][];
   inserted?: TagRow[];
   linksByTagId?: Record<string, string[]>;
-  linkUpsertError?: { message: string };
+  linkUpsertError?: { code?: string; message: string };
 }) {
   const calls = {
     patterns: [] as string[][],
@@ -313,7 +313,7 @@ describe('resolveImportTagIds', () => {
       ],
       inserted: [{ id: 't-mine', name: 'lead' }],
       linksByTagId: { 't-mine': ['c-1'] },
-      linkUpsertError: { message: 'boom' },
+      linkUpsertError: { code: '23503', message: 'boom' },
     });
 
     const result = await resolveImportTagIds(db, {
@@ -325,7 +325,7 @@ describe('resolveImportTagIds', () => {
     expect(calls.deletedIds).toEqual([]);
     expect(warn).toHaveBeenCalledWith(
       '[resolve-import-tags] duplicate tag cleanup failed:',
-      'boom'
+      '23503'
     );
     warn.mockRestore();
   });

@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/select';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
+import { errorForLog } from '@/lib/errors';
 
 type InviteRole = 'admin' | 'agent' | 'viewer';
 
@@ -139,7 +140,7 @@ export function InviteMemberDialog({
       });
       onCreated();
     } catch (err) {
-      console.error('[InviteMemberDialog] create error:', err);
+      console.error('[InviteMemberDialog] create error:', errorForLog(err));
       toast.error(t('networkError'));
     } finally {
       setSubmitting(false);

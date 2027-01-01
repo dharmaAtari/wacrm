@@ -52,7 +52,7 @@ export async function findActiveKeyByHash(
     .maybeSingle();
 
   if (error) {
-    console.error('[api-keys/store] lookup error:', error.message);
+    console.error('[api-keys/store] lookup error:', error.code);
     throw new ApiError(
       'unavailable',
       'API key verification is temporarily unavailable; retry shortly',
@@ -133,7 +133,7 @@ export function touchLastUsed(id: string, accountId: string): void {
     if (error) {
       console.warn(
         '[api-keys/store] last_used_at bump failed:',
-        error.message
+        error.code
       );
     }
   });

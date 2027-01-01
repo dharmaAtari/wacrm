@@ -37,6 +37,7 @@ import { getDateLocale } from "@/i18n/date-locale";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
 import { loadContactPanel } from "@/lib/inbox/contact-panel";
+import { errorForLog } from "@/lib/errors";
 
 interface ContactSidebarProps {
   contact: Contact | null;
@@ -97,7 +98,7 @@ function ContactPanel({ contact }: ContactSidebarProps) {
       else await addContactTag(contact.id, tagId);
       await fetchContactData();
     } catch (error) {
-      console.error("Failed to update contact tags from inbox:", error);
+      console.error("Failed to update contact tags from inbox:", errorForLog(error));
       toast.error(
         error instanceof Error ? error.message : tSidebar("tagUpdateFailed"),
       );

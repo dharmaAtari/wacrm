@@ -100,7 +100,7 @@ export async function captureReferralSource(
     .select('id')
 
   if (error) {
-    console.error('[webhook] referral source capture failed:', error.message)
+    console.error('[webhook] referral source capture failed:', error.code)
     return false
   }
   return Array.isArray(data) && data.length > 0

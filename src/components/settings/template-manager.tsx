@@ -14,7 +14,7 @@ import {
   Upload,
 } from '@/components/icons';
 import { createClient } from '@/lib/supabase/client';
-import { publicErrorText, UserFacingError } from '@/lib/errors';
+import { publicErrorText, UserFacingError, errorForLog } from '@/lib/errors';
 import {
   uploadAccountMedia,
   MEDIA_MAX_BYTES_BY_KIND,
@@ -207,7 +207,7 @@ export function TemplateManager() {
       setLoading(true);
       setTemplates(await fetchAccountTemplates(supabase, acctId));
     } catch (err) {
-      console.error('Failed to fetch templates:', err);
+      console.error('Failed to fetch templates:', errorForLog(err));
       toast.error(t('toastLoadFailed'));
     } finally {
       setLoading(false);
@@ -303,7 +303,7 @@ export function TemplateManager() {
       setForm(emptyForm);
       setEditingId(null);
     } catch (err) {
-      console.error('Submit error:', err);
+      console.error('Submit error:', errorForLog(err));
       toast.error(publicErrorText(err, t('toastSubmitFailed')));
     } finally {
       setSubmitting(false);
@@ -345,7 +345,7 @@ export function TemplateManager() {
       }
       if (accountId) await fetchTemplates(accountId);
     } catch (err) {
-      console.error('Template sync error:', err);
+      console.error('Template sync error:', errorForLog(err));
       toast.error(publicErrorText(err, t('toastSyncError')));
     } finally {
       setSyncing(false);
@@ -371,7 +371,7 @@ export function TemplateManager() {
       setTemplates((prev) => prev.filter((t) => t.id !== target.id));
       setTemplateToDelete(null);
     } catch (err) {
-      console.error('Delete error:', err);
+      console.error('Delete error:', errorForLog(err));
       toast.error(publicErrorText(err, t('toastDeleteError')));
     } finally {
       setDeletingId(null);

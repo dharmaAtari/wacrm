@@ -24,6 +24,7 @@ import {
   isAccountRole,
   type AccountRole,
 } from "@/lib/auth/roles";
+import { errorForLog } from "@/lib/errors";
 
 interface Profile {
   id: string;
@@ -224,12 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         const error = result.error;
-        console.error("[AuthProvider] fetchProfile error:", {
-          message: error.message,
-          details: error.details,
-          hint: error.hint,
-          code: error.code,
-        });
+        console.error("[AuthProvider] fetchProfile error:", error.code);
         // One hiccup here used to lock the session read-only for good:
         // the profile stayed null, so every `useCan` gate answered
         // false and no page offered a way to recover.
@@ -264,12 +260,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .eq("id", data.account_id)
             .maybeSingle();
           if (accountErr) {
-            console.error("[AuthProvider] fetchAccount error:", {
-              message: accountErr.message,
-              details: accountErr.details,
-              hint: accountErr.hint,
-              code: accountErr.code,
-            });
+            console.error("[AuthProvider] fetchAccount error:", accountErr.code);
           } else if (account) {
             accountRow = {
               id: account.id,
@@ -318,7 +309,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatusDetail("no profiles row for the signed-in user");
       }
     } catch (err) {
-      console.error("[AuthProvider] fetchProfile threw:", err);
+      console.error("[AuthProvider] fetchProfile threw:", errorForLog(err));
       lastFetchedUserIdRef.current = null;
       setStatusDetail(err instanceof Error ? err.message : "profile fetch failed");
     } finally {
@@ -345,7 +336,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           error,
         } = await supabase.auth.getSession();
 
-        if (error) console.error("[AuthProvider] getSession error:", error.message);
+        if (error) console.error("[AuthProvider] getSession error:", error.code);
 
         if (!mounted) return;
         const currentUser = session?.user ?? null;
@@ -364,7 +355,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setProfileLoading(false);
         }
       } catch (err) {
-        console.error("[AuthProvider] init threw:", err);
+        console.error("[AuthProvider] init threw:", errorForLog(err));
       } finally {
         if (mounted) setLoading(false);
         clearTimeout(safetyTimer);

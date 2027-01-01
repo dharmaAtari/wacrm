@@ -59,6 +59,7 @@ import {
   type PeekFailReason,
   type PeekResult,
 } from '@/lib/auth/peek-result';
+import { errorForLog } from '@/lib/errors';
 
 // Message keys per peek failure reason — resolved through `t` inside
 // the component (hooks can't run at module level). Snake_case reasons
@@ -117,7 +118,7 @@ export default function JoinPage() {
       setPeek(peekBody);
       setAuthedUserId(authRes.data.user?.id ?? null);
     } catch (err) {
-      console.error('[join] peek error:', err);
+      console.error('[join] peek error:', errorForLog(err));
       setPeek({ ok: false, reason: 'server_error' });
       setAuthedUserId(null);
     }
@@ -146,7 +147,7 @@ export default function JoinPage() {
         setPeek(peekBody);
         setAuthedUserId(authRes.data.user?.id ?? null);
       } catch (err) {
-        console.error('[join] peek error:', err);
+        console.error('[join] peek error:', errorForLog(err));
         if (cancelled) return;
         setPeek({ ok: false, reason: 'server_error' });
         setAuthedUserId(null);
@@ -187,7 +188,7 @@ export default function JoinPage() {
       // the profile with the new account_id and account_role.
       window.location.href = '/dashboard';
     } catch (err) {
-      console.error('[join] redeem error:', err);
+      console.error('[join] redeem error:', errorForLog(err));
       toast.error(t('serverUnreachable'));
       setAccepting(false);
     }
@@ -202,7 +203,7 @@ export default function JoinPage() {
       // the URL so the rebuilt page renders the signed-out CTA path.
       window.location.reload();
     } catch (err) {
-      console.error('[join] sign-out error:', err);
+      console.error('[join] sign-out error:', errorForLog(err));
       toast.error(t('signOutFailed'));
       setSigningOut(false);
     }

@@ -246,7 +246,7 @@ async function loadActiveRunForContact(
     .order("started_at", { ascending: false })
     .limit(1);
   if (error) {
-    console.error("[flows] loadActiveRunForContact error:", error.message);
+    console.error("[flows] loadActiveRunForContact error:", error.code);
     return null;
   }
   const rows = (data as FlowRunRow[] | null) ?? [];
@@ -319,7 +319,7 @@ async function logEvent(
   });
   if (error) {
     // Logging failure is non-fatal — surface but don't throw.
-    console.error("[flows] logEvent error:", error.message);
+    console.error("[flows] logEvent error:", error.code);
   }
 }
 
@@ -936,7 +936,7 @@ async function advanceCurrentNodeKey(
   }
   const { data, error } = await q.select("id");
   if (error) {
-    console.error("[flows] advanceCurrentNodeKey error:", error.message);
+    console.error("[flows] advanceCurrentNodeKey error:", error.code);
     return false;
   }
   return Array.isArray(data) && data.length > 0;
@@ -966,7 +966,7 @@ async function claimReplyTransition(
     .eq("transition_seq", run.transition_seq ?? 0)
     .select("id");
   if (error) {
-    console.error("[flows] claimReplyTransition error:", error.message);
+    console.error("[flows] claimReplyTransition error:", error.code);
     return false;
   }
   if (!Array.isArray(data) || data.length !== 1) return false;
@@ -1244,7 +1244,7 @@ async function claimFallbackTransition(
     .eq("transition_seq", run.transition_seq ?? 0)
     .select("id");
   if (error) {
-    console.error("[flows] claimFallbackTransition error:", error.message);
+    console.error("[flows] claimFallbackTransition error:", error.code);
     return false;
   }
   if (!Array.isArray(data) || data.length !== 1) return false;
@@ -1323,7 +1323,7 @@ async function startNewRun(
   });
   if (incErr) {
     // Non-fatal — the run itself succeeded; only the counter is off.
-    console.error("[flows] execution_count rpc error:", incErr.message);
+    console.error("[flows] execution_count rpc error:", incErr.code);
   }
 
   // Run the advance loop starting from the entry node.

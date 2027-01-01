@@ -49,7 +49,7 @@ async function findAccountMessages(
     .eq('conversations.account_id', accountId)
 
   if (error) {
-    console.error('[message-status] message lookup failed:', error.message)
+    console.error('[message-status] message lookup failed:', error.code)
     return null
   }
   return (data ?? []) as AccountMessage[]
@@ -81,7 +81,7 @@ async function advanceMessages(
     .select('id, conversation_id')
 
   if (error) {
-    console.error('[message-status] status update failed:', error.message)
+    console.error('[message-status] status update failed:', error.code)
     return []
   }
   return (data ?? []) as AdvancedMessage[]
@@ -105,7 +105,7 @@ async function storePendingStatus(
     { onConflict: 'account_id,wamid,status', ignoreDuplicates: true },
   )
   if (error) {
-    console.error('[message-status] parking early status failed:', error.message)
+    console.error('[message-status] parking early status failed:', error.code)
     return
   }
 
@@ -114,7 +114,7 @@ async function storePendingStatus(
     .delete()
     .lt('created_at', new Date(Date.now() - PENDING_STATUS_TTL_MS).toISOString())
   if (pruneError) {
-    console.error('[message-status] pruning stale early statuses failed:', pruneError.message)
+    console.error('[message-status] pruning stale early statuses failed:', pruneError.code)
   }
 }
 
@@ -132,7 +132,7 @@ export async function applyPendingMessageStatuses(
     .eq('wamid', wamid)
 
   if (error) {
-    console.error('[message-status] early status lookup failed:', error.message)
+    console.error('[message-status] early status lookup failed:', error.code)
     return []
   }
   const parked = (pending ?? []) as PendingStatusRow[]
@@ -166,7 +166,7 @@ export async function applyPendingMessageStatuses(
     .eq('account_id', accountId)
     .eq('wamid', wamid)
   if (clearError) {
-    console.error('[message-status] clearing applied early statuses failed:', clearError.message)
+    console.error('[message-status] clearing applied early statuses failed:', clearError.code)
   }
 
   return advanced

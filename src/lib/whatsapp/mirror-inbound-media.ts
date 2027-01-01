@@ -222,7 +222,7 @@ export async function mirrorInboundMedia(
       // any type at all). Log and let the caller keep the proxy URL.
       console.warn(
         `[mirror-media] upload failed for ${mediaId} (${uploadType}):`,
-        error.message,
+        (error as { name?: string }).name,
       );
       return null;
     }

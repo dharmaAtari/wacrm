@@ -233,7 +233,7 @@ export async function planBroadcastResume(
       .range(from, from + RESUME_MAX_PER_REQUEST - 1);
 
     if (recError) {
-      console.error('[broadcast-resume] recipient load failed:', recError.message);
+      console.error('[broadcast-resume] recipient load failed:', recError.code);
       throw new BroadcastError('internal', 'Failed to load recipients', 500);
     }
 

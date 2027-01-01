@@ -122,7 +122,7 @@ export async function POST(
   if (error) {
     const refusal = await planLimitRefusal(admin, accountId, error)
     if (refusal) return planLimitResponse(refusal)
-    console.error('[POST /api/flows/:id/activate]', error.message)
+    console.error('[POST /api/flows/:id/activate]', error.code)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
 
@@ -138,7 +138,7 @@ export async function POST(
       .eq('account_id', accountId)
       .eq('status', 'active')
     if (runsErr) {
-      console.error('[flows] cancel active runs failed:', runsErr.message)
+      console.error('[flows] cancel active runs failed:', runsErr.code)
     }
   }
 

@@ -19,6 +19,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/hooks/use-auth';
+import { errorForLog } from '@/lib/errors';
 
 export function LeaveAccountCard({ memberCount }: { memberCount: number }) {
   const t = useTranslations('Settings.members');
@@ -47,7 +48,7 @@ export function LeaveAccountCard({ memberCount }: { memberCount: number }) {
       router.replace('/dashboard');
       router.refresh();
     } catch (err) {
-      console.error('[LeaveAccountCard] leave error:', err);
+      console.error('[LeaveAccountCard] leave error:', errorForLog(err));
       toast.error(t('networkError'));
       setLeaving(false);
     }

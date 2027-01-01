@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl";
 
 import { FlowEditorShell } from "@/components/flows/flow-editor-shell";
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
+import { errorForLog } from "@/lib/errors";
 
 /**
  * Flow editor shell.
@@ -53,7 +54,7 @@ export default function FlowEditorPage() {
         }
       } catch (err) {
         if (!cancelled) {
-          console.error(err);
+          console.error(errorForLog(err));
           toast.error(t("loadError"));
         }
       } finally {

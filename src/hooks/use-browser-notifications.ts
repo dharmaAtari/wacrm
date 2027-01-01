@@ -17,6 +17,7 @@ import {
   viewedConversationFromLocation,
   type NotificationLabels,
 } from "@/lib/notifications/browser-notify";
+import { errorForLog } from "@/lib/errors";
 
 const serverSnapshot = () => false;
 
@@ -115,7 +116,7 @@ export function useBrowserNotifications(): void {
       } catch (err) {
         // Some browsers throw from the constructor (e.g. Android Chrome
         // requires a service worker). Non-fatal.
-        console.error("[useBrowserNotifications] failed to show:", err);
+        console.error("[useBrowserNotifications] failed to show:", errorForLog(err));
       }
     };
 

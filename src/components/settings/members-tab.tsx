@@ -76,6 +76,7 @@ import { InviteMemberDialog } from './invite-member-dialog';
 import { LeaveAccountCard } from './leave-account-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { ROLE_META } from './role-meta';
+import { errorForLog } from '@/lib/errors';
 
 interface Member {
   user_id: string;
@@ -170,7 +171,7 @@ export function MembersTab() {
         setInvitations([]);
       }
     } catch (err) {
-      console.error('[MembersTab] load error:', err);
+      console.error('[MembersTab] load error:', errorForLog(err));
       toast.error(t('networkError'));
     } finally {
       setLoading(false);
@@ -222,7 +223,7 @@ export function MembersTab() {
           m.user_id === member.user_id ? { ...m, role: previousRole } : m,
         ),
       );
-      console.error('[MembersTab] role change error:', err);
+      console.error('[MembersTab] role change error:', errorForLog(err));
       toast.error(t('networkError'));
     } finally {
       setPendingMemberAction(null);
@@ -248,7 +249,7 @@ export function MembersTab() {
       );
       setRemovingMember(null);
     } catch (err) {
-      console.error('[MembersTab] remove error:', err);
+      console.error('[MembersTab] remove error:', errorForLog(err));
       toast.error(t('networkError'));
     } finally {
       setPendingMemberAction(null);
@@ -268,7 +269,7 @@ export function MembersTab() {
       toast.success(t('revokedToast'));
       setInvitations((prev) => prev.filter((i) => i.id !== invite.id));
     } catch (err) {
-      console.error('[MembersTab] revoke error:', err);
+      console.error('[MembersTab] revoke error:', errorForLog(err));
       toast.error(t('networkError'));
     }
   }

@@ -32,6 +32,7 @@ import {
   AccordionContent,
 } from '@/components/ui/accordion';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
+import { errorForLog } from '@/lib/errors';
 
 const MASKED_TOKEN = '••••••••••••••••';
 const CONFIG_COLUMNS =
@@ -160,7 +161,7 @@ export function WhatsAppConfig() {
         .maybeSingle();
 
       if (error) {
-        console.error('Failed to load config row:', error);
+        console.error('Failed to load config row:', error.code);
       }
 
       if (data) {
@@ -212,7 +213,7 @@ export function WhatsAppConfig() {
             setWabaSubscription(null);
           }
         } catch (err) {
-          console.error('Health check failed:', err);
+          console.error('Health check failed:', errorForLog(err));
           setConnectionStatus('disconnected');
         }
       } else {
@@ -223,7 +224,7 @@ export function WhatsAppConfig() {
         setWabaSubscription(null);
       }
     } catch (err) {
-      console.error('fetchConfig error:', err);
+      console.error('fetchConfig error:', errorForLog(err));
       toast.error(t('loadFailed'));
     } finally {
       setLoading(false);
@@ -262,7 +263,7 @@ export function WhatsAppConfig() {
       if (error) throw new Error(error.message);
       setConfig({ ...config, mirror_inbound_media: next });
     } catch (error) {
-      console.error('Failed to update media retention setting:', error);
+      console.error('Failed to update media retention setting:', errorForLog(error));
       setMirrorMedia(previous);
       toast.error(t('mirrorInboundSaveFailed'));
     } finally {
@@ -385,7 +386,7 @@ export function WhatsAppConfig() {
 
       if (accountId) await fetchConfig(accountId);
     } catch (err) {
-      console.error('Save error:', err);
+      console.error('Save error:', errorForLog(err));
       toast.error(t('saveFailed'));
     } finally {
       setSaving(false);
@@ -424,7 +425,7 @@ export function WhatsAppConfig() {
         toast.error(payload.message || t('apiConnectionFailed'), { duration: 10000 });
       }
     } catch (err) {
-      console.error('Test connection error:', err);
+      console.error('Test connection error:', errorForLog(err));
       setConnectionStatus('disconnected');
       toast.error(t('connectionTestFailed'));
     } finally {
@@ -457,7 +458,7 @@ export function WhatsAppConfig() {
       }
       if (accountId) await fetchConfig(accountId);
     } catch (err) {
-      console.error('verify-registration failed:', err);
+      console.error('verify-registration failed:', errorForLog(err));
       toast.error(t('verifyEndpointUnreachable'));
     } finally {
       setVerifyingRegistration(false);
@@ -495,7 +496,7 @@ export function WhatsAppConfig() {
       setSaveFailure(null);
       setWabaSubscription(null);
     } catch (err) {
-      console.error('Reset error:', err);
+      console.error('Reset error:', errorForLog(err));
       toast.error(t('resetFailed'));
     } finally {
       setResetting(false);

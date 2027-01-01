@@ -120,7 +120,7 @@ export function usePresence(enabled = true): UsePresenceResult {
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error) {
-          console.error("[usePresence] initial fetch error:", error.message);
+          console.error("[usePresence] initial fetch error:", error.code);
           return;
         }
         setRows((prev) => {

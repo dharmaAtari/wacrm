@@ -191,12 +191,7 @@ function InboxPageInner() {
       if (error) {
         // Supabase errors have non-enumerable properties — log fields
         // explicitly so the console message isn't just `{}`.
-        console.error("Failed to hydrate conversation:", {
-          message: error.message,
-          details: error.details,
-          hint: error.hint,
-          code: error.code,
-        });
+        console.error("Failed to hydrate conversation:", error.code);
         return;
       }
       if (!data) return;

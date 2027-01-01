@@ -30,6 +30,7 @@ import {
   TemplatePicker,
   type TemplateSendValues,
 } from "@/components/inbox/template-picker";
+import { errorForLog } from "@/lib/errors";
 
 type ContactsStatus = "loading" | "error" | "ready";
 
@@ -73,7 +74,7 @@ export function NewConversationDialog({
         setStatus("ready");
       } catch (error) {
         if (seq !== searchSeq.current) return;
-        console.error("Failed to load contacts for new conversation:", error);
+        console.error("Failed to load contacts for new conversation:", errorForLog(error));
         setStatus("error");
       }
     }, search ? 250 : 0);
@@ -99,7 +100,7 @@ export function NewConversationDialog({
         contact.id,
       );
     } catch (error) {
-      console.error("Failed to look up conversation for contact:", error);
+      console.error("Failed to look up conversation for contact:", errorForLog(error));
       toast.error(t("lookupFailed"));
       setOpeningContactId(null);
       return;

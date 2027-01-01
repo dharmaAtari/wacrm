@@ -120,12 +120,7 @@ export function ConversationList({
 
       if (error) {
         // Supabase errors have non-enumerable properties — log fields explicitly
-        console.error("Failed to fetch conversations:", {
-          message: error.message,
-          details: error.details,
-          hint: error.hint,
-          code: error.code,
-        });
+        console.error("Failed to fetch conversations:", error.code);
         setLoading(false);
         return;
       }

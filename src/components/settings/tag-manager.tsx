@@ -26,6 +26,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import type { Tag } from '@/types';
+import { errorForLog } from '@/lib/errors';
 
 const PRESET_COLORS = [
   { name: 'red', value: '#ef4444' },
@@ -72,7 +73,7 @@ export function TagManager() {
       setLoading(true);
       setTags(await fetchAccountTags(supabase, acctId));
     } catch (err) {
-      console.error('Failed to fetch tags:', err);
+      console.error('Failed to fetch tags:', errorForLog(err));
       toast.error(t('failedToLoadTags'));
     } finally {
       setLoading(false);
@@ -108,7 +109,7 @@ export function TagManager() {
       setSelectedColor(PRESET_COLORS[3].value);
       await fetchTags(accountId);
     } catch (err) {
-      console.error('Create error:', err);
+      console.error('Create error:', errorForLog(err));
       toast.error(t('failedToCreateTag'));
     } finally {
       setSaving(false);
@@ -137,7 +138,7 @@ export function TagManager() {
       setDeleteDialogOpen(false);
       setTagToDelete(null);
     } catch (err) {
-      console.error('Delete error:', err);
+      console.error('Delete error:', errorForLog(err));
       toast.error(t('failedToDeleteTag'));
     } finally {
       setDeleting(false);

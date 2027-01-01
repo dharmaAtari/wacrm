@@ -43,7 +43,7 @@ export async function GET() {
     .select('*')
     .order('created_at', { ascending: false })
   if (error) {
-    console.error('[GET /api/flows]', error.message)
+    console.error('[GET /api/flows]', error.code)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
   return NextResponse.json({ flows: data ?? [] })
@@ -126,7 +126,7 @@ export async function POST(request: Request) {
       .select()
       .single()
     if (flowErr || !flow) {
-      console.error('[POST /api/flows] template insert failed:', flowErr?.message)
+      console.error('[POST /api/flows] template insert failed:', flowErr?.code)
       return NextResponse.json(
         { error: t('flows.insertFailed') },
         { status: 500 },
@@ -146,7 +146,7 @@ export async function POST(request: Request) {
         // sit as an empty draft. CASCADE on flow_id removes the
         // (probably zero) nodes too.
         await admin.from('flows').delete().eq('id', flow.id)
-        console.error('[POST /api/flows] node insert failed:', nodesErr.message)
+        console.error('[POST /api/flows] node insert failed:', nodesErr.code)
         return NextResponse.json(
           { error: t('flows.insertFailed') },
           { status: 500 },
@@ -176,7 +176,7 @@ export async function POST(request: Request) {
     .select()
     .single()
   if (error || !data) {
-    console.error('[POST /api/flows] insert failed:', error?.message)
+    console.error('[POST /api/flows] insert failed:', error?.code)
     return NextResponse.json(
       { error: t('common.insertFailed') },
       { status: 500 },

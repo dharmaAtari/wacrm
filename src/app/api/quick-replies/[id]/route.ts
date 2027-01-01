@@ -44,7 +44,7 @@ export async function PATCH(
     .eq('account_id', ctx.accountId)
     .maybeSingle()
   if (loadError) {
-    console.error('[PATCH /api/quick-replies/:id]', loadError.message)
+    console.error('[PATCH /api/quick-replies/:id]', loadError.code)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
   if (!stored) return notFound()
@@ -62,7 +62,7 @@ export async function PATCH(
     .eq('id', id)
     .eq('account_id', ctx.accountId)
   if (error) {
-    console.error('[PATCH /api/quick-replies/:id]', error.message)
+    console.error('[PATCH /api/quick-replies/:id]', error.code)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
   return NextResponse.json({ ok: true })
@@ -89,7 +89,7 @@ export async function DELETE(
     .eq('account_id', ctx.accountId)
     .select('id')
   if (error) {
-    console.error('[DELETE /api/quick-replies/:id]', error.message)
+    console.error('[DELETE /api/quick-replies/:id]', error.code)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
   if (!deleted || deleted.length === 0) return notFound()

@@ -47,7 +47,7 @@ export async function GET(request: Request) {
   const { data: due, error } = await loadDueExecutions(new Date().toISOString())
 
   if (error) {
-    console.error('[automations-cron]', error.message)
+    console.error('[automations-cron]', error.code)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
   if (!due || due.length === 0) return NextResponse.json({ processed: 0, expired, requeued })

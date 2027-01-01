@@ -17,7 +17,7 @@ export async function markRegisteredFromInbound(
       .eq('id', configId)
       .is('registered_at', null)
     if (error) {
-      console.error('[whatsapp] could not mark the number registered from an inbound message:', error.message)
+      console.error('[whatsapp] could not mark the number registered from an inbound message:', error.code)
     }
   } catch (err) {
     console.error('[whatsapp] could not mark the number registered from an inbound message:', errorForLog(err))

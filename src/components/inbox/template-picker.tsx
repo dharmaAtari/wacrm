@@ -125,7 +125,7 @@ export function TemplatePicker({
 
       if (cancelled) return;
       if (error) {
-        console.error("Failed to fetch templates:", error);
+        console.error("Failed to fetch templates:", error.code);
         setTemplates([]);
       } else {
         setTemplates((data as MessageTemplate[]) ?? []);

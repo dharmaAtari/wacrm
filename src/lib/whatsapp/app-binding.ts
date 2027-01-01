@@ -44,7 +44,7 @@ async function rememberBinding(
     .eq('id', config.id)
     .eq('account_id', config.account_id)
   if (error) {
-    console.error('[webhook] could not save the Meta app binding:', error.message)
+    console.error('[webhook] could not save the Meta app binding:', error.code)
   }
 }
 

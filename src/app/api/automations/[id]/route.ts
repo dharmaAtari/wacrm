@@ -59,7 +59,7 @@ export async function GET(
     .maybeSingle()
 
   if (error) {
-    console.error('[GET /api/automations/:id]', error.message)
+    console.error('[GET /api/automations/:id]', error.code)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
   if (!automation) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
@@ -164,7 +164,7 @@ export async function PATCH(
     if (updErr) {
       const refusal = await planLimitRefusal(admin, accountId, updErr)
       if (refusal) return planLimitResponse(refusal)
-      console.error('[PATCH /api/automations/:id]', updErr.message)
+      console.error('[PATCH /api/automations/:id]', updErr.code)
       return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
     }
   }
@@ -200,7 +200,7 @@ export async function DELETE(
     .eq('account_id', accountId)
     .select('id')
   if (error) {
-    console.error('[DELETE /api/automations/:id]', error.message)
+    console.error('[DELETE /api/automations/:id]', error.code)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }
   if (!deleted || deleted.length === 0) {

@@ -239,7 +239,7 @@ async function findOrCreateConversation(
       const racedId = await findExisting()
       if (racedId) return racedId
     }
-    console.error('Error creating conversation for contact send:', error.message)
+    console.error('Error creating conversation for contact send:', error.code)
     return null
   }
 

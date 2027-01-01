@@ -42,6 +42,7 @@ import {
 } from '@/lib/api-keys/scopes';
 import { useTranslations } from 'next-intl';
 import { SettingsPanelHead } from './settings-panel-head';
+import { errorForLog } from '@/lib/errors';
 
 interface ApiKey {
   id: string;
@@ -89,7 +90,7 @@ export function ApiKeysSettings() {
       const data = (await res.json()) as { keys: ApiKey[] };
       setKeys(data.keys);
     } catch (err) {
-      console.error('[ApiKeysSettings] load error:', err);
+      console.error('[ApiKeysSettings] load error:', errorForLog(err));
       toast.error(t('networkError'));
     } finally {
       setLoading(false);
@@ -119,7 +120,7 @@ export function ApiKeysSettings() {
         )
       );
     } catch (err) {
-      console.error('[ApiKeysSettings] revoke error:', err);
+      console.error('[ApiKeysSettings] revoke error:', errorForLog(err));
       toast.error(t('networkError'));
     } finally {
       setRevoking(null);
@@ -330,7 +331,7 @@ function CreateKeyDialog({
       setCreatedKey(payload.plaintext as string);
       onCreated();
     } catch (err) {
-      console.error('[CreateKeyDialog] create error:', err);
+      console.error('[CreateKeyDialog] create error:', errorForLog(err));
       toast.error(t('networkError'));
     } finally {
       setSubmitting(false);

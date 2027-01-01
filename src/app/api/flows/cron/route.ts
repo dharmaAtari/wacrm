@@ -67,7 +67,7 @@ export async function GET(request: Request) {
       p_limit: TIMEOUT_SWEEP_PAGE_SIZE,
     })
     if (error) {
-      console.error('[flows-cron] timed-out run scan failed:', error.message)
+      console.error('[flows-cron] timed-out run scan failed:', error.code)
       return NextResponse.json({ error: t('common.internalServerError'), swept }, { status: 500 })
     }
 

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { errorForLog } from '@/lib/errors';
 
 const DEFAULT_TAG_COLOR = '#3b82f6';
 
@@ -104,7 +105,7 @@ async function retireSupersededTag(
   } catch (error) {
     console.warn(
       '[resolve-import-tags] duplicate tag cleanup failed:',
-      (error as { message?: string }).message
+      errorForLog(error)
     );
   }
 }

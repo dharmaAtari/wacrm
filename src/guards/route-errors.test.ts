@@ -19,6 +19,9 @@ import { describe, expect, it } from 'vitest'
 //    message text, end up there.
 // 3. Code that holds a token or key must not log a caught error: `fetch`
 //    quotes a malformed header, secret included. Use `errorForLog`.
+// 4. No log anywhere, server or browser, prints an error or its text: not a
+//    `.message`, `.details`, `.hint` or `.stack` of anything, and not a value
+//    that is an error or is named like one. Log `.code` or `errorForLog`.
 //
 // What this does NOT show:
 // - anything about helpers other than the ones listed;
@@ -293,6 +296,87 @@ function caughtLogs(source: string): string[] {
   return found
 }
 
+/** The text of an error, under the names the database and `Error` use. */
+const ERROR_TEXT = new Set(['message', 'details', 'hint', 'stack'])
+
+const NAMED_LIKE_ERROR = /^(e|err|error|reason|[a-zA-Z]*(Err|Error))$/
+
+/** Looks through brackets, casts and `!`. */
+function wrapperOf(node: ts.Node): ts.Node {
+  let at = node
+  while (
+    ts.isParenthesizedExpression(at.parent) ||
+    ts.isAsExpression(at.parent) ||
+    ts.isNonNullExpression(at.parent)
+  ) {
+    at = at.parent
+  }
+  return at
+}
+
+/** True when `node` is only asked about, not printed. */
+function isOnlyTested(node: ts.Node): boolean {
+  const at = wrapperOf(node)
+  const parent = at.parent
+  // A member of it; the text members are caught on their own.
+  if (ts.isPropertyAccessExpression(parent)) return true
+  if (ts.isElementAccessExpression(parent)) return parent.expression === at
+  if (ts.isTypeOfExpression(parent) || ts.isPrefixUnaryExpression(parent)) {
+    return true
+  }
+  if (ts.isCallExpression(parent)) return parent.expression === at
+  if (ts.isConditionalExpression(parent)) return parent.condition === at
+  if (ts.isPropertyAssignment(parent)) return parent.name === at
+  if (!ts.isBinaryExpression(parent)) return false
+  const operator = parent.operatorToken.getText()
+  if (/^(instanceof|===|!==|==|!=)$/.test(operator)) return true
+  return operator === '&&' && parent.left === at
+}
+
+function isErrorValue(node: ts.Node): node is ts.Expression {
+  const name = ts.isPropertyAccessExpression(node)
+    ? node.name.text
+    : ts.isIdentifier(node) && !ts.isPropertyAccessExpression(node.parent)
+      ? node.text
+      : null
+  if (name === null) return false
+  const expression = node as ts.Expression
+  return NAMED_LIKE_ERROR.test(name) || isError(expression)
+}
+
+/** A log that would hold an error or its text, wherever it came from. */
+function errorTextLogs(source: string): string[] {
+  const found: string[] = []
+  walk(source, (node) => {
+    // `.catch(console.error)` prints whatever is thrown.
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      node.expression.getText() === 'console' &&
+      !(ts.isCallExpression(node.parent) && node.parent.expression === node)
+    ) {
+      found.push(shown(node))
+      return
+    }
+    if (!ancestorCall(node, /^console\./)) return
+    if (ancestorCall(node, /^errorForLog$/)) return
+    if (ts.isPropertyAccessExpression(node) && ERROR_TEXT.has(node.name.text)) {
+      if (!isNarrowed(node, shown(node.expression))) found.push(shown(node))
+      return
+    }
+    if (
+      isErrorValue(node) &&
+      !isOnlyTested(node) &&
+      !isNarrowed(node, shown(node))
+    ) {
+      found.push(shown(node))
+    }
+  })
+  return found
+}
+
+/** Logged text that is not an error's, and why. */
+const LOGGABLE: Record<string, string> = {}
+
 function sourceFiles(): string[] {
   return readdirSync(SRC, { recursive: true, encoding: 'utf8' })
     .map((file) => file.replaceAll('\\', '/'))
@@ -338,6 +422,16 @@ describe('error text stays out of responses, stored logs and server logs', () =>
     expect(files.length).toBeGreaterThan(60)
     expect(uses(files, caughtLogs)).toEqual([])
   }, 30_000)
+
+  const logged = uses(sourceFiles(), errorTextLogs)
+
+  it('prints no error and no error text in any log', () => {
+    expect(logged.filter((use) => !(use in LOGGABLE))).toEqual([])
+  })
+
+  it('has no log allowance that nothing needs', () => {
+    expect(Object.keys(LOGGABLE).filter((use) => !logged.includes(use))).toEqual([])
+  })
 
   const fromQuery = (use: string) =>
     `async function f() { const { error } = await q()
@@ -398,6 +492,34 @@ describe('error text stays out of responses, stored logs and server logs', () =>
     ],
   ])('catches a log of %s', (_, source) => {
     expect(caughtLogs(source)).not.toEqual([])
+  })
+
+  it.each([
+    ['a database message', fromQuery("console.error('x', error.message)")],
+    ['one of a renamed error', "async function f() { const { error: pauseErr } = await q(); console.warn(pauseErr?.message) }"],
+    ['a message of anything', "function f(result: R) { console.error('x', result.message) }"],
+    ['a whole error', fromCatch("console.error('x', error)")],
+    ['a whole error behind a test', fromCatch("console.error('x', error instanceof Error ? error.message : error)")],
+    ['a whole error behind ??', "function f(syncErr: unknown) { console.error('x', syncErr ?? 'none') }"],
+    ['an error in a template', fromCatch('console.error(`failed: ${error}`)')],
+    ['an error in an object', "function f(err: X) { console.error('x', { err }) }"],
+    ['a rejection reason', "function f(r: R) { console.error('x', r.reason) }"],
+    ['a stack', fromCatch("console.error(error.stack)")],
+    ['a logger passed to catch', 'q().catch(console.error)'],
+  ])('catches a log of %s', (_, source) => {
+    expect(errorTextLogs(source)).not.toEqual([])
+  })
+
+  it('lets a code, a name and a safe line into a log', () => {
+    const source = `async function f() {
+      try { const { error } = await q(); if (error) console.error('x', error.code, error?.code ?? 'none') }
+      catch (error) {
+        console.error('x', errorForLog(error), error instanceof Error ? error.name : typeof error)
+        if (error instanceof AiError) console.error(error.message)
+      }
+    }`
+
+    expect(errorTextLogs(source)).toEqual([])
   })
 
   it('lets through a log code, a safe log and a narrowed message', () => {

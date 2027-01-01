@@ -209,6 +209,24 @@ describe('GET /api/admin/organizations', () => {
     expect(requirePlatformAdmin).toHaveBeenCalledWith()
   })
 
+  it('passes the status and plan filters', async () => {
+    await get('?status=trial&plan=starter')
+
+    expect(listOrganizations).toHaveBeenCalledWith(ADMIN, { status: 'trial', plan: 'starter' })
+  })
+
+  it('answers 422 for a status there is none of', async () => {
+    const actual = await vi.importActual<typeof import('@/lib/admin/organizations')>(
+      '@/lib/admin/organizations',
+    )
+    listOrganizations.mockImplementation(actual.listOrganizations)
+
+    const response = await get('?status=evil')
+
+    expect(response.status).toBe(422)
+    expect(await response.json()).toMatchObject({ code: 'invalid' })
+  })
+
   it('answers 404 to a non-admin and reads nothing', async () => {
     requirePlatformAdmin.mockRejectedValue(new NotFoundError())
 

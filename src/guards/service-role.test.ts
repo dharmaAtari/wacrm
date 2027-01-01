@@ -32,6 +32,8 @@ const APPROVED: Record<string, string> = {
   'lib/auth/platform-admin.ts':
     'Reads only the platform_admins row of the verified caller; no account data (decision 0004).',
 
+  'lib/admin/organization-detail.ts':
+    'Platform admin, one organization by the id in the URL: the caller passed requirePlatformAdmin; reads platform tables and head counts only (decision 0004).',
   'lib/admin/organizations.ts':
     'Platform admin, across accounts on purpose: the caller passed requirePlatformAdmin; reads platform tables and head counts only (decision 0004).',
 

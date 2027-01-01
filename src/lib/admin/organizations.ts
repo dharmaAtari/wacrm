@@ -1,5 +1,5 @@
 // ============================================================
-// Organizations, as a platform admin sees and creates them
+// Organizations, as a platform admin lists and creates them
 // (docs/SAAS_ARCHITECTURE.md 8.1 and 9.1, decision 0004).
 //
 // Server-only. Every caller has passed `requirePlatformAdmin` and hands the
@@ -22,6 +22,10 @@ const STATUSES = {
   slug_taken: 409,
   slug_reserved: 422,
   new_orgs_paused: 409,
+  invalid_transition: 409,
+  account_belongs_to_platform_admin: 409,
+  owner_already_active: 409,
+  not_provisioned: 409,
 } as const
 
 export type OrganizationErrorCode = keyof typeof STATUSES
@@ -50,7 +54,7 @@ export interface CreateOrganizationInput {
 }
 
 // The same rule as the `accounts_slug_format` constraint.
-const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/
+export const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** The request body of `POST /api/admin/organizations`, checked. */
@@ -87,7 +91,7 @@ export function parseCreateOrganization(body: unknown): CreateOrganizationInput 
 }
 
 /** A failed call, by its code only: the text can quote an email address. */
-function failure(what: string, error: { code?: string } | null): Error {
+export function failure(what: string, error: { code?: string } | null): Error {
   const message = `${what} failed: ${error?.code ?? 'no code'}`
   console.error('[admin]', message)
   return new Error(message)
@@ -185,7 +189,7 @@ async function removeNewLogin(db: Client, userId: string): Promise<void> {
   if (deleteError) console.error('[admin] login not deleted:', deleteError.code)
 }
 
-async function sendSetupEmail(db: Client, email: string): Promise<boolean> {
+export async function sendSetupEmail(db: Client, email: string): Promise<boolean> {
   const origin = siteOrigin()
   try {
     const { error } = await db.auth.resetPasswordForEmail(email, {
@@ -267,8 +271,8 @@ export interface OrganizationListItem {
 
 const PAGE_SIZE = 50
 const SEARCH_MAX = 100
-const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+export const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/
+export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 /** The last row of a page, as base64url. Both parts are plain ASCII. */
 function writeCursor(createdAt: string, id: string): string {
@@ -297,12 +301,35 @@ function containsPattern(search: string): string {
   return `"%${like.replace(/[\\"]/g, '\\$&')}%"`
 }
 
+// The values of `account_status_enum`.
+const ACCOUNT_STATUSES = [
+  'created',
+  'pending',
+  'trial',
+  'active',
+  'past_due',
+  'suspended',
+  'cancelled',
+]
+const PLAN_ID_MAX = 100
+
 /** Every organization, newest first. */
 export async function listOrganizations(
   // Not read: asking for it keeps this behind requirePlatformAdmin.
   _admin: PlatformAdmin,
-  { search, cursor }: { search?: string; cursor?: string },
+  {
+    search,
+    cursor,
+    status,
+    plan,
+  }: { search?: string; cursor?: string; status?: string; plan?: string },
 ): Promise<{ items: OrganizationListItem[]; nextCursor: string | null }> {
+  if (status !== undefined && !ACCOUNT_STATUSES.includes(status)) {
+    throw new OrganizationError('invalid', ['status'])
+  }
+  if (plan !== undefined && (!plan || plan.length > PLAN_ID_MAX)) {
+    throw new OrganizationError('invalid', ['plan'])
+  }
   const after = cursor ? readCursor(cursor) : null
   const db = supabaseAdmin()
 
@@ -312,6 +339,8 @@ export async function listOrganizations(
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .limit(PAGE_SIZE + 1)
+  if (status) query = query.eq('status', status)
+  if (plan) query = query.eq('plan_id', plan)
   if (search?.trim()) {
     const pattern = containsPattern(search.trim())
     query = query.or(`name.ilike.${pattern},slug.ilike.${pattern}`)

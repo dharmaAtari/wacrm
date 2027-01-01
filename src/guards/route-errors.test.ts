@@ -28,7 +28,9 @@ const SRC = fileURLToPath(new URL('..', import.meta.url))
 
 /** Helpers whose errors or return values are sent back or stored. */
 const HELPERS = [
+  'lib/admin/organization-detail.ts',
   'lib/admin/organizations.ts',
+  'lib/admin/route-errors.ts',
   'lib/automations/engine.ts',
   'lib/automations/steps-tree.ts',
   'lib/contacts/tag-write.ts',

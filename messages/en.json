@@ -2858,7 +2858,12 @@
         "slugTaken": "This slug is already taken.",
         "slugReserved": "This slug is reserved. Choose another one.",
         "newOrgsPaused": "Creating new organizations is paused.",
-        "emailFailed": "The organization was created, but the setup email could not be sent."
+        "emailFailed": "The organization was created, but the setup email could not be sent.",
+        "invalidTransition": "This status change is not allowed from the current status.",
+        "platformAdminOrganization": "A platform admin's organization cannot be changed here.",
+        "ownerAlreadyActive": "The owner has already signed in.",
+        "notProvisioned": "This organization has not been set up yet.",
+        "resendFailed": "The setup email could not be sent."
       }
     },
     "common": {

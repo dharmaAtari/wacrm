@@ -440,6 +440,28 @@ describe('listOrganizations', () => {
     expect(calls()).toContainEqual(['or', `name.ilike.${pattern},slug.ilike.${pattern}`])
   })
 
+  it('filters by status and plan', async () => {
+    result('accounts', { data: [] })
+
+    await listOrganizations(ADMIN, { status: 'past_due', plan: 'starter' })
+
+    expect(calls()).toContainEqual(['eq', 'status', 'past_due'])
+    expect(calls()).toContainEqual(['eq', 'plan_id', 'starter'])
+  })
+
+  it.each([
+    ['status', { status: 'evil' }],
+    ['status', { status: '' }],
+    ['plan', { plan: '' }],
+    ['plan', { plan: 'a'.repeat(101) }],
+  ])('refuses a bad %s and reads nothing', async (field, filter) => {
+    await expect(listOrganizations(ADMIN, filter)).rejects.toMatchObject({
+      status: 422,
+      fields: [field],
+    })
+    expect(db.queries).toEqual([])
+  })
+
   it('refuses a cursor it did not make', async () => {
     for (const cursor of ['x', Buffer.from('2027,id.neq.1|x').toString('base64url')]) {
       await expect(listOrganizations(ADMIN, { cursor }), cursor).rejects.toMatchObject({

@@ -47,3 +47,6 @@ supabase/.temp/
 # Studio autosaves every SQL editor tab here; it can hold passwords
 supabase/snippets/
 .gstack/
+
+# local login details, never commit
+.cred.md

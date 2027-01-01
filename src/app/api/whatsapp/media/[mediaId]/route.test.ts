@@ -8,6 +8,9 @@ const h = vi.hoisted(() => ({
   rateLimitOk: true,
   contentLength: 3 as number | null,
   openError: null as Error | null,
+  messages: [] as Record<string, string>[],
+  lookupError: null as { code: string } | null,
+  metaCalls: 0,
 }))
 
 vi.mock('next/server', () => ({
@@ -26,6 +29,26 @@ vi.mock('@/lib/supabase/server', () => ({
       getUser: async () => ({ data: { user: h.user }, error: null }),
     },
     from(table: string) {
+      if (table === 'messages') {
+        const filters: [string, string][] = []
+        const query = {
+          select: () => query,
+          eq: (column: string, value: string) => {
+            filters.push([column, value])
+            return query
+          },
+          limit: () => query,
+          maybeSingle: async () => ({
+            data: h.lookupError
+              ? null
+              : (h.messages.find((row) =>
+                  filters.every(([column, value]) => row[column] === value)
+                ) ?? null),
+            error: h.lookupError,
+          }),
+        }
+        return query
+      }
       const chain = {
         select: () => chain,
         eq: () => chain,
@@ -66,11 +89,14 @@ vi.mock('@/lib/rate-limit', () => ({
 }))
 
 vi.mock('@/lib/whatsapp/meta-api', () => ({
-  getMediaUrl: async () => ({
-    url: 'https://lookaside.example/media',
-    mimeType: h.metaMimeType,
-    fileSize: 3,
-  }),
+  getMediaUrl: async () => {
+    h.metaCalls++
+    return {
+      url: 'https://lookaside.example/media',
+      mimeType: h.metaMimeType,
+      fileSize: 3,
+    }
+  },
   openMediaStream: async () => {
     if (h.openError) throw h.openError
     return {
@@ -89,7 +115,18 @@ function call(mediaId = '1234567890') {
   })
 }
 
+function message(mediaId: string, accountId = 'acc-1', sender = 'customer') {
+  return {
+    media_url: `/api/whatsapp/media/${mediaId}`,
+    sender_type: sender,
+    'conversations.account_id': accountId,
+  }
+}
+
 beforeEach(() => {
+  h.messages = [message('1234567890'), message('42')]
+  h.lookupError = null
+  h.metaCalls = 0
   h.user = { id: 'user-1' }
   h.accountId = 'acc-1'
   h.downloadContentType = 'image/jpeg'
@@ -177,5 +214,29 @@ describe('GET /api/whatsapp/media/[mediaId]', () => {
     const res = await call()
     expect(res.status).toBe(500)
     expect(await res.text()).not.toContain('104857600')
+  })
+
+  it.each([
+    ["another account's media id", [message('555', 'acc-2')]],
+    ['an unknown media id', []],
+    // A signed-in agent can insert rows of their own with any media_url
+    // (migration 066), so only what a customer sent proves ownership.
+    ["an id only on an agent's message", [message('555', 'acc-1', 'agent')]],
+  ])('answers 404 without calling Meta for %s', async (_, messages) => {
+    h.messages = messages
+    const res = await call('555')
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'Media not found' })
+    expect(h.metaCalls).toBe(0)
+  })
+
+  it('answers 500 without calling Meta when the lookup fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.lookupError = { code: 'XX000' }
+    const res = await call()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'Failed to fetch media' })
+    expect(h.metaCalls).toBe(0)
+    log.mockRestore()
   })
 })

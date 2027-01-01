@@ -10,6 +10,7 @@ import {
   createApiKey,
   createBusiness,
   createInvitation,
+  insert,
   removeMedia,
   rows,
   seedAutomation,
@@ -37,6 +38,10 @@ let A: Awaited<ReturnType<typeof seedEverything>> & {
 let B: Awaited<ReturnType<typeof seedInbox>> &
   Awaited<ReturnType<typeof seedAutomation>>
 const media: StoredFile[] = []
+// Meta's media ids for a file a customer sent A, and for one that B has only
+// claimed on a message of its own.
+const inboundMediaId = `${Date.now()}1`
+const claimedMediaId = `${Date.now()}2`
 
 beforeAll(async () => {
   a = await createBusiness()
@@ -54,6 +59,18 @@ beforeAll(async () => {
     ...(await seedAutomation(b, 'bravo')),
   }
   await uploadMedia(a, media)
+
+  const inbound = (conversation: string, sender: string, id: string) =>
+    insert('messages', {
+      conversation_id: conversation,
+      sender_type: sender,
+      content_type: 'image',
+      media_url: `/api/whatsapp/media/${id}`,
+      message_id: `wamid.integration-${randomUUID()}`,
+    })
+  await inbound(A.conversation, 'customer', inboundMediaId)
+  await inbound(A.conversation, 'customer', claimedMediaId)
+  await inbound(B.conversation, 'agent', claimedMediaId)
 }, 180_000)
 
 afterAll(async () => {
@@ -576,6 +593,25 @@ const CASES: Case[] = [
     controlStatus: 302,
   },
 
+  // ---- WhatsApp media. A has no WhatsApp connection, so its own request stops
+  // at 400, after the ownership check and before Meta.
+  {
+    route: 'whatsapp/media/[mediaId]',
+    method: 'GET',
+    label: 'a file a customer sent A',
+    ...both(() => ({ path: `/api/whatsapp/media/${inboundMediaId}` })),
+    record: async () => null,
+    controlStatus: 400,
+  },
+  {
+    route: 'whatsapp/media/[mediaId]',
+    method: 'GET',
+    label: "A's id on a message B wrote itself",
+    ...both(() => ({ path: `/api/whatsapp/media/${claimedMediaId}` })),
+    record: async () => null,
+    controlStatus: 400,
+  },
+
   // ---- the account itself; the member's removal comes last
   {
     route: 'account/api-keys/[id]',
@@ -694,8 +730,6 @@ const SKIP: Record<string, string> = {
     'The token is a secret given to the person invited, not a record id.',
   'invitations/[token]/redeem POST':
     'The token is a secret given to the person invited, not a record id.',
-  'whatsapp/media/[mediaId] GET':
-    "Meta's media id, not a record of ours; any call reaches Meta.",
 }
 
 /** Lists, with their filters that name a record. */

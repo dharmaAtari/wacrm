@@ -41,6 +41,30 @@ export async function GET(
       )
     }
 
+    // Meta's media ids are not ours, so a token that happens to reach another
+    // business's file would fetch it. Only a message a customer sent to this
+    // account proves ownership: the webhook alone writes those rows, while a
+    // signed-in agent can insert their own with any media_url (migration 066).
+    const { data: owned, error: ownedError } = await supabase
+      .from('messages')
+      .select('id, conversations!inner(account_id)')
+      .eq('media_url', `/api/whatsapp/media/${mediaId}`)
+      .eq('sender_type', 'customer')
+      .eq('conversations.account_id', accountId)
+      .limit(1)
+      .maybeSingle()
+
+    if (ownedError) {
+      console.error('Error in WhatsApp media GET: ownership lookup', ownedError.code)
+      return NextResponse.json(
+        { error: t('media.fetchFailed') },
+        { status: 500 }
+      )
+    }
+    if (!owned) {
+      return NextResponse.json({ error: t('media.notFound') }, { status: 404 })
+    }
+
     // Fetch and decrypt WhatsApp config
     const { data: config, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')

@@ -240,7 +240,7 @@ export async function POST(request: Request) {
     )
 
     if (saveErr) {
-      console.error('[templates/submit] local save failed:', saveErr.message)
+      console.error('[templates/submit] local save failed:', saveErr.code)
       // The submit succeeded on Meta's side but we failed to persist
       // locally. That's a data-drift state — surface the meta_template_id
       // so the user can recover via "Sync from Meta".

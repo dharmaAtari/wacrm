@@ -20,6 +20,36 @@ const ti = getT('Validation.interactive')
 
 const META_API_BASE = metaApiBase()
 
+/** Deadline for a send or any other JSON call. */
+export const META_REQUEST_TIMEOUT_MS = 30_000
+/** Deadline for moving the bytes of a file, up or down. */
+const META_MEDIA_TIMEOUT_MS = 120_000
+
+const tSend = getT('LibErrors.send')
+
+/** Turn an expired deadline into a {@link MetaTimeoutError}. */
+async function untilDeadline<T>(work: Promise<T>, timeoutKey = 'timedOut'): Promise<T> {
+  try {
+    return await work
+  } catch (error) {
+    if ((error as { name?: unknown } | null)?.name !== 'TimeoutError') throw error
+    throw new MetaTimeoutError(tSend(timeoutKey))
+  }
+}
+
+/** `fetch` to Meta. No request to Meta is made without a deadline. */
+function metaFetch(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs: number = META_REQUEST_TIMEOUT_MS,
+  timeoutKey?: string,
+): Promise<Response> {
+  return untilDeadline(
+    fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }),
+    timeoutKey,
+  )
+}
+
 export interface MetaSendResult {
   messageId: string
 }
@@ -147,7 +177,7 @@ export async function verifyPhoneNumber(
 ): Promise<MetaPhoneInfo> {
   const { phoneNumberId, accessToken } = args
   const url = `${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating`
-  const response = await fetch(url, {
+  const response = await metaFetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
   if (!response.ok) {
@@ -209,8 +239,8 @@ export async function getPhoneNumberHealth(
   const { phoneNumberId, accessToken } = args
   const headers = { Authorization: `Bearer ${accessToken}` }
   const [response, limitResponse] = await Promise.all([
-    fetch(`${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,quality_rating`, { headers }),
-    fetch(`${META_API_BASE}/${phoneNumberId}?fields=whatsapp_business_manager_messaging_limit`, { headers }).catch(
+    metaFetch(`${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,quality_rating`, { headers }),
+    metaFetch(`${META_API_BASE}/${phoneNumberId}?fields=whatsapp_business_manager_messaging_limit`, { headers }).catch(
       () => null
     ),
   ])
@@ -290,7 +320,7 @@ export async function registerPhoneNumber(
 ): Promise<RegisterPhoneNumberResult> {
   const { phoneNumberId, accessToken, pin } = args
   const url = `${META_API_BASE}/${phoneNumberId}/register`
-  const response = await fetch(url, {
+  const response = await metaFetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -328,7 +358,7 @@ export async function subscribeWabaToApp(
 ): Promise<void> {
   const { wabaId, accessToken } = args
   const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
-  const response = await fetch(url, {
+  const response = await metaFetch(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -366,7 +396,7 @@ export async function listWabaPhoneNumbers(
   let url: string | undefined =
     `${META_API_BASE}/${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name&limit=100`
   for (let page = 0; url && page < 5; page++) {
-    const response = await fetch(url, {
+    const response = await metaFetch(url, {
       headers: { Authorization: `Bearer ${accessToken}` },
     })
     if (!response.ok) {
@@ -405,7 +435,7 @@ export async function getSubscribedApps(
 ): Promise<SubscribedApp[]> {
   const { wabaId, accessToken } = args
   const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
-  const response = await fetch(url, {
+  const response = await metaFetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
   if (!response.ok) {
@@ -444,14 +474,14 @@ async function postToMessagesEndpoint(
   body: Record<string, unknown>,
 ): Promise<Response> {
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
+  const response = await metaFetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(body),
-  })
+  }, META_REQUEST_TIMEOUT_MS, 'deliveryUnknown')
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`, accessToken)
   }
@@ -482,7 +512,11 @@ async function postMessage(args: PostMessageArgs): Promise<MetaSendResult> {
   if (contextMessageId) body.context = { message_id: contextMessageId }
   args.onRequest?.()
   const response = await postToMessagesEndpoint(phoneNumberId, accessToken, body)
-  const data = await response.json()
+  // The deadline also covers the body, and by now the message is sent.
+  const data = await untilDeadline<{ messages: { id: string }[] }>(
+    response.json(),
+    'deliveryUnknown',
+  )
   return { messageId: data.messages[0].id }
 }
 
@@ -728,7 +762,7 @@ export async function uploadResumableMedia(
     file_type: mimeType,
     access_token: accessToken,
   })
-  const startRes = await fetch(
+  const startRes = await metaFetch(
     `${META_API_BASE}/${appId}/uploads?${startParams.toString()}`,
     { method: 'POST' },
   )
@@ -742,7 +776,7 @@ export async function uploadResumableMedia(
 
   // Step 2 — upload the bytes. Note the `OAuth` auth scheme (not Bearer)
   // and the file_offset header, both required by this endpoint.
-  const uploadRes = await fetch(`${META_API_BASE}/${startData.id}`, {
+  const uploadRes = await metaFetch(`${META_API_BASE}/${startData.id}`, {
     method: 'POST',
     headers: {
       Authorization: `OAuth ${accessToken}`,
@@ -751,7 +785,7 @@ export async function uploadResumableMedia(
     // Uint8Array is a valid BodyInit at runtime; cast around the
     // lib.dom ArrayBufferLike-vs-ArrayBuffer generic mismatch.
     body: bytes as unknown as BodyInit,
-  })
+  }, META_MEDIA_TIMEOUT_MS)
   if (!uploadRes.ok) {
     await throwMetaError(uploadRes, `Resumable upload failed: ${uploadRes.status}`, accessToken)
   }
@@ -767,7 +801,7 @@ export async function uploadResumableMedia(
 // ============================================================
 
 import type { MetaTemplateSubmitPayload } from './template-components'
-import { UserFacingError, redactSecret } from '@/lib/errors'
+import { MetaTimeoutError, UserFacingError, redactSecret } from '@/lib/errors'
 
 export interface SubmitMessageTemplateArgs {
   wabaId: string
@@ -799,7 +833,7 @@ export async function submitMessageTemplate(
 ): Promise<SubmitMessageTemplateResult> {
   const { wabaId, accessToken, payload } = args
   const url = `${META_API_BASE}/${wabaId}/message_templates`
-  const response = await fetch(url, {
+  const response = await metaFetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -851,7 +885,7 @@ export async function editMessageTemplate(
   const { metaTemplateId, accessToken, components, category } = args
   const body: Record<string, unknown> = { components }
   if (category) body.category = category
-  const response = await fetch(`${META_API_BASE}/${metaTemplateId}`, {
+  const response = await metaFetch(`${META_API_BASE}/${metaTemplateId}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -890,7 +924,7 @@ export async function deleteMessageTemplate(
   const params = new URLSearchParams({ name })
   if (metaTemplateId) params.set('hsm_id', metaTemplateId)
   const url = `${META_API_BASE}/${wabaId}/message_templates?${params.toString()}`
-  const response = await fetch(url, {
+  const response = await metaFetch(url, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -1252,7 +1286,7 @@ export async function getMediaUrl(
 ): Promise<{ url: string; mimeType: string; fileSize: number | null }> {
   const { mediaId, accessToken } = args
   if (!isMetaMediaId(mediaId)) throw new UserFacingError('Invalid Meta media id')
-  const response = await fetch(`${META_API_BASE}/${mediaId}`, {
+  const response = await metaFetch(`${META_API_BASE}/${mediaId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
   if (!response.ok) {
@@ -1277,7 +1311,6 @@ export interface DownloadMediaArgs {
 }
 
 export const META_MEDIA_MAX_BYTES = 100 * 1024 * 1024
-const META_MEDIA_TIMEOUT_MS = 60_000
 const META_MEDIA_STREAM_TIMEOUT_MS = 10 * 60_000
 const META_MEDIA_MAX_REDIRECTS = 3
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])

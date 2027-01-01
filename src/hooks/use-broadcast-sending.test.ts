@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { usageBody } from '@/lib/account-state/usage.test-helper'
+import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry'
 
 // There is no DOM here: React's state and the auth context are stubbed so the
 // hook can be called as a plain function.
@@ -267,5 +268,70 @@ describe('the broadcast wizard and the chosen header media', () => {
     ['nothing chosen', 'image', '   '],
   ])('saves nothing for %s', async (_name, type, chosen) => {
     expect(await saved(type, chosen)).toBeUndefined()
+  })
+})
+
+describe('the broadcast wizard and what it stores as a recipient error', () => {
+  const stored = () =>
+    new Set(recipientUpdates().map((w) => (w.values as { error_message: string }).error_message))
+
+  const answer = (send: () => Promise<Response>) => {
+    vi.stubGlobal('fetch', async (url: string) =>
+      url === '/api/account/usage' ? new Response(JSON.stringify(usageBody())) : send(),
+    )
+  }
+
+  beforeEach(() => {
+    h.contacts = h.contacts.slice(0, 2)
+  })
+
+  it('keeps the server result for a send that timed out', async () => {
+    answer(async () =>
+      new Response(
+        JSON.stringify({
+          results: h.contacts.map((c) => ({
+            phone: c.phone,
+            status: 'failed',
+            error: UNKNOWN_DELIVERY_ERROR,
+          })),
+        }),
+      ),
+    )
+
+    await run()
+
+    expect(stored()).toEqual(new Set([UNKNOWN_DELIVERY_ERROR]))
+  })
+
+  it.each([
+    ['the connection drops', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a gateway times out', async () => new Response('<html>504</html>', { status: 504 })],
+    ['the server fails', async () => Response.json({ error: 'x' }, { status: 500 })],
+  ])('records unknown delivery when %s', async (_name, send) => {
+    answer(send as () => Promise<Response>)
+
+    await run()
+
+    expect(recipientUpdates()).toHaveLength(2)
+    expect(stored()).toEqual(new Set([UNKNOWN_DELIVERY_ERROR]))
+  })
+
+  it("keeps the server's own message when it refused the batch", async () => {
+    answer(async () => Response.json({ error: 'WhatsApp not configured.' }, { status: 400 }))
+
+    await run()
+
+    expect(stored()).toEqual(new Set(['WhatsApp not configured.']))
+  })
+
+  it('stores no raw error text', async () => {
+    h.sendStatus = []
+    answer(async () => Response.json({}, { status: 200 }))
+    const results = { get results(): never { throw new Error('raw database text') } }
+    answer(async () => ({ ok: true, status: 200, json: async () => results }) as never)
+
+    await run()
+
+    expect(stored()).toEqual(new Set(['Unknown error']))
   })
 })

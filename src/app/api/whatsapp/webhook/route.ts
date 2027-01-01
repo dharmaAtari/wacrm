@@ -325,117 +325,138 @@ async function processWebhook(
 ) {
   if (!body.entry) return
 
+  // Each item is on its own: one that throws is logged and the rest of
+  // the batch, which may belong to other accounts, is still processed.
   for (const entry of body.entry) {
-    for (const change of entry.changes) {
-      // Template-lifecycle events (status / quality / components
-      // updates from Meta) come in on a different change.field and
-      // have a different value shape — route them through the
-      // dedicated handler. Skip the messaging branches below so we
-      // don't try to read message-shaped fields off a template event.
-      if (isTemplateWebhookField(change.field)) {
-        await handleTemplateWebhookChange(
-          {
-            field: change.field,
-            value: change.value as unknown,
-            wabaId: entry.id,
-            signer,
-          },
-          supabaseAdmin(),
-        )
-        continue
+    await isolated('entry', async () => {
+      for (const change of entry.changes) {
+        await isolated('change', () => processChange(entry.id, change, signer))
       }
+    })
+  }
+}
 
-      const value = change.value
+/** Run one item of a batch. The log gets an error code, never its text. */
+async function isolated(item: string, work: () => Promise<unknown>) {
+  try {
+    await work()
+  } catch (error) {
+    console.error(`[webhook] ${item} failed:`, errorForLog(error))
+  }
+}
 
-      // Handle status updates
-      if (value.statuses) {
-        const statusAccountId = await resolveAccountForPhoneNumber(
-          value.metadata?.phone_number_id,
-          signer
-        )
-        for (const status of value.statuses) {
-          await handleStatusUpdate(status, statusAccountId)
-        }
-      }
+async function processChange(
+  wabaId: string,
+  change: WhatsAppWebhookEntry['changes'][number],
+  signer: WebhookSigner
+) {
+  // Template-lifecycle events (status / quality / components
+  // updates from Meta) come in on a different change.field and
+  // have a different value shape — route them through the
+  // dedicated handler. Skip the messaging branches below so we
+  // don't try to read message-shaped fields off a template event.
+  if (isTemplateWebhookField(change.field)) {
+    await handleTemplateWebhookChange(
+      {
+        field: change.field,
+        value: change.value as unknown,
+        wabaId,
+        signer,
+      },
+      supabaseAdmin(),
+    )
+    return
+  }
 
-      // Handle incoming messages
-      if (!value.messages || !value.contacts) continue
+  const value = change.value
 
-      const phoneNumberId = value.metadata.phone_number_id
-
-      // Find user's config by phone_number_id. `.single()` returns
-      // PGRST116 for both 0 rows AND ≥2 rows — distinguish them so
-      // operators see the real cause in logs. ≥2 rows shouldn't happen
-      // post-migration 013 (UNIQUE constraint), but a row created
-      // before the constraint, or a race, would still surface here.
-      const { data: configRows, error: configError } = await supabaseAdmin()
-        .from('whatsapp_config')
-        .select('*')
-        .eq('phone_number_id', phoneNumberId)
-
-      if (configError) {
-        console.error(
-          'Error fetching whatsapp_config for phone_number_id:',
-          phoneNumberId,
-          configError?.code
-        )
-        continue
-      }
-
-      if (!configRows || configRows.length === 0) {
-        console.error('No config found for phone_number_id:', phoneNumberId)
-        continue
-      }
-
-      if (configRows.length > 1) {
-        console.error(
-          `Multiple configs (${configRows.length}) found for phone_number_id:`,
-          phoneNumberId,
-          '— inbound message dropped. Resolve duplicates so each number maps to a single account.',
-          'Account owners:',
-          configRows.map((r: { account_id: string; user_id: string }) => `${r.account_id} (admin ${r.user_id})`)
-        )
-        continue
-      }
-
-      const config = configRows[0]
-      if (!(await isSignedByAccountApp(supabaseAdmin(), config, signer))) continue
-
-      // A cancelled account stores nothing. Any other account that may
-      // not write, or whose status cannot be loaded, keeps its incoming
-      // messages but nothing acts on them.
-      const account = await loadAccountState(supabaseAdmin(), config.account_id)
-      if (account.status === 'cancelled') continue
-
-      if (!config.registered_at) {
-        await markRegisteredFromInbound(supabaseAdmin(), config.id)
-      }
-
-      const decryptedAccessToken = decrypt(config.access_token)
-
-      for (let i = 0; i < value.messages.length; i++) {
-        const message = value.messages[i]
-        const contact = value.contacts[i] || value.contacts[0]
-
-        await processMessage(
-          message,
-          contact,
-          // Tenancy — drives every contact / conversation lookup
-          // and the engines' active-row dispatch.
-          config.account_id,
-          // Audit / sender-of-record — used as the user_id on row
-          // inserts that need it for NOT NULL FK compliance. Always
-          // the admin who saved the WhatsApp config.
-          config.user_id,
-          decryptedAccessToken,
-          // Default ON: the column is NOT NULL DEFAULT TRUE, but a row
-          // read before migration 039 lands would have it undefined,
-          // and losing attachments is the failure mode worth avoiding.
-          config.mirror_inbound_media !== false,
-          account.writable
-        )
-      }
+  // Handle status updates
+  if (value.statuses) {
+    const statusAccountId = await resolveAccountForPhoneNumber(
+      value.metadata?.phone_number_id,
+      signer
+    )
+    for (const status of value.statuses) {
+      await isolated('status', () => handleStatusUpdate(status, statusAccountId))
     }
+  }
+
+  // Handle incoming messages
+  if (!value.messages || !value.contacts) return
+
+  const phoneNumberId = value.metadata.phone_number_id
+
+  // Find user's config by phone_number_id. `.single()` returns
+  // PGRST116 for both 0 rows AND ≥2 rows — distinguish them so
+  // operators see the real cause in logs. ≥2 rows shouldn't happen
+  // post-migration 013 (UNIQUE constraint), but a row created
+  // before the constraint, or a race, would still surface here.
+  const { data: configRows, error: configError } = await supabaseAdmin()
+    .from('whatsapp_config')
+    .select('*')
+    .eq('phone_number_id', phoneNumberId)
+
+  if (configError) {
+    console.error(
+      'Error fetching whatsapp_config for phone_number_id:',
+      phoneNumberId,
+      configError?.code
+    )
+    return
+  }
+
+  if (!configRows || configRows.length === 0) {
+    console.error('No config found for phone_number_id:', phoneNumberId)
+    return
+  }
+
+  if (configRows.length > 1) {
+    console.error(
+      `Multiple configs (${configRows.length}) found for phone_number_id:`,
+      phoneNumberId,
+      '— inbound message dropped. Resolve duplicates so each number maps to a single account.',
+      'Account owners:',
+      configRows.map((r: { account_id: string; user_id: string }) => `${r.account_id} (admin ${r.user_id})`)
+    )
+    return
+  }
+
+  const config = configRows[0]
+  if (!(await isSignedByAccountApp(supabaseAdmin(), config, signer))) return
+
+  // A cancelled account stores nothing. Any other account that may
+  // not write, or whose status cannot be loaded, keeps its incoming
+  // messages but nothing acts on them.
+  const account = await loadAccountState(supabaseAdmin(), config.account_id)
+  if (account.status === 'cancelled') return
+
+  if (!config.registered_at) {
+    await markRegisteredFromInbound(supabaseAdmin(), config.id)
+  }
+
+  const decryptedAccessToken = decrypt(config.access_token)
+
+  const contacts = value.contacts
+  for (const [i, message] of value.messages.entries()) {
+    const contact = contacts[i] || contacts[0]
+
+    await isolated('message', () => processMessage(
+      message,
+      contact,
+      // Tenancy — drives every contact / conversation lookup
+      // and the engines' active-row dispatch.
+      config.account_id,
+      // Audit / sender-of-record — used as the user_id on row
+      // inserts that need it for NOT NULL FK compliance. Always
+      // the admin who saved the WhatsApp config.
+      config.user_id,
+      decryptedAccessToken,
+      // Default ON: the column is NOT NULL DEFAULT TRUE, but a row
+      // read before migration 039 lands would have it undefined,
+      // and losing attachments is the failure mode worth avoiding.
+      config.mirror_inbound_media !== false,
+      account.writable
+    ))
   }
 }
 

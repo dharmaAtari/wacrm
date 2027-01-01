@@ -27,6 +27,8 @@ const TEMPLATE = {
 }
 
 let templateRow: Record<string, unknown> = TEMPLATE
+/** Makes the local update or delete fail. */
+let writeError: { code: string; message: string } | null = null
 
 /** Local writes the route managed to land. */
 const templateUpdates: Record<string, unknown>[] = []
@@ -63,18 +65,22 @@ function makeSupabaseMock() {
 
     const b: Record<string, unknown> = {}
     const chain = () => b
+    let wrote = false
     for (const m of ['select', 'eq', 'in', 'order', 'limit']) b[m] = vi.fn(chain)
     b.update = vi.fn((patch: Record<string, unknown>) => {
+      wrote = true
       if (table === 'message_templates') templateUpdates.push(patch)
       return b
     })
     b.delete = vi.fn(() => {
+      wrote = true
       if (table === 'message_templates') templateDeletes += 1
       return b
     })
-    b.single = vi.fn(async () => result())
+    const outcome = () => (wrote && writeError ? { data: null, error: writeError } : result())
+    b.single = vi.fn(async () => outcome())
     b.maybeSingle = vi.fn(async () => result())
-    b.then = (resolve: (v: unknown) => unknown) => resolve(result())
+    b.then = (resolve: (v: unknown) => unknown) => resolve(outcome())
     return b
   }
 
@@ -141,6 +147,7 @@ beforeEach(() => {
   templateDeletes = 0
   callerRole = 'admin'
   templateRow = TEMPLATE
+  writeError = null
   supabaseMock = makeSupabaseMock()
   meta.editMessageTemplate.mockClear()
   meta.deleteMessageTemplate.mockClear()
@@ -242,5 +249,23 @@ describe('an unexpected failure', () => {
 
     expect(response.status).toBe(500)
     expect(await response.text()).not.toContain('internal detail')
+  })
+})
+
+describe('a failed local write', () => {
+  it.each([
+    ['edit', () => patchTemplate()],
+    ['delete', () => DELETE(new Request('http://localhost/t'), { params })],
+  ])('logs only the code of a failed %s', async (_name, run) => {
+    writeError = { code: '23502', message: 'Failing row contains (secret body)' }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await run()
+
+    const logged = log.mock.calls.flat().join(' ')
+    log.mockRestore()
+    expect(res.status).toBe(500)
+    expect(logged).toContain('23502')
+    expect(logged).not.toContain('secret body')
   })
 })

@@ -27,7 +27,8 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
-import { errorForLog, publicErrorText } from '@/lib/errors'
+import { errorForLog, MetaTimeoutError, publicErrorText } from '@/lib/errors'
+import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry'
 
 const t = getT('Api')
 
@@ -273,6 +274,11 @@ export async function POST(request: Request) {
           break
         } catch (error) {
           lastFailure = errorForLog(error)
+          // Never resent: the customer may already have it.
+          if (error instanceof MetaTimeoutError) {
+            lastError = UNKNOWN_DELIVERY_ERROR
+            break
+          }
           const errorMessage = publicErrorText(error, t('common.unknownError'))
           if (!isRecipientNotAllowedError(errorMessage)) {
             lastError = errorMessage

@@ -5,6 +5,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account'
 import { metaApiBase } from '@/lib/whatsapp/meta-version'
+import { META_REQUEST_TIMEOUT_MS } from '@/lib/whatsapp/meta-api'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import type { TemplateButton, TemplateSampleValues } from '@/types'
 import {
@@ -155,6 +156,7 @@ export async function POST() {
       pageCount++
       const metaRes: Response = await fetch(nextUrl, {
         headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(META_REQUEST_TIMEOUT_MS),
       })
 
       if (!metaRes.ok) {

@@ -36,3 +36,30 @@ export function batchRetryDelayMs(
   if (!Number.isFinite(seconds) || seconds <= 0) return DEFAULT_RETRY_MS;
   return Math.min(seconds * 1_000, MAX_RETRY_MS);
 }
+
+/**
+ * Stored in `broadcast_recipients.error_message` when a send may or may not
+ * have reached the customer. No retry or resume picks such a row, and the
+ * screen shows a translated sentence instead of this value.
+ */
+export const UNKNOWN_DELIVERY_ERROR = 'delivery_unknown';
+
+/** True for a recipient that "Retry failed" may message again. */
+export function isRetryableRecipient(recipient: {
+  status: string;
+  error_message?: string | null;
+}): boolean {
+  return (
+    recipient.status === 'failed' &&
+    recipient.error_message !== UNKNOWN_DELIVERY_ERROR
+  );
+}
+
+/** The error to show or export for a recipient; null when there is none. */
+export function recipientErrorText(
+  errorMessage: string | null | undefined,
+  unknownDeliveryText: string,
+): string | null {
+  if (errorMessage === UNKNOWN_DELIVERY_ERROR) return unknownDeliveryText;
+  return errorMessage ?? null;
+}

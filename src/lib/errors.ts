@@ -12,6 +12,17 @@ export class UserFacingError extends Error {
   }
 }
 
+/**
+ * Meta did not answer in time. The request may still have been carried out,
+ * so a send that ends this way is of unknown delivery, not failed.
+ */
+export class MetaTimeoutError extends UserFacingError {
+  constructor(message: string) {
+    super(message)
+    this.name = 'MetaTimeoutError'
+  }
+}
+
 /** The error's message when it was written for the user, else `fallback`. */
 export function publicErrorText(error: unknown, fallback: string): string {
   return error instanceof UserFacingError ? error.message : fallback

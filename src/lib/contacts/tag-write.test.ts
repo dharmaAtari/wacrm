@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { addContactTagIfAbsent, removeContactTag } from './tag-write';
@@ -8,6 +8,7 @@ interface FakeOptions {
   tag?: { id: string } | null;
   insertData?: { id: string } | null;
   insertError?: { code?: string; message: string } | null;
+  deleteError?: { code?: string; message: string } | null;
 }
 
 function fakeDb(options: FakeOptions = {}): SupabaseClient {
@@ -26,8 +27,15 @@ function fakeDb(options: FakeOptions = {}): SupabaseClient {
           state.operation = 'insert';
           return builder;
         },
+        delete() {
+          state.operation = 'delete';
+          return builder;
+        },
         eq() {
           return builder;
+        },
+        then(resolve: (r: unknown) => unknown) {
+          return resolve({ error: options.deleteError ?? null });
         },
         maybeSingle() {
           if (table === 'contacts')
@@ -125,3 +133,21 @@ describe('a failed tag write', () => {
     expect((error as Error).message).not.toContain('secret_table')
   })
 })
+
+describe('tag writes and the log', () => {
+  const failure = { code: '23502', message: 'Failing row contains (secret value)' };
+
+  it.each([
+    ['add', () => addContactTagIfAbsent(fakeDb({ insertError: failure }), input)],
+    ['remove', () => removeContactTag(fakeDb({ deleteError: failure }), input)],
+  ])('logs only the code of a failed %s', async (_name, write) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(write()).rejects.toThrow();
+
+    const logged = log.mock.calls.flat().join(' ');
+    log.mockRestore();
+    expect(logged).toContain('23502');
+    expect(logged).not.toContain('secret value');
+  });
+});

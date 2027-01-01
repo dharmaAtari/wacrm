@@ -951,6 +951,7 @@
       "unknown": "Unknown"
     },
     "detail": {
+      "deliveryUnknown": "Delivery unknown: WhatsApp did not answer in time. The message may have been delivered.",
       "backToBroadcasts": "Back to Broadcasts",
       "notFound": "Broadcast not found",
       "template": "Template: {name}",
@@ -2714,6 +2715,8 @@
     },
     "rateLimitExceeded": "Rate limit exceeded",
     "send": {
+      "timedOut": "WhatsApp did not answer in time.",
+      "deliveryUnknown": "WhatsApp did not answer in time. The message may have been delivered, so check before sending it again.",
       "contactNotFound": "contact not found for this account",
       "noWhatsAppAddress": "contact has no usable WhatsApp address (phone: {phone})",
       "none": "none",

@@ -75,6 +75,7 @@ function db(headerMediaUrl: string | null): SupabaseClient {
         eq: () => b,
         in: () => b,
         order: () => b,
+        or: () => b,
         range: () => b,
         update: (row: Record<string, unknown>) => (updates.push(row), b),
         // Only the columns asked for come back.

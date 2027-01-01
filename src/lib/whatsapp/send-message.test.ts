@@ -613,6 +613,20 @@ describe('sendMessageToConversation — what a failure may say', () => {
     expect(((await send()) as Error).message).toContain('Template is paused');
   });
 
+  it('tells the user a send that timed out may have been delivered', async () => {
+    const { sendTextMessage } = await import('@/lib/whatsapp/meta-api');
+    const { MetaTimeoutError } = await import('@/lib/errors');
+    vi.mocked(sendTextMessage).mockRejectedValueOnce(new MetaTimeoutError('slow'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const error = (await send()) as Error & { code: string; status: number };
+
+    log.mockRestore();
+    expect(error.code).toBe('meta_timeout');
+    expect(error.status).toBe(504);
+    expect(error.message).toContain('may have been delivered');
+  });
+
   it('logs only the code of a failed save', async () => {
     messageSaveError = 'Failing row contains (hello, secret customer text)';
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});

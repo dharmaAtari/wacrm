@@ -22,6 +22,7 @@ import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { BroadcastError, type BroadcastPlan } from '@/lib/whatsapp/broadcast-core';
 import { DELIVERY_LOCK_STALE_MS } from '@/lib/whatsapp/broadcast-delivery-lease';
 import { chunk } from '@/lib/supabase/paged-query';
+import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
@@ -223,6 +224,8 @@ export async function planBroadcastResume(
       .select('id, template_params, contact:contacts(phone)', { count: 'exact' })
       .eq('broadcast_id', broadcastId)
       .in('status', statuses)
+      // No scope resends a message the customer may already have.
+      .or(`error_message.is.null,error_message.neq.${UNKNOWN_DELIVERY_ERROR}`)
       // Oldest first, so repeated capped passes chew through the backlog
       // in a stable order instead of re-picking the same slice.
       .order('created_at', { ascending: true })

@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/use-auth';
 import {
   BATCH_SEND_ATTEMPTS,
   batchRetryDelayMs,
+  UNKNOWN_DELIVERY_ERROR,
 } from '@/lib/broadcast-retry';
 import {
   fetchTaggedContactIds,
@@ -133,6 +134,9 @@ function quotaCheck() {
     );
   };
 }
+
+/** The send route refused a batch; the message is its answer to the user. */
+class BatchRefused extends Error {}
 
 interface BroadcastApiResult {
   phone: string;
@@ -536,6 +540,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           break;
         }
 
+        let mayHaveSent = false;
         try {
           // Send the batch, waiting out a 429 rather than writing the
           // whole batch off as failed. Only 429 is replayed — see
@@ -546,6 +551,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             results?: BroadcastApiResult[];
           } = {};
           for (let attempt = 1; ; attempt++) {
+            // Until an answer below 500 is read, the server may have sent.
+            mayHaveSent = true;
             const res = await fetch('/api/whatsapp/broadcast', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -557,6 +564,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             });
 
             data = await res.json();
+            mayHaveSent = res.status >= 500;
             if (res.ok) break;
 
             // Over the plan's quota: no later batch will fit either. Nothing
@@ -577,7 +585,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
                 ? batchRetryDelayMs(res.status, res.headers.get('Retry-After'))
                 : null;
             if (retryIn === null) {
-              throw new Error(data.error || t('apiRequestFailed'));
+              throw new BatchRefused(data.error || t('apiRequestFailed'));
             }
             await sleep(retryIn);
             await keepDeliveryLease();
@@ -632,13 +640,20 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             interruption = err.interruption;
             break;
           }
+          // Only text written for the user is stored: it is shown and
+          // exported, and a raw error can quote what it was working on.
+          const errorMessage = mayHaveSent
+            ? UNKNOWN_DELIVERY_ERROR
+            : err instanceof BatchRefused
+              ? err.message
+              : t('unknownError');
           for (const recipient of batch) {
             failedCount++;
             await supabase
               .from('broadcast_recipients')
               .update({
                 status: 'failed',
-                error_message: err instanceof Error ? err.message : t('unknownError'),
+                error_message: errorMessage,
               })
               .eq('id', recipient.id);
           }

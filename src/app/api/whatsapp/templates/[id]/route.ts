@@ -210,7 +210,7 @@ export async function PATCH(request: Request, context: TemplateIdContext) {
       .single()
 
     if (updErr) {
-      console.error('[templates] local save of an edit failed:', updErr.message)
+      console.error('[templates] local save of an edit failed:', updErr.code)
       return NextResponse.json(
         {
           error: t('templates.editedSaveFailed'),
@@ -290,7 +290,7 @@ export async function DELETE(_request: Request, context: TemplateIdContext) {
       .eq('id', id)
       .eq('account_id', accountId)
     if (delErr) {
-      console.error('[templates] local delete failed:', delErr.message)
+      console.error('[templates] local delete failed:', delErr.code)
       return NextResponse.json(
         {
           error: t('templates.deletedLocalFailed'),

@@ -49,7 +49,7 @@ import {
   templateContentText,
   templateHeaderMediaUrl,
 } from '@/lib/whatsapp/template-body';
-import { UserFacingError, errorForLog, publicErrorText } from '@/lib/errors'
+import { UserFacingError, errorForLog, publicErrorText, MetaTimeoutError } from '@/lib/errors'
 import { getT } from '@/lib/i18n/translate'
 
 const tSend = getT('LibErrors.send');
@@ -449,6 +449,10 @@ export async function sendMessageToConversation(
       '[send-message] Meta send failed for all variants:',
       errorForLog(err)
     );
+    // Not a failure: the customer may have the message.
+    if (err instanceof MetaTimeoutError) {
+      throw new SendMessageError('meta_timeout', tSend('deliveryUnknown'), 504);
+    }
     const message = publicErrorText(err, tSend('requestFailed'));
     throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502);
   }

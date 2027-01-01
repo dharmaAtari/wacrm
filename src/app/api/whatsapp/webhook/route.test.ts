@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // The service-role client refuses to start without these. Dummy values:
 // `@supabase/supabase-js` is mocked below.
@@ -56,6 +56,7 @@ const h = vi.hoisted(() => ({
     broadcastRecipient: null as { id: string; status: string } | null,
     /** Patches applied to that broadcast_recipients row. */
     recipientUpdates: [] as Record<string, unknown>[],
+    signatureInvalid: false,
   },
 }))
 
@@ -309,7 +310,8 @@ vi.mock('@/lib/contacts/dedupe', () => ({
 }))
 
 vi.mock('@/lib/whatsapp/webhook-signature', () => ({
-  verifyMetaWebhookSignature: () => ({ secret: 'app-secret', hasOtherApps: false }),
+  verifyMetaWebhookSignature: () =>
+    h.state.signatureInvalid ? null : { secret: 'app-secret', hasOtherApps: false },
 }))
 vi.mock('@/lib/whatsapp/template-webhook', () => ({
   isTemplateWebhookField: (field: string) =>
@@ -443,6 +445,7 @@ beforeEach(() => {
   h.state.configUpdates = []
   h.state.broadcastRecipient = null
   h.state.recipientUpdates = []
+  h.state.signatureInvalid = false
   mockFindExistingContact.mockResolvedValue({
     id: 'contact-1',
     name: 'Ada',
@@ -1488,5 +1491,103 @@ describe('inbound webhook: contact limit', () => {
     expect(h.state.contactInserts).toHaveLength(1)
     expect(h.state.contactInserts[0]).toMatchObject({ created_via: 'inbound' })
     expect(h.state.upsertCalls).toHaveLength(1)
+  })
+})
+
+describe('inbound webhook: one bad item does not drop the batch', () => {
+  const change = (value: Record<string, unknown>) => ({
+    field: 'messages',
+    value: { metadata: { phone_number_id: 'pn-1' }, ...value },
+  })
+  const messages = (...ids: string[]) =>
+    change({
+      contacts: LEGACY_CONTACTS,
+      messages: ids.map((id) => ({ ...TEXT_MESSAGE, id })),
+    })
+  const statuses = (...ids: string[]) =>
+    change({
+      statuses: ids.map((id) => ({ id, status: 'sent', timestamp: '1700000000' })),
+    })
+
+  async function deliver(entry: unknown[]) {
+    const res = await POST(signedPost(JSON.stringify({ entry })))
+    for (const cb of h.state.afterCallbacks) await cb()
+    return res
+  }
+
+  const stored = () => h.state.upsertCalls.map((c) => c.row.message_id)
+  const statused = () =>
+    h.applyMessageStatus.mock.calls.map((c) => (c[2] as { wamid: string }).wamid)
+
+  /** Fails the first message, with an error that quotes its text. */
+  const failFirstMessage = () =>
+    mockFindExistingContact.mockRejectedValueOnce(
+      Object.assign(new Error('row quotes secret customer text'), { code: '23502' }),
+    )
+
+  let log: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => log.mockRestore())
+
+  it('goes on to the next message, change and entry after a message throws', async () => {
+    failFirstMessage()
+
+    await deliver([
+      { id: 'e1', changes: [messages('m1', 'm2'), statuses('s1')] },
+      { id: 'e2', changes: [messages('m3')] },
+    ])
+
+    expect(stored()).toEqual(['m2', 'm3'])
+    expect(statused()).toEqual(['s1'])
+    const logged = log.mock.calls.flat().join(' ')
+    expect(logged).toContain('23502')
+    expect(logged).not.toContain('secret customer text')
+  })
+
+  it('goes on to the next status and the messages after a status throws', async () => {
+    h.applyMessageStatus.mockRejectedValueOnce(new Error('boom'))
+
+    await deliver([
+      { id: 'e1', changes: [statuses('s1', 's2'), messages('m1')] },
+    ])
+
+    expect(statused()).toEqual(['s1', 's2'])
+    expect(stored()).toEqual(['m1'])
+  })
+
+  it('goes on after a change that throws as a whole', async () => {
+    // No metadata: reading the number throws before any message.
+    await deliver([
+      {
+        id: 'e1',
+        changes: [
+          { field: 'messages', value: { contacts: [], messages: [TEXT_MESSAGE] } },
+          messages('m2'),
+        ],
+      },
+    ])
+
+    expect(stored()).toEqual(['m2'])
+  })
+
+  it('goes on after an entry that cannot be read', async () => {
+    await deliver([{ id: 'e1' }, { id: 'e2', changes: [messages('m1')] }])
+
+    expect(stored()).toEqual(['m1'])
+  })
+
+  it('still refuses a bad signature before doing anything', async () => {
+    h.state.signatureInvalid = true
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
+
+    const res = (await deliver([
+      { id: 'e1', changes: [messages('m1')] },
+    ])) as unknown as { init: { status: number } }
+
+    expect(res.init.status).toBe(401)
+    expect(h.state.afterCallbacks).toHaveLength(0)
+    expect(stored()).toEqual([])
   })
 })

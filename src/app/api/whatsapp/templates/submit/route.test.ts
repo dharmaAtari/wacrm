@@ -9,6 +9,8 @@ type Write = {
 
 const writes: Write[] = []
 let existingTemplate: Record<string, unknown> | null = null
+/** Makes the local save fail. */
+let saveError: { code: string; message: string } | null = null
 
 function makeSupabaseMock() {
   function builder(table: string) {
@@ -44,7 +46,9 @@ function makeSupabaseMock() {
         return b
       })
     }
-    b.single = vi.fn(async () => result())
+    b.single = vi.fn(async () =>
+      write && saveError ? { data: null, error: saveError } : result(),
+    )
     b.maybeSingle = vi.fn(async () => result())
     return b
   }
@@ -97,6 +101,7 @@ beforeEach(() => {
   __resetRateLimitForTests()
   writes.length = 0
   existingTemplate = null
+  saveError = null
   submitMessageTemplate.mockReset()
   supabaseMock = makeSupabaseMock()
   vi.stubEnv('WHATSAPP_TEMPLATES_DRY_RUN', 'true')
@@ -206,5 +211,20 @@ describe('an unexpected failure', () => {
 
     expect(response.status).toBe(500)
     expect(await response.text()).not.toContain('internal detail')
+  })
+})
+
+describe('a failed local save', () => {
+  it('logs only the code', async () => {
+    saveError = { code: '23502', message: 'Failing row contains (secret body)' }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await submit()
+
+    const logged = log.mock.calls.flat().join(' ')
+    log.mockRestore()
+    expect(res.status).toBe(500)
+    expect(logged).toContain('23502')
+    expect(logged).not.toContain('secret body')
   })
 })

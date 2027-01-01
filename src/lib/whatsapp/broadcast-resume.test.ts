@@ -10,6 +10,8 @@ import {
   RESUME_MAX_PER_REQUEST,
   RESUME_MAX_SCAN_PAGES,
 } from './broadcast-resume';
+import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry';
+import { MetaTimeoutError } from '@/lib/errors';
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (v: string) => `decrypted:${v}`,
@@ -272,9 +274,11 @@ interface PlanFixture {
 
 interface PlanWrites {
   statusFilter?: unknown;
+  orFilter?: string;
   failedIds?: unknown;
   failedIdBatches?: unknown[];
   failedUpdate?: Record<string, unknown>;
+  recipientUpdate?: Record<string, unknown>;
   ranges?: [number, number][];
 }
 
@@ -287,6 +291,11 @@ function planDb(fx: PlanFixture, writes: PlanWrites = {}): SupabaseClient {
         select: () => b,
         eq: () => b,
         order: () => b,
+        // The one `or` filter here drops recipients of unknown delivery.
+        or: (expr: string) => {
+          writes.orFilter = expr;
+          return b;
+        },
         range: (from: number, to: number) => {
           range = [from, to];
           writes.ranges = [...(writes.ranges ?? []), range];
@@ -302,6 +311,7 @@ function planDb(fx: PlanFixture, writes: PlanWrites = {}): SupabaseClient {
         },
         update: (row: Record<string, unknown>) => {
           writes.failedUpdate = row;
+          if (table === 'broadcast_recipients') writes.recipientUpdate = row;
           return b;
         },
         maybeSingle: async () => ({
@@ -316,7 +326,12 @@ function planDb(fx: PlanFixture, writes: PlanWrites = {}): SupabaseClient {
           resolve: (r: { data: unknown[]; count?: number; error: null }) => unknown,
         ) => {
           if (table === 'broadcast_recipients') {
-            const all = fx.recipients ?? [];
+            const all = (fx.recipients ?? []).filter(
+              (r) =>
+                writes.orFilter !==
+                  `error_message.is.null,error_message.neq.${UNKNOWN_DELIVERY_ERROR}` ||
+                r.error_message !== UNKNOWN_DELIVERY_ERROR,
+            );
             return resolve({
               data: range ? all.slice(range[0], range[1] + 1) : all,
               count: fx.recipientCount ?? all.length,
@@ -427,6 +442,65 @@ describe('planBroadcastResume', () => {
       'all',
     );
     expect(allWrites.statusFilter).toEqual(['pending', 'failed']);
+  });
+
+  it.each(['pending', 'failed', 'all'] as const)(
+    'never picks a recipient of unknown delivery (%s)',
+    async (scope) => {
+      const { plan } = await planBroadcastResume(
+        planDb({
+          broadcast: BROADCAST,
+          config: CONFIG,
+          recipients: [
+            recipient('r1', '+15551234567'),
+            {
+              ...recipient('r2', '+15559876543'),
+              error_message: UNKNOWN_DELIVERY_ERROR,
+            },
+          ],
+        }),
+        'acct-1',
+        'bc-1',
+        scope,
+      );
+
+      expect(plan.planned.map((p) => p.recipientRowId)).toEqual(['r1']);
+    },
+  );
+
+  it('stamps a timed-out send as unknown delivery and keeps it charged', async () => {
+    const writes: PlanWrites = {};
+    const rpc = vi.fn(async () => ({ data: null, error: null }));
+    const db = Object.assign(planDb({ broadcast: { status: 'active' } }, writes), { rpc });
+    sendTemplate.mockReset().mockImplementation(async (args) => {
+      args.onRequest();
+      throw new MetaTimeoutError('slow');
+    });
+
+    await deliverBroadcast(
+      db,
+      {
+        broadcastId: 'bc-1',
+        accountId: 'acct-1',
+        templateName: 'promo',
+        templateLanguage: 'en_US',
+        phoneNumberId: 'pn-1',
+        accessToken: 'token',
+        templateRow: null,
+        // A trunk zero, so there is another variant it could have tried.
+        planned: [{ recipientRowId: 'r1', phone: '4915112345678', params: [] }],
+        rejected: 0,
+        quotaPeriod: '2027-01-01',
+      },
+      async () => true,
+    );
+
+    expect(sendTemplate).toHaveBeenCalledTimes(1);
+    expect(writes.recipientUpdate).toEqual({
+      status: 'failed',
+      error_message: UNKNOWN_DELIVERY_ERROR,
+    });
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('treats a missing or malformed params column as no params', async () => {

@@ -44,6 +44,10 @@ import {
 } from '@/lib/broadcast-status';
 import { isBroadcastDeliveryInFlight } from '@/lib/whatsapp/broadcast-delivery-lease';
 import { useTranslations } from 'next-intl';
+import {
+  isRetryableRecipient,
+  recipientErrorText,
+} from '@/lib/broadcast-retry';
 
 interface StatCardProps {
   label: string;
@@ -225,7 +229,7 @@ export default function BroadcastDetailPage() {
       r.sent_at ?? '',
       r.delivered_at ?? '',
       r.read_at ?? '',
-      r.error_message ?? '',
+      recipientErrorText(r.error_message, t('deliveryUnknown')) ?? '',
     ]);
     const csv = toCsv([header, ...rows]);
     const safeName = broadcast.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
@@ -319,7 +323,7 @@ export default function BroadcastDetailPage() {
   const status = getBroadcastStatus(broadcast.status);
 
   const pendingCount = recipients.filter((r) => r.status === 'pending').length;
-  const retryableCount = recipients.filter((r) => r.status === 'failed').length;
+  const retryableCount = recipients.filter(isRetryableRecipient).length;
   // A campaign whose tab went away sits in 'sending' with recipients
   // still pending and nothing left to move them. Name that state rather
   // than leaving a permanently pulsing "sending" badge.
@@ -624,7 +628,10 @@ export default function BroadcastDetailPage() {
                           : '-'}
                       </TableCell>
                       <TableCell className="max-w-xs truncate text-xs text-destructive">
-                        {recipient.error_message ?? '-'}
+                        {recipientErrorText(
+                          recipient.error_message,
+                          t('deliveryUnknown'),
+                        ) ?? '-'}
                       </TableCell>
                     </TableRow>
                   );

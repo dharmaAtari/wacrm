@@ -951,6 +951,7 @@
       "unknown": "Desconhecido"
     },
     "detail": {
+      "deliveryUnknown": "Entrega desconhecida: o WhatsApp não respondeu a tempo. A mensagem pode ter sido entregue.",
       "backToBroadcasts": "Voltar aos disparos",
       "notFound": "Disparo não encontrado",
       "template": "Modelo: {name}",
@@ -2714,6 +2715,8 @@
     },
     "rateLimitExceeded": "Limite de requisições excedido",
     "send": {
+      "timedOut": "O WhatsApp não respondeu a tempo.",
+      "deliveryUnknown": "O WhatsApp não respondeu a tempo. A mensagem pode ter sido entregue; verifique antes de enviá-la novamente.",
       "contactNotFound": "contato não encontrado nesta conta",
       "noWhatsAppAddress": "o contato não tem um endereço de WhatsApp utilizável (telefone: {phone})",
       "none": "nenhum",

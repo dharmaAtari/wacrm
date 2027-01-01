@@ -37,7 +37,8 @@ import {
   reserveBroadcastQuota,
 } from '@/lib/whatsapp/broadcast-quota';
 import { loadPlanLimit, planLimitMessage } from '@/lib/account-state/limits';
-import { UserFacingError, publicErrorText } from '@/lib/errors'
+import { MetaTimeoutError, UserFacingError, publicErrorText } from '@/lib/errors'
+import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry'
 import { getT } from '@/lib/i18n/translate'
 
 /** Thrown by createBroadcast on a caller-visible failure; route maps it. */
@@ -387,6 +388,10 @@ async function sendPlanned(
           getT('LibErrors.send')('requestFailed')
         );
         lastError = message;
+        if (error instanceof MetaTimeoutError) {
+          lastError = UNKNOWN_DELIVERY_ERROR;
+          break;
+        }
         // Only a "recipient not allowed" error is worth another variant.
         if (!isRecipientNotAllowedError(message)) break;
       }

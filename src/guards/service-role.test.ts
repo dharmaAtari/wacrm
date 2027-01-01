@@ -39,6 +39,8 @@ const APPROVED: Record<string, string> = {
   'lib/admin/platform.ts':
     'Platform admin, across accounts on purpose: the caller passed requirePlatformAdmin; reads platform tables and head counts only (decision 0004).',
 
+  'app/api/account/api-keys/route.ts':
+    'Only inserts a key, with account and creator from the session, after requireWritable(\'admin\').',
   'app/api/ai/config/route.ts': SESSION,
   'app/api/ai/draft/route.ts': 'Session route: only writes a usage row for the caller\'s account.',
   'app/api/ai/test/route.ts': SESSION,

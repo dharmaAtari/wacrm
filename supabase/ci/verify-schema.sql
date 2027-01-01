@@ -299,6 +299,41 @@ BEGIN
     RAISE EXCEPTION 'the platform admin functions are missing — migration 081 did not apply';
   END IF;
 
+  IF to_regclass('public.account_usage') IS NULL OR to_regclass('public.usage_counters') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'contacts' AND column_name = 'created_via') THEN
+    RAISE EXCEPTION 'the usage tables or contacts.created_via are missing — migration 084 did not apply';
+  END IF;
+  IF (
+    SELECT COUNT(*) FROM pg_trigger
+    WHERE tgname IN ('accounts_create_usage_row', 'contacts_stamp_created_via', 'contacts_count_insert',
+      'contacts_count_delete', 'enforce_member_limit', 'automations_limit_insert', 'automations_limit_update',
+      'flows_limit_insert', 'flows_limit_update', 'require_api_plan')
+  ) <> 10 THEN
+    RAISE EXCEPTION 'the plan limit triggers are missing — migration 084 did not apply';
+  END IF;
+  IF to_regprocedure('public.account_limit(uuid,text)') IS NULL
+     OR to_regprocedure('public.account_has_api_access(uuid)') IS NULL
+     OR to_regprocedure('public.account_storage_bytes(uuid)') IS NULL
+     OR to_regprocedure('public.my_account_has_storage_room()') IS NULL
+     OR to_regprocedure('public.reserve_quota(uuid,integer)') IS NULL
+     OR to_regprocedure('public.release_quota(uuid,date,integer)') IS NULL THEN
+    RAISE EXCEPTION 'the plan limit functions are missing — migration 084 did not apply';
+  END IF;
+  IF (
+    SELECT COUNT(*) FROM pg_policies
+    WHERE schemaname = 'storage' AND tablename = 'objects'
+      AND with_check ~ 'my_account_has_storage_room'
+  ) <> 4 THEN
+    RAISE EXCEPTION 'the upload policies do not check storage room — migration 084 did not apply';
+  END IF;
+  IF (
+    SELECT COUNT(*) FROM pg_constraint
+    WHERE conname IN ('accounts_limit_overrides_valid', 'accounts_features_valid')
+  ) <> 2 THEN
+    RAISE EXCEPTION 'the override and feature checks are missing — migration 084 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

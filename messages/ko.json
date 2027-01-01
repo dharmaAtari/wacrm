@@ -2895,7 +2895,8 @@
         "nameRequired": "이름은 필수입니다",
         "nameTooLong": "이름은 {max}자 이하여야 합니다",
         "scopesInvalid": "권한 범위는 알려진 범위 문자열의 배열이어야 합니다",
-        "createFailed": "API 키를 생성하지 못했습니다"
+        "createFailed": "API 키를 생성하지 못했습니다",
+        "planNoApi": "현재 요금제에는 API 액세스가 포함되어 있지 않습니다"
       },
       "invitations": {
         "revokeFailed": "초대를 취소하지 못했습니다",

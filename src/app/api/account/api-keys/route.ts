@@ -5,11 +5,14 @@
 //   POST — mint a new key.
 //
 // These are the *dashboard* endpoints for managing keys, so they
-// authenticate the normal way (cookie session) and go through the
-// RLS client. Listing is open to any member (viewer+) — the roster
-// is not secret; the secret (the key itself) is never in it. Minting
-// is admin+ (a key hands out capabilities), enforced by both
-// `requireWritable('admin')` here and the `api_keys_insert` RLS policy.
+// authenticate the normal way (cookie session). Listing goes through
+// the RLS client and is open to any member (viewer+) — the roster is
+// not secret; the secret (the key itself) is never in it. Minting is
+// admin+ (a key hands out capabilities), checked by
+// `requireWritable('admin')`. Browsers have no INSERT on api_keys
+// (migration 084), so the insert uses the service role, with the
+// account and creator taken from the session. The database refuses it
+// on a plan without API access.
 //
 // IMPORTANT: the plaintext key is returned exactly ONCE, in the POST
 // response. We persist only its SHA-256 hash, so neither GET nor any
@@ -31,6 +34,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { getT } from '@/lib/i18n/translate';
 
 const t = getT('Api');
@@ -126,7 +130,7 @@ export async function POST(request: Request) {
 
     const { plaintext, hash, prefix } = generateApiKey();
 
-    const { data, error } = await ctx.supabase
+    const { data, error } = await supabaseAdmin()
       .from('api_keys')
       .insert({
         account_id: ctx.accountId,
@@ -140,6 +144,13 @@ export async function POST(request: Request) {
       .select(SAFE_COLUMNS)
       .single();
 
+    // The refusal's code is its hint, so the error text is never read.
+    if (error?.hint === 'plan_feature_api') {
+      return NextResponse.json(
+        { error: t('account.apiKeys.planNoApi'), code: 'plan_feature_api' },
+        { status: 403 }
+      );
+    }
     if (error || !data) {
       console.error('[POST /api/account/api-keys] insert error:', error?.code);
       return NextResponse.json(

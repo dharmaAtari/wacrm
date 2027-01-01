@@ -135,6 +135,11 @@ jobs:
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
           docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/platform-admin-checks.sql
 
+      - name: Check that plan limits are refused
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/plan-limits-checks.sql
+
       # Running 077 again must not set a suspended account back to active.
       - name: Check that the account state migration can run twice
         run: |
@@ -160,7 +165,7 @@ jobs:
           } | docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1
 
       # In number order, as 078 alone puts back an older account_transition.
-      - name: Check that the later account state and admin migrations can run twice
+      - name: Check that the later account state, admin and limit migrations can run twice
         run: |
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
           {
@@ -171,7 +176,9 @@ jobs:
               supabase/migrations/080_policy_lock_and_key_hash.sql \
               supabase/migrations/081_platform_admin.sql \
               supabase/migrations/082_platform_admin_fixes.sql \
-              supabase/migrations/083_start_trial_row_lock.sql
+              supabase/migrations/083_start_trial_row_lock.sql \
+              supabase/migrations/084_plan_limits.sql \
+              supabase/migrations/084_plan_limits.sql
             cat <<'SQL'
           DO $$
           BEGIN
@@ -200,6 +207,15 @@ jobs:
                            AND prosrc LIKE '%FOR NO KEY UPDATE OF a%') THEN
               RAISE EXCEPTION 'a second run put back the unlocked start_trial_if_created';
             END IF;
+            IF has_table_privilege('authenticated', 'public.api_keys', 'INSERT') THEN
+              RAISE EXCEPTION 'a second run let a browser create API keys';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'admin_update_plan'
+                           AND prosrc LIKE '%internal_plan_locked%')
+               OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'admin_update_account'
+                              AND prosrc LIKE '%valid_limit_overrides%') THEN
+              RAISE EXCEPTION 'a second run put back an older admin function';
+            END IF;
             RAISE NOTICE 'second run check passed';
           END
           $$;
@@ -207,8 +223,16 @@ jobs:
           SQL
           } | docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1
 
-      # Last, because it commits a login; it refuses a database that has any.
+      # The two race checks are last, because they commit logins. This one
+      # refuses a database that has any.
       - name: Check that a first sign-in cannot undo a suspension
         run: |
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
           bash supabase/ci/start-trial-race.sh "$db"
+
+      # After the check above, which needs an empty database. This one refuses
+      # a database with any login that a check did not make.
+      - name: Check that two requests cannot take the same last place
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          bash supabase/ci/plan-limits-race.sh "$db"

@@ -229,6 +229,9 @@ BEGIN
   VALUES ('66000000-0000-4000-8000-000000000022', v_a, 'draft', 'openai', 'probe');
   INSERT INTO member_presence (user_id, account_id)
   VALUES (v_user, v_a);
+  -- The usage row came with the account.
+  INSERT INTO usage_counters (account_id, metric, period_start, value)
+  VALUES (v_a, 'broadcast_recipients', DATE '2000-01-01', 1);
 END
 $$;
 
@@ -281,14 +284,14 @@ FROM (VALUES
 INSERT INTO ci_tenant_tables (name, find, changes) VALUES
   ('accounts', format('id = %L', current_setting('ci.account_a')), 'name'),
   ('profiles', 'user_id = ''a0000000-0000-4000-8000-000000000066''', 'full_name'),
-  ('member_presence', 'user_id = ''a0000000-0000-4000-8000-000000000066''', 'status');
+  ('member_presence', 'user_id = ''a0000000-0000-4000-8000-000000000066''', 'status'),
+  ('account_usage', format('account_id = %L', current_setting('ci.account_a')), 'contacts_count'),
+  ('usage_counters', format('account_id = %L', current_setting('ci.account_a')), 'value');
 
--- These three have a trigger that refuses the insert before row-level security
+-- These two have a trigger that refuses the insert before row-level security
 -- is asked, so their insert policy is not reached here.
 UPDATE ci_tenant_tables SET refusal = 'an invitation must be created by an owner or admin%'
 WHERE name = 'account_invitations';
-UPDATE ci_tenant_tables SET refusal = 'an API key must be created by an owner or admin%'
-WHERE name = 'api_keys';
 UPDATE ci_tenant_tables SET refusal = 'profiles are created by the signup trigger%'
 WHERE name = 'profiles';
 

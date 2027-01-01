@@ -48,6 +48,22 @@ BEGIN
     RAISE EXCEPTION 'authenticated holds a privilege on a server-only table: %', offenders;
   END IF;
 
+  -- Usage: members and the server read; only the database's own functions
+  -- write.
+  SELECT string_agg(c.relname || ' ' || r.role, ', ' ORDER BY c.relname, r.role) INTO offenders
+  FROM pg_class c
+  CROSS JOIN (VALUES ('authenticated'), ('service_role')) AS r(role)
+  WHERE c.oid = ANY (ARRAY['public.account_usage', 'public.usage_counters']::regclass[])
+    AND (
+      NOT has_table_privilege(r.role, c.oid, 'SELECT')
+      OR has_table_privilege(r.role, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER' || maintain)
+      OR has_any_column_privilege(r.role, c.oid, 'INSERT, UPDATE, REFERENCES')
+    );
+
+  IF offenders IS NOT NULL THEN
+    RAISE EXCEPTION 'the usage tables have the wrong grants: %', offenders;
+  END IF;
+
   -- TRUNCATE ignores row-level security, and members need none of these.
   SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO offenders
   FROM pg_class c

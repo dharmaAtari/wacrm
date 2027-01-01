@@ -14,6 +14,10 @@ const tablesWithoutDomainData = new Set([
   "account_invitations",
   "member_presence",
   "pending_message_statuses",
+  // Counts about an account, not its data: every account has them, and what
+  // they count (contacts, broadcasts) is checked itself.
+  "account_usage",
+  "usage_counters",
 ]);
 
 function accountScopedTables(): Set<string> {

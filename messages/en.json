@@ -2895,7 +2895,8 @@
         "nameRequired": "'name' is required",
         "nameTooLong": "Name must be {max} characters or fewer",
         "scopesInvalid": "'scopes' must be an array of known scope strings",
-        "createFailed": "Failed to create API key"
+        "createFailed": "Failed to create API key",
+        "planNoApi": "Your plan does not include API access"
       },
       "invitations": {
         "revokeFailed": "Failed to revoke invitation",

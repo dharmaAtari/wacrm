@@ -2895,7 +2895,8 @@
         "nameRequired": "O nome é obrigatório",
         "nameTooLong": "O nome deve ter no máximo {max} caracteres",
         "scopesInvalid": "Os escopos devem ser uma lista de escopos válidos",
-        "createFailed": "Falha ao criar a chave de API"
+        "createFailed": "Falha ao criar a chave de API",
+        "planNoApi": "Seu plano não inclui acesso à API"
       },
       "invitations": {
         "revokeFailed": "Falha ao revogar o convite",

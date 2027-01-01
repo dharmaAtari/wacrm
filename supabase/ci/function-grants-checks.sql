@@ -24,6 +24,10 @@ DECLARE
     'can_write_account(uuid,account_role_enum) authenticated',
     'my_account_is_writable() authenticated',
     'my_account_is_readable() authenticated',
+    'my_account_has_storage_room() authenticated',
+    -- Called by CHECK constraints on accounts, which run as the writer.
+    'valid_limit_overrides(jsonb) authenticated',
+    'valid_account_features(jsonb) authenticated',
     -- Called by the trigger normalize_storage_media_urls, which runs as the user.
     'storage_media_proxy_url(text) authenticated',
 

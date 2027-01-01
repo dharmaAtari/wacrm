@@ -21,6 +21,10 @@ BEGIN
      OR v.slug <> 'org-' || replace(v.id::text, '-', '') THEN
     RAISE EXCEPTION 'a new account is wrong: status %, plan %, slug %', v.status, v.plan_id, v.slug;
   END IF;
+  -- However it arose, it has somewhere to count its usage (084).
+  IF NOT EXISTS (SELECT 1 FROM public.account_usage WHERE account_id = v.id AND contacts_count = 0) THEN
+    RAISE EXCEPTION 'a new account has no usage row';
+  END IF;
 END
 $$;
 

@@ -35,6 +35,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   isReadable,
   isWritable,
+  STATE_MESSAGE_KEYS,
   writeRefusalCode,
   type AccountRefusalCode,
 } from "@/lib/account-state/status";
@@ -68,16 +69,10 @@ export class ForbiddenError extends Error {
   }
 }
 
-const STATE_MESSAGES: Record<AccountRefusalCode, string> = {
-  account_pending: "accountPending",
-  account_suspended: "accountSuspended",
-  account_cancelled: "accountCancelled",
-};
-
 /** The account's status does not allow the request. */
 export class AccountStateError extends ForbiddenError {
   constructor(readonly code: AccountRefusalCode) {
-    super(t(STATE_MESSAGES[code]));
+    super(t(STATE_MESSAGE_KEYS[code]));
     this.name = "AccountStateError";
   }
 }

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { isReadable, isWritable, writeRefusalCode } from './status'
+import {
+  isReadable,
+  isWritable,
+  STATE_MESSAGE_KEYS,
+  writeRefusalCode,
+} from './status'
+import en from '../../../messages/en.json'
 
 describe('account status rules', () => {
   it.each([
@@ -25,4 +31,17 @@ describe('account status rules', () => {
       expect(writeRefusalCode(status)).toBe('account_suspended')
     },
   )
+})
+
+describe('STATE_MESSAGE_KEYS', () => {
+  it('names a message under LibErrors.auth for every refusal code', () => {
+    expect(Object.keys(STATE_MESSAGE_KEYS).sort()).toEqual([
+      'account_cancelled',
+      'account_pending',
+      'account_suspended',
+    ])
+    for (const key of Object.values(STATE_MESSAGE_KEYS)) {
+      expect(en.LibErrors.auth).toHaveProperty(key)
+    }
+  })
 })

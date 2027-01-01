@@ -15,6 +15,13 @@ export type AccountRefusalCode =
   | 'account_suspended'
   | 'account_cancelled'
 
+/** The message of each code, under `LibErrors.auth`. */
+export const STATE_MESSAGE_KEYS: Record<AccountRefusalCode, string> = {
+  account_pending: 'accountPending',
+  account_suspended: 'accountSuspended',
+  account_cancelled: 'accountCancelled',
+}
+
 interface Rule {
   writable: boolean
   readable: boolean

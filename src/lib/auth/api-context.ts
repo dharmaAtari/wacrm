@@ -42,19 +42,13 @@ import {
 import {
   isReadable,
   isWritable,
+  STATE_MESSAGE_KEYS,
   writeRefusalCode,
-  type AccountRefusalCode,
 } from '@/lib/account-state/status';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 const t = getT('LibErrors.auth');
-
-const STATE_MESSAGES: Record<AccountRefusalCode, string> = {
-  account_pending: 'accountPending',
-  account_suspended: 'accountSuspended',
-  account_cancelled: 'accountCancelled',
-};
 
 export interface ApiKeyContext {
   /** Discriminant — lets shared logic tell key auth from cookie auth. */
@@ -75,7 +69,7 @@ export interface ApiKeyContext {
 
 function refuse(status: string | null): never {
   const code = writeRefusalCode(status) ?? 'account_suspended';
-  throw new ApiError(code, t(STATE_MESSAGES[code]), 403);
+  throw new ApiError(code, t(STATE_MESSAGE_KEYS[code]), 403);
 }
 
 /**

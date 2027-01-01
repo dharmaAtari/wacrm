@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  afterChange,
   availableActions,
   changeOutcome,
+  clickStep,
+  nextView,
+  statusRequest,
+  type ChangeError,
   dateInputValue,
   editChanges,
   listQuery,
@@ -38,11 +43,11 @@ describe('availableActions', () => {
 
   it('offers what the status allows', () => {
     expect(actions('created')).toEqual(['edit', 'suspend'])
-    expect(actions('pending')).toEqual(['edit', 'suspend'])
+    expect(actions('pending')).toEqual(['edit', 'activate', 'suspend'])
     expect(actions('trial')).toEqual(['edit', 'suspend', 'cancel'])
     expect(actions('active')).toEqual(['edit', 'suspend', 'cancel'])
     expect(actions('past_due')).toEqual(['edit', 'suspend', 'cancel'])
-    expect(actions('cancelled')).toEqual(['edit', 'reactivate', 'suspend'])
+    expect(actions('cancelled')).toEqual(['edit', 'reactivate'])
   })
 
   it('offers resend only until the owner first signs in, and not while pending', () => {
@@ -60,7 +65,8 @@ describe('statusBody', () => {
     expect(statusBody('cancel', 'requested')).toEqual({ to: 'cancelled', reason: 'requested' })
   })
 
-  it('sends no reason to reactivate or restart a trial', () => {
+  it('sends no reason to activate, reactivate or restart a trial', () => {
+    expect(statusBody('activate', '')).toEqual({ to: 'trial' })
     expect(statusBody('reactivate', '')).toEqual({ to: 'active' })
     expect(statusBody('restartTrial', '')).toEqual({ to: 'trial' })
   })
@@ -140,5 +146,79 @@ describe('changeOutcome', () => {
     expect(changeOutcome('edit', 422, { code: 'invalid', fields: ['name'] })).toEqual(
       error('invalid', ['name']),
     )
+  })
+})
+
+const refused: ChangeError = { kind: 'error', key: 'platformAdmin', fields: [] }
+
+describe('clickStep', () => {
+  it('only opens a modal for edit, suspend and cancel, sending nothing', () => {
+    for (const action of ['edit', 'suspend', 'cancel'] as const) {
+      expect(clickStep(action)).toEqual({ open: action })
+    }
+  })
+
+  it('sends the others at once', () => {
+    expect(clickStep('activate')).toEqual({
+      send: { action: 'activate', path: '/status', method: 'POST', body: { to: 'trial' } },
+    })
+    expect(clickStep('reactivate')).toMatchObject({ send: { body: { to: 'active' } } })
+    expect(clickStep('restartTrial')).toMatchObject({ send: { body: { to: 'trial' } } })
+    expect(clickStep('resend')).toEqual({
+      send: { action: 'resend', path: '/resend-setup', method: 'POST', body: {} },
+    })
+  })
+})
+
+describe('statusRequest', () => {
+  it('is what a confirm sends, and nothing without a reason', () => {
+    expect(statusRequest('suspend', '')).toBeNull()
+    expect(statusRequest('suspend', 'policy')).toEqual({
+      action: 'suspend',
+      path: '/status',
+      method: 'POST',
+      body: { to: 'suspended', reason: 'policy' },
+    })
+  })
+})
+
+describe('afterChange', () => {
+  it('closes the modal when the change was made', () => {
+    expect(afterChange('suspend', 'suspend', { kind: 'done' })).toEqual({
+      open: null,
+      failure: null,
+      emailSent: false,
+    })
+    expect(afterChange(null, 'resend', { kind: 'done' })).toMatchObject({ emailSent: true })
+  })
+
+  it('keeps the modal and shows why after a 409 or any other failure', () => {
+    expect(afterChange('suspend', 'suspend', refused)).toEqual({
+      open: 'suspend',
+      failure: refused,
+      emailSent: false,
+    })
+    const offline: ChangeError = { kind: 'error', key: 'network', fields: [] }
+    expect(afterChange('edit', 'edit', offline)).toMatchObject({ open: 'edit', failure: offline })
+  })
+})
+
+describe('nextView', () => {
+  const detail = { account: { name: 'Acme' } } as never
+
+  it('shows what was read', () => {
+    expect(nextView({ kind: 'loading' }, detail)).toEqual({ kind: 'ready', detail })
+  })
+
+  it('shows the error when nothing was ever read', () => {
+    expect(nextView({ kind: 'loading' }, null)).toEqual({ kind: 'error' })
+  })
+
+  it('keeps the loaded details, marked out of date, when reading again fails', () => {
+    expect(nextView({ kind: 'ready', detail }, null)).toEqual({
+      kind: 'ready',
+      detail,
+      stale: true,
+    })
   })
 })

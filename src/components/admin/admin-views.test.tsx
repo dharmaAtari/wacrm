@@ -163,6 +163,17 @@ describe('OrganizationDetailsView', () => {
     expect(details({ emailSent: true })).toContain('Setup email sent')
   })
 
+  it('keeps stale details and says so', () => {
+    const html = details({ view: { kind: 'ready', detail, stale: true } })
+    expect(html).toContain('may be out of date')
+    expect(html).toContain('>412<')
+    expect(html).toContain('Try again')
+  })
+
+  it('offers Activate on a pending organization', () => {
+    expect(details({}, { status: 'pending' })).toContain('>Activate<')
+  })
+
   it('shows loading and a failed load', () => {
     expect(details({ view: { kind: 'loading' } })).toContain('Loading organization')
     const failed = details({ view: { kind: 'error' } })

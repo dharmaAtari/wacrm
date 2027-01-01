@@ -3264,9 +3264,11 @@
           "restartTrial": "체험 다시 시작",
           "resend": "설정 이메일 다시 보내기",
           "suspend": "정지",
-          "cancel": "조직 해지"
+          "cancel": "조직 해지",
+          "activate": "활성화"
         },
-        "emailSent": "설정 이메일을 보냈습니다."
+        "emailSent": "설정 이메일을 보냈습니다.",
+        "stale": "세부 정보를 다시 불러오지 못해 최신 상태가 아닐 수 있습니다."
       },
       "edit": {
         "title": "조직 수정",

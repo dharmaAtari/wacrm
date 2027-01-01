@@ -3264,9 +3264,11 @@
           "restartTrial": "Reiniciar o teste",
           "resend": "Reenviar e-mail de configuração",
           "suspend": "Suspender",
-          "cancel": "Cancelar organização"
+          "cancel": "Cancelar organização",
+          "activate": "Ativar"
         },
-        "emailSent": "E-mail de configuração enviado."
+        "emailSent": "E-mail de configuração enviado.",
+        "stale": "Estes detalhes podem estar desatualizados. Não foi possível lê-los novamente."
       },
       "edit": {
         "title": "Editar organização",

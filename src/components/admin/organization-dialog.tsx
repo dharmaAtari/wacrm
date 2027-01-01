@@ -14,14 +14,18 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
+  afterChange,
   availableActions,
+  clickStep,
+  nextView,
   REASONS,
-  statusBody,
+  statusRequest,
+  type ActionModal,
+  type ActionRequest,
   type ChangeError,
   type ChangeErrorKey,
+  type DetailView,
   type OrganizationAction,
-  type OrganizationDetail,
-  type StatusAction,
 } from '@/lib/admin/organization-actions'
 import { statusLabelKey } from '@/lib/admin/organization-form'
 import { APP_FORMAT_LOCALE } from '@/lib/i18n/format-locale'
@@ -32,11 +36,6 @@ import { ErrorAlert } from './error-alert'
 import { OrganizationEditDialog } from './organization-edit-dialog'
 import { OrganizationStatusDialog } from './organization-status-dialog'
 import { STATUS_TONE } from './organizations-table'
-
-type View =
-  | { kind: 'loading' }
-  | { kind: 'error' }
-  | { kind: 'ready'; detail: OrganizationDetail }
 
 const formatDate = (timestamp: string) =>
   new Date(timestamp).toLocaleDateString(APP_FORMAT_LOCALE ?? 'en-US', { dateStyle: 'medium' })
@@ -75,7 +74,7 @@ export function OrganizationDetailsView({
   onAction,
   onRetry,
 }: {
-  view: View
+  view: DetailView
   canManage: boolean
   /** The action being sent, if any. */
   busy: OrganizationAction | null
@@ -129,6 +128,19 @@ export function OrganizationDetailsView({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      {view.stale ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-status-warning/10 px-3 py-2 text-status-warning"
+        >
+          <CircleAlert className="size-5" />
+          <p className="flex-1">{t('detail.stale')}</p>
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            {t('retry')}
+          </Button>
+        </div>
+      ) : null}
+
       <Section title={t('detail.details')}>
         <Rows
           rows={[
@@ -242,9 +254,9 @@ export function OrganizationDialog({
   onListChanged: () => void
 }) {
   const t = useTranslations('Admin.organizations')
-  const [view, setView] = useState<View>({ kind: 'loading' })
+  const [view, setView] = useState<DetailView>({ kind: 'loading' })
   /** The action whose own modal is open. */
-  const [open, setOpen] = useState<'edit' | 'suspend' | 'cancel' | null>(null)
+  const [open, setOpen] = useState<ActionModal | null>(null)
   const [busy, setBusy] = useState<OrganizationAction | null>(null)
   const [failure, setFailure] = useState<ChangeError | null>(null)
   const [emailSent, setEmailSent] = useState(false)
@@ -256,9 +268,10 @@ export function OrganizationDialog({
         .then(async (response) => {
           if (response.status === 401) goToMfa()
           if (!response.ok) throw new Error('organization not loaded')
-          setView({ kind: 'ready', detail: await response.json() })
+          const detail = await response.json()
+          setView((current) => nextView(current, detail))
         })
-        .catch(() => setView({ kind: 'error' })),
+        .catch(() => setView((current) => nextView(current, null))),
     [url],
   )
 
@@ -266,45 +279,33 @@ export function OrganizationDialog({
     void load()
   }, [load])
 
-  const send = async (
-    action: OrganizationAction,
-    path: string,
-    method: 'POST' | 'PATCH',
-    body: unknown,
-  ) => {
+  const send = async ({ action, path, method, body }: ActionRequest) => {
     setBusy(action)
     setFailure(null)
     setEmailSent(false)
-    const outcome = await sendChange(action, path, method, body)
+    const outcome = await sendChange(action, `${url}${path}`, method, body)
     // The page is leaving.
     if (outcome.kind === 'mfa') return
-    if (outcome.kind === 'done') {
-      setOpen(null)
-      setEmailSent(action === 'resend')
-    } else {
-      setFailure(outcome)
-    }
+    const next = afterChange(open, action, outcome)
+    setOpen(next.open)
+    setFailure(next.failure)
+    setEmailSent(next.emailSent)
     // A refusal can mean this modal is out of date, so both are read again.
     onListChanged()
     await load()
     setBusy(null)
   }
 
-  const sendStatus = (action: StatusAction, reason: string) => {
-    const body = statusBody(action, reason)
-    if (body) void send(action, `${url}/status`, 'POST', body)
-  }
-
-  const show = (next: typeof open) => {
+  const show = (next: ActionModal | null) => {
     setFailure(null)
     setEmailSent(false)
     setOpen(next)
   }
 
   const onAction = (action: OrganizationAction) => {
-    if (action === 'resend') void send(action, `${url}/resend-setup`, 'POST', {})
-    else if (action === 'reactivate' || action === 'restartTrial') sendStatus(action, '')
-    else show(action)
+    const step = clickStep(action)
+    if ('open' in step) show(step.open)
+    else void send(step.send)
   }
 
   const detail = view.kind === 'ready' ? view.detail : null
@@ -327,7 +328,8 @@ export function OrganizationDialog({
           emailSent={emailSent}
           onAction={onAction}
           onRetry={() => {
-            setView({ kind: 'loading' })
+            // Stale details stay on screen while they are read again.
+            if (view.kind === 'error') setView({ kind: 'loading' })
             void load()
           }}
         />
@@ -342,7 +344,7 @@ export function OrganizationDialog({
             failure={failure}
             onSave={(changes) => {
               if (Object.keys(changes).length === 0) show(null)
-              else void send('edit', url, 'PATCH', changes)
+              else void send({ action: 'edit', path: '', method: 'PATCH', body: changes })
             }}
             onClose={() => show(null)}
           />
@@ -354,7 +356,10 @@ export function OrganizationDialog({
             name={detail.account.name}
             sending={busy !== null}
             failure={failure?.key ?? null}
-            onConfirm={(reason) => sendStatus(open, reason)}
+            onConfirm={(reason) => {
+              const request = statusRequest(open, reason)
+              if (request) void send(request)
+            }}
             onClose={() => show(null)}
           />
         ) : null}

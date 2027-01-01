@@ -41,6 +41,7 @@ export function listQuery(filters: ListFilters, cursor?: string): string {
 
 export type OrganizationAction =
   | 'edit'
+  | 'activate'
   | 'reactivate'
   | 'restartTrial'
   | 'resend'
@@ -60,16 +61,18 @@ export function availableActions({
   if (!canManage) return []
   const offered: [OrganizationAction, boolean][] = [
     ['edit', true],
+    ['activate', status === 'pending'],
     ['reactivate', status === 'suspended' || status === 'cancelled'],
     ['restartTrial', status === 'suspended'],
     ['resend', !ownerSignedIn && status !== 'pending'],
-    ['suspend', status !== 'suspended'],
+    // From cancelled, suspending would give read access back.
+    ['suspend', status !== 'suspended' && status !== 'cancelled'],
     ['cancel', ['trial', 'active', 'past_due', 'suspended'].includes(status)],
   ]
   return offered.flatMap(([action, allowed]) => (allowed ? [action] : []))
 }
 
-export type StatusAction = 'suspend' | 'cancel' | 'reactivate' | 'restartTrial'
+export type StatusAction = 'suspend' | 'cancel' | 'activate' | 'reactivate' | 'restartTrial'
 
 export const REASONS = {
   suspend: ['policy', 'non_payment', 'requested'],
@@ -82,7 +85,7 @@ export function statusBody(
   reason: string,
 ): { to: string; reason?: string } | null {
   if (action === 'reactivate') return { to: 'active' }
-  if (action === 'restartTrial') return { to: 'trial' }
+  if (action === 'activate' || action === 'restartTrial') return { to: 'trial' }
   if (!reason) return null
   return { to: action === 'suspend' ? 'suspended' : 'cancelled', reason }
 }
@@ -168,4 +171,58 @@ export function changeOutcome(
     key = ERROR_KEYS[raw.code as keyof typeof ERROR_KEYS]
   }
   return { kind: 'error', key, fields }
+}
+
+/** The actions that have a modal of their own, where they are confirmed. */
+export type ActionModal = 'edit' | 'suspend' | 'cancel'
+
+export interface ActionRequest {
+  action: OrganizationAction
+  /** After `/api/admin/organizations/[id]`. */
+  path: '' | '/status' | '/resend-setup'
+  method: 'POST' | 'PATCH'
+  body: unknown
+}
+
+/** What a confirmed status change sends, or null while a reason is missing. */
+export function statusRequest(action: StatusAction, reason: string): ActionRequest | null {
+  const body = statusBody(action, reason)
+  return body && { action, path: '/status', method: 'POST', body }
+}
+
+/** What pressing a button of the details modal does. */
+export function clickStep(
+  action: OrganizationAction,
+): { open: ActionModal } | { send: ActionRequest } {
+  if (action === 'edit' || action === 'suspend' || action === 'cancel') return { open: action }
+  const send: ActionRequest | null =
+    action === 'resend'
+      ? { action, path: '/resend-setup', method: 'POST', body: {} }
+      : statusRequest(action, '')
+  // Only suspend and cancel need a reason, and both returned above.
+  return { send: send! }
+}
+
+/** The modals once a change was answered: a refusal leaves the open one open. */
+export function afterChange(
+  open: ActionModal | null,
+  action: OrganizationAction,
+  outcome: Exclude<ChangeOutcome, { kind: 'mfa' }>,
+): { open: ActionModal | null; failure: ChangeError | null; emailSent: boolean } {
+  return outcome.kind === 'done'
+    ? { open: null, failure: null, emailSent: action === 'resend' }
+    : { open, failure: outcome, emailSent: false }
+}
+
+export type DetailView =
+  | { kind: 'loading' }
+  | { kind: 'error' }
+  /** `stale`: reading it again failed, so it may be out of date. */
+  | { kind: 'ready'; detail: OrganizationDetail; stale?: boolean }
+
+/** The view after a read; `detail` is null when it failed. */
+export function nextView(current: DetailView, detail: OrganizationDetail | null): DetailView {
+  if (detail) return { kind: 'ready', detail }
+  // What was loaded stays, and with it the open modal and its typed values.
+  return current.kind === 'ready' ? { ...current, stale: true } : { kind: 'error' }
 }

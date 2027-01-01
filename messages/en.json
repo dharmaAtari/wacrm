@@ -3264,9 +3264,11 @@
           "restartTrial": "Restart trial",
           "resend": "Resend setup email",
           "suspend": "Suspend",
-          "cancel": "Cancel organization"
+          "cancel": "Cancel organization",
+          "activate": "Activate"
         },
-        "emailSent": "Setup email sent."
+        "emailSent": "Setup email sent.",
+        "stale": "These details may be out of date. They could not be read again."
       },
       "edit": {
         "title": "Edit organization",

@@ -571,8 +571,9 @@ erDiagram
 - `077_account_state.sql` can run twice (existing accounts are set to `active` only on the first run), and `account_transition` also expires `running` automation waits and records an event on each flow run it ends.
 - `078_same_account_links.sql`: a contact note or a deal cannot point at another account's row; a cancelled account reads no notifications; a policy suspension can be recorded on an account already suspended and outlives a cancellation.
 - `079_cancelled_safety_actions.sql`: a cancelled account's owner or admin can still revoke an API key and delete an invitation, and for that can see those two tables.
+- `080_policy_lock_and_key_hash.sql`: cancelling with reason `policy` records the same lock; members can no longer read `api_keys.key_hash`.
 
-Running 077 again by hand puts back its own `account_transition` and invitation delete policy, so run 078 and 079 after it.
+Running 077 again by hand puts back its own `account_transition` and invitation delete policy, so run 078, 079 and 080 after it. Running 078 again needs 080 after it.
 
 ```sql
 -- 077_account_state.sql

@@ -10,11 +10,13 @@ BEGIN
       ('whatsapp_config', 'app_secret_binding'),
       ('ai_configs', 'api_key'),
       ('ai_configs', 'embeddings_api_key'),
-      ('webhook_endpoints', 'secret')
+      ('webhook_endpoints', 'secret'),
+      ('api_keys', 'key_hash')
     ) AS s(tbl, col)
   LOOP
-    IF has_column_privilege('authenticated', ('public.' || secret.tbl)::regclass, secret.col, 'SELECT') THEN
-      RAISE EXCEPTION 'authenticated can read the encrypted column %.%', secret.tbl, secret.col;
+    IF has_column_privilege('authenticated', ('public.' || secret.tbl)::regclass, secret.col, 'SELECT')
+       OR has_column_privilege('anon', ('public.' || secret.tbl)::regclass, secret.col, 'SELECT') THEN
+      RAISE EXCEPTION 'a browser role can read the secret column %.%', secret.tbl, secret.col;
     END IF;
   END LOOP;
 
@@ -22,7 +24,17 @@ BEGIN
     SELECT * FROM (VALUES
       ('whatsapp_config', 'status'),
       ('ai_configs', 'is_active'),
-      ('webhook_endpoints', 'url')
+      ('webhook_endpoints', 'url'),
+      ('api_keys', 'id'),
+      ('api_keys', 'account_id'),
+      ('api_keys', 'created_by'),
+      ('api_keys', 'name'),
+      ('api_keys', 'key_prefix'),
+      ('api_keys', 'scopes'),
+      ('api_keys', 'last_used_at'),
+      ('api_keys', 'expires_at'),
+      ('api_keys', 'revoked_at'),
+      ('api_keys', 'created_at')
     ) AS s(tbl, col)
   LOOP
     IF NOT has_column_privilege('authenticated', ('public.' || sample.tbl)::regclass, sample.col, 'SELECT') THEN
@@ -70,6 +82,13 @@ VALUES (
   'openai', 'gpt-4o', 'v1:jj:kk:ll'
 );
 
+INSERT INTO public.api_keys (account_id, created_by, name, key_prefix, key_hash)
+VALUES (
+  current_setting('ci.account')::UUID,
+  'c0000000-0000-4000-8000-000000000031',
+  'probe', 'fgito_live_probe', 'ci-secret-columns-hash'
+);
+
 CREATE FUNCTION pg_temp.act_as(p_user_id TEXT) RETURNS VOID
 LANGUAGE sql
 AS $$
@@ -96,6 +115,22 @@ BEGIN
     RAISE EXCEPTION 'a member read the AI api_key';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+
+  BEGIN
+    SELECT key_hash INTO v_leak FROM public.api_keys WHERE account_id = v_account;
+    RAISE EXCEPTION 'a member read an API key hash';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    SELECT k::TEXT INTO v_leak FROM public.api_keys k WHERE account_id = v_account;
+    RAISE EXCEPTION 'a member read a whole API key row';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  IF (SELECT name FROM public.api_keys WHERE account_id = v_account) IS DISTINCT FROM 'probe' THEN
+    RAISE EXCEPTION 'a member can no longer list the API keys';
+  END IF;
 
   IF (SELECT status FROM public.whatsapp_config WHERE account_id = v_account) <> 'connected' THEN
     RAISE EXCEPTION 'a member can no longer read the non-secret WhatsApp status';

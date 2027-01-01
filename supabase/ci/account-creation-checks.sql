@@ -210,6 +210,61 @@ BEGIN
 END
 $$;
 
+-- Cancelling straight away for breaking the rules records the same lock (080).
+DO $$
+DECLARE
+  v_account CONSTANT uuid := current_setting('ci.account')::uuid;
+  v_admin CONSTANT uuid := 'ad000000-0000-4000-8000-000000000079';
+  v_from public.account_status_enum;
+  v_to public.account_status_enum;
+  v_actor text;
+  v_before integer;
+BEGIN
+  FOREACH v_from IN ARRAY ARRAY['trial', 'active', 'past_due', 'suspended']::public.account_status_enum[] LOOP
+    FOREACH v_actor IN ARRAY ARRAY['admin', 'system'] LOOP
+      UPDATE public.accounts SET status = v_from,
+        suspended_reason = CASE WHEN v_from = 'suspended' THEN 'non_payment' END
+      WHERE id = v_account;
+      PERFORM public.account_transition(v_account, 'cancelled', v_actor, 'policy',
+                                        CASE WHEN v_actor = 'admin' THEN v_admin END);
+      IF (SELECT suspended_reason FROM public.accounts WHERE id = v_account) IS DISTINCT FROM 'policy' THEN
+        RAISE EXCEPTION 'cancelling a % account for policy (%) recorded no lock', v_from, v_actor;
+      END IF;
+      FOREACH v_to IN ARRAY ARRAY['active', 'suspended']::public.account_status_enum[] LOOP
+        BEGIN
+          PERFORM public.account_transition(v_account, v_to, 'razorpay');
+          RAISE EXCEPTION 'a payment moved an account cancelled for policy to %', v_to;
+        EXCEPTION WHEN insufficient_privilege THEN NULL;
+        END;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+
+  -- Cancelled for another reason, then found breaking the rules.
+  UPDATE public.accounts SET status = 'cancelled', suspended_reason = NULL WHERE id = v_account;
+  SELECT count(*) INTO v_before FROM public.platform_audit_log WHERE account_id = v_account;
+  PERFORM public.account_transition(v_account, 'cancelled', 'razorpay', 'policy');
+  IF (SELECT suspended_reason FROM public.accounts WHERE id = v_account) IS NOT NULL
+     OR (SELECT count(*) FROM public.platform_audit_log WHERE account_id = v_account) <> v_before THEN
+    RAISE EXCEPTION 'a repeated cancellation without an admin changed the reason';
+  END IF;
+  PERFORM public.account_transition(v_account, 'cancelled', 'admin', 'policy', v_admin);
+  IF (SELECT suspended_reason FROM public.accounts WHERE id = v_account) IS DISTINCT FROM 'policy'
+     OR (SELECT count(*) FROM public.platform_audit_log WHERE account_id = v_account) <> v_before + 1 THEN
+    RAISE EXCEPTION 'an admin could not record policy on a cancelled account with one audit row';
+  END IF;
+
+  -- An admin lifts it, and an ordinary cancellation locks nothing.
+  PERFORM public.account_transition(v_account, 'active', 'admin', NULL, v_admin);
+  PERFORM public.account_transition(v_account, 'cancelled', 'owner', 'requested');
+  PERFORM public.account_transition(v_account, 'active', 'razorpay');
+  IF (SELECT status FROM public.accounts WHERE id = v_account) <> 'active'
+     OR (SELECT suspended_reason FROM public.accounts WHERE id = v_account) IS NOT NULL THEN
+    RAISE EXCEPTION 'an ordinary cancellation could not be reactivated by a payment';
+  END IF;
+END
+$$;
+
 -- Suspending and cancelling stop everything that was waiting.
 DO $$
 DECLARE

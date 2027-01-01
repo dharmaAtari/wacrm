@@ -3103,5 +3103,108 @@
     "checkAgain": "Check again",
     "checking": "Checking...",
     "signOut": "Sign out"
+  },
+  "Admin": {
+    "shell": {
+      "label": "Platform admin",
+      "organizations": "Organizations",
+      "navigation": "Platform admin navigation",
+      "openMenu": "Open menu",
+      "closeMenu": "Close menu",
+      "signOut": "Sign out"
+    },
+    "mfa": {
+      "loading": "Loading two-factor settings…",
+      "errorTitle": "Two-factor settings did not load",
+      "errorBody": "Check your connection and try again.",
+      "retry": "Try again",
+      "enrolTitle": "Set up two-factor",
+      "addTitle": "Add a second factor",
+      "enrolBody": "Scan the code with an authenticator app, then enter the 6-digit code it shows.",
+      "qrAlt": "QR code for your authenticator app",
+      "secretLabel": "Cannot scan it? Enter this key in the app.",
+      "turnOn": "Turn on two-factor",
+      "codeTitle": "Enter your code",
+      "codeBody": "Open your authenticator app and enter the 6-digit code.",
+      "authenticatorLabel": "Authenticator",
+      "authenticatorOption": "Authenticator {number} (added {date})",
+      "codeLabel": "6-digit code",
+      "codeRejected": "The code was not accepted. Wait for a new code and try again.",
+      "verify": "Verify code",
+      "verifying": "Checking…",
+      "cancel": "Cancel",
+      "verifiedTitle": "Two-factor is on",
+      "verifiedBody": "{count, plural, one {# authenticator is set up. Add a second one on another device, in case the first is lost.} other {# authenticators are set up.}}",
+      "openAdmin": "Go to the admin",
+      "addFactor": "Add a second factor"
+    },
+    "organizations": {
+      "title": "Organizations",
+      "description": "Every business on this installation, newest first.",
+      "new": "New organization",
+      "newDescription": "Creates the organization and emails the owner a link to set a password.",
+      "loading": "Loading organizations…",
+      "loadMore": "Load more",
+      "loadErrorTitle": "Organizations did not load",
+      "loadErrorBody": "Check your connection and try again.",
+      "retry": "Try again",
+      "emptyTitle": "No organizations yet",
+      "emptyBody": "Create the first one to give a business access.",
+      "noEmail": "Not known",
+      "columns": {
+        "name": "Name",
+        "slug": "Slug",
+        "ownerEmail": "Owner email",
+        "status": "Status",
+        "plan": "Plan",
+        "created": "Created"
+      },
+      "status": {
+        "created": "Not started",
+        "pending": "Waiting",
+        "trial": "On trial",
+        "active": "Active",
+        "past_due": "Payment due",
+        "suspended": "Suspended",
+        "cancelled": "Cancelled",
+        "unknown": "Unknown"
+      },
+      "fields": {
+        "name": "Organization name",
+        "slug": "Slug",
+        "ownerName": "Owner name",
+        "ownerEmail": "Owner email",
+        "plan": "Plan",
+        "trialDays": "Trial days"
+      },
+      "slugHint": "3 to 40 lowercase letters, numbers and hyphens.",
+      "plansFailed": "Plans did not load.",
+      "create": "Create organization",
+      "creating": "Creating…",
+      "cancel": "Cancel",
+      "result": {
+        "done": "Done",
+        "created": {
+          "title": "Organization created",
+          "body": "The owner was emailed a link to set a password."
+        },
+        "emailFailed": {
+          "title": "Created, but the setup email was not sent",
+          "body": "The organization exists, so do not create it again. The owner can get a link on the Forgot password page."
+        }
+      },
+      "errors": {
+        "invalid": "Check the highlighted fields.",
+        "emailInUse": "This email address already has a login. One email belongs to one organization.",
+        "slugTaken": "This slug is already taken.",
+        "slugReserved": "This slug is reserved. Choose another one.",
+        "newOrgsPaused": "Creating new organizations is paused.",
+        "forbidden": "The request was refused. Open the admin at the site address this installation is set up with.",
+        "notAllowed": "Your login is not allowed to do this.",
+        "rateLimited": "Too many attempts. Wait a minute and try again.",
+        "network": "The server could not be reached. Check the list before you try again.",
+        "unknown": "Something went wrong. Check the list before you try again."
+      }
+    }
   }
 }

@@ -3103,5 +3103,108 @@
     "checkAgain": "Verificar novamente",
     "checking": "Verificando...",
     "signOut": "Sair"
+  },
+  "Admin": {
+    "shell": {
+      "label": "Administrador da plataforma",
+      "organizations": "Organizações",
+      "navigation": "Navegação do administrador",
+      "openMenu": "Abrir menu",
+      "closeMenu": "Fechar menu",
+      "signOut": "Sair"
+    },
+    "mfa": {
+      "loading": "Carregando a verificação em duas etapas…",
+      "errorTitle": "A verificação em duas etapas não carregou",
+      "errorBody": "Verifique sua conexão e tente novamente.",
+      "retry": "Tentar novamente",
+      "enrolTitle": "Configurar a verificação em duas etapas",
+      "addTitle": "Adicionar um segundo fator",
+      "enrolBody": "Leia o código com um aplicativo autenticador e digite o código de 6 dígitos que ele mostrar.",
+      "qrAlt": "Código QR para o seu aplicativo autenticador",
+      "secretLabel": "Não consegue ler? Digite esta chave no aplicativo.",
+      "turnOn": "Ativar a verificação",
+      "codeTitle": "Digite o seu código",
+      "codeBody": "Abra o aplicativo autenticador e digite o código de 6 dígitos.",
+      "authenticatorLabel": "Autenticador",
+      "authenticatorOption": "Autenticador {number} (adicionado em {date})",
+      "codeLabel": "Código de 6 dígitos",
+      "codeRejected": "O código não foi aceito. Aguarde um novo código e tente novamente.",
+      "verify": "Verificar código",
+      "verifying": "Verificando…",
+      "cancel": "Cancelar",
+      "verifiedTitle": "A verificação em duas etapas está ativa",
+      "verifiedBody": "{count, plural, one {# autenticador configurado. Adicione outro em um segundo dispositivo, caso perca o primeiro.} other {# autenticadores configurados.}}",
+      "openAdmin": "Ir para a administração",
+      "addFactor": "Adicionar um segundo fator"
+    },
+    "organizations": {
+      "title": "Organizações",
+      "description": "Todas as empresas desta instalação, das mais recentes às mais antigas.",
+      "new": "Nova organização",
+      "newDescription": "Cria a organização e envia ao proprietário um link para definir a senha.",
+      "loading": "Carregando organizações…",
+      "loadMore": "Carregar mais",
+      "loadErrorTitle": "As organizações não carregaram",
+      "loadErrorBody": "Verifique sua conexão e tente novamente.",
+      "retry": "Tentar novamente",
+      "emptyTitle": "Ainda não há organizações",
+      "emptyBody": "Crie a primeira para dar acesso a uma empresa.",
+      "noEmail": "Não informado",
+      "columns": {
+        "name": "Nome",
+        "slug": "Identificador",
+        "ownerEmail": "E-mail do proprietário",
+        "status": "Status",
+        "plan": "Plano",
+        "created": "Criada em"
+      },
+      "status": {
+        "created": "Não iniciada",
+        "pending": "Aguardando",
+        "trial": "Em teste",
+        "active": "Ativa",
+        "past_due": "Pagamento pendente",
+        "suspended": "Suspensa",
+        "cancelled": "Cancelada",
+        "unknown": "Desconhecido"
+      },
+      "fields": {
+        "name": "Nome da organização",
+        "slug": "Identificador",
+        "ownerName": "Nome do proprietário",
+        "ownerEmail": "E-mail do proprietário",
+        "plan": "Plano",
+        "trialDays": "Dias de teste"
+      },
+      "slugHint": "De 3 a 40 letras minúsculas, números e hifens.",
+      "plansFailed": "Os planos não carregaram.",
+      "create": "Criar organização",
+      "creating": "Criando…",
+      "cancel": "Cancelar",
+      "result": {
+        "done": "Concluir",
+        "created": {
+          "title": "Organização criada",
+          "body": "O proprietário recebeu por e-mail um link para definir a senha."
+        },
+        "emailFailed": {
+          "title": "Criada, mas o e-mail de acesso não foi enviado",
+          "body": "A organização já existe, então não a crie de novo. O proprietário pode pedir um link na página de senha esquecida."
+        }
+      },
+      "errors": {
+        "invalid": "Verifique os campos destacados.",
+        "emailInUse": "Este e-mail já tem um acesso. Um e-mail pertence a uma só organização.",
+        "slugTaken": "Este identificador já está em uso.",
+        "slugReserved": "Este identificador é reservado. Escolha outro.",
+        "newOrgsPaused": "A criação de organizações está pausada.",
+        "forbidden": "A solicitação foi recusada. Abra a administração no endereço do site configurado nesta instalação.",
+        "notAllowed": "Seu usuário não tem permissão para fazer isso.",
+        "rateLimited": "Muitas tentativas. Aguarde um minuto e tente novamente.",
+        "network": "Não foi possível acessar o servidor. Confira a lista antes de tentar de novo.",
+        "unknown": "Algo deu errado. Confira a lista antes de tentar de novo."
+      }
+    }
   }
 }

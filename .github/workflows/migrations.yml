@@ -170,7 +170,8 @@ jobs:
               supabase/migrations/079_cancelled_safety_actions.sql \
               supabase/migrations/080_policy_lock_and_key_hash.sql \
               supabase/migrations/081_platform_admin.sql \
-              supabase/migrations/082_platform_admin_fixes.sql
+              supabase/migrations/082_platform_admin_fixes.sql \
+              supabase/migrations/083_start_trial_row_lock.sql
             cat <<'SQL'
           DO $$
           BEGIN
@@ -195,9 +196,19 @@ jobs:
                            AND prosrc LIKE '%owner_in_other_account%') THEN
               RAISE EXCEPTION 'a second run put back an older admin_provision_account';
             END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'start_trial_if_created'
+                           AND prosrc LIKE '%FOR NO KEY UPDATE OF a%') THEN
+              RAISE EXCEPTION 'a second run put back the unlocked start_trial_if_created';
+            END IF;
             RAISE NOTICE 'second run check passed';
           END
           $$;
           ROLLBACK;
           SQL
           } | docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1
+
+      # Last, because it commits a login; it refuses a database that has any.
+      - name: Check that a first sign-in cannot undo a suspension
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          bash supabase/ci/start-trial-race.sh "$db"

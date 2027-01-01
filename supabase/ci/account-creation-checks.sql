@@ -337,6 +337,17 @@ BEGIN
 END
 $$;
 
+-- The status is read under the row lock (083), so a suspension made at the same
+-- moment stands. start-trial-race.sh proves it with two sessions.
+DO $$
+BEGIN
+  IF (SELECT prosrc FROM pg_proc WHERE oid = 'public.start_trial_if_created()'::regprocedure)
+       NOT LIKE '%FOR NO KEY UPDATE OF a%' THEN
+    RAISE EXCEPTION 'start_trial_if_created reads the status without a lock';
+  END IF;
+END
+$$;
+
 -- The owner's first visit starts the trial, and nothing else does.
 DO $$
 DECLARE

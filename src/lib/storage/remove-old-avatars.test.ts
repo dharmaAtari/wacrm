@@ -37,7 +37,7 @@ describe('removeOldAvatars', () => {
   it("removes every file in the person's folder but the new one", async () => {
     const { supabase, calls } = client(files('avatar-1.png', 'avatar-2.jpg', 'avatar-3.png'))
 
-    await removeOldAvatars(supabase, 'user-1', 'user-1/avatar-3.png')
+    await removeOldAvatars(supabase, 'user-1', ['user-1/avatar-3.png'])
 
     expect(new Set(calls.bucket)).toEqual(new Set(['avatars']))
     expect(calls.listed).toEqual(['user-1'])
@@ -50,7 +50,7 @@ describe('removeOldAvatars', () => {
       error: null,
     }))
 
-    await removeOldAvatars(supabase, 'user-1', 'user-1/avatar-1.png')
+    await removeOldAvatars(supabase, 'user-1', ['user-1/avatar-1.png'])
 
     expect(calls.remove).not.toHaveBeenCalled()
   })
@@ -63,6 +63,6 @@ describe('removeOldAvatars', () => {
   ])('does not fail the save when %s', async (_name, list, remove) => {
     const { supabase } = client(list, remove)
 
-    await expect(removeOldAvatars(supabase, 'user-1', 'user-1/new.png')).resolves.toBeUndefined()
+    await expect(removeOldAvatars(supabase, 'user-1', ['user-1/new.png'])).resolves.toBeUndefined()
   })
 })

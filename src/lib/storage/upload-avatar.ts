@@ -4,16 +4,19 @@ import { parseMediaUrl } from "./media-ref";
 import { removeOldAvatars } from "./remove-old-avatars";
 
 /**
- * Remove unused avatar files before an upload. Storage refuses one once a
- * person has ten (migration 084), so cleaning only after a success would lock
- * them out for good.
+ * Remove a person's avatar files that their profile does not use. Storage
+ * refuses an upload once they have ten (migration 084), so this runs before an
+ * upload as well as after a save.
  *
  * The profile is read afresh, not taken from the screen, which another tab may
- * have left behind. If it cannot be read, nothing is removed.
+ * have left behind. `uploadedPath` is kept too. If the profile cannot be read,
+ * or its address names the person but no file can be made of it, nothing is
+ * removed.
  */
-async function removeUnusedAvatars(
+export async function removeUnusedAvatars(
   supabase: Pick<SupabaseClient, "from" | "storage">,
   userId: string,
+  uploadedPath?: string,
 ): Promise<void> {
   try {
     const { data } = await supabase
@@ -22,14 +25,16 @@ async function removeUnusedAvatars(
       .eq("user_id", userId)
       .maybeSingle();
     if (!data) return;
-    const current = parseMediaUrl(data.avatar_url);
-    await removeOldAvatars(
-      supabase,
-      userId,
-      current?.bucket === "avatars" ? current.path : null,
-    );
+    const address: string = data.avatar_url ?? "";
+    const current = parseMediaUrl(address);
+    if (!current && address.toLowerCase().includes(userId.toLowerCase())) return;
+
+    const keep: string[] = [];
+    if (current?.bucket === "avatars") keep.push(current.path);
+    if (uploadedPath) keep.push(uploadedPath);
+    await removeOldAvatars(supabase, userId, keep);
   } catch {
-    // The upload is still worth trying.
+    // Best-effort: what is left is removed at a later upload.
   }
 }
 

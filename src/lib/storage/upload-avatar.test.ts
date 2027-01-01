@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 
 import en from '../../../messages/en.json'
@@ -6,7 +7,7 @@ import ko from '../../../messages/ko.json'
 import pt from '../../../messages/pt.json'
 
 import { mediaProxyUrl } from './media-ref'
-import { uploadAvatar } from './upload-avatar'
+import { removeUnusedAvatars, uploadAvatar } from './upload-avatar'
 
 const USER = '11111111-2222-3333-4444-555555555555'
 const OTHER = '99999999-2222-3333-4444-555555555555'
@@ -128,10 +129,63 @@ describe('uploadAvatar', () => {
     expect(await uploadAvatar(c.supabase, USER, file)).toBeNull()
   })
 
+  it.each([
+    ['a relative media address', `avatars/${USER}/avatar-1.png`],
+    ['another route', `/files/${USER.toUpperCase()}/avatar-1.png`],
+  ])('removes nothing when the address cannot be read but names the person: %s', async (_name, avatarUrl) => {
+    const c = client({ avatarUrl, names: ['avatar-1.png', 'avatar-2.png'] })
+
+    await uploadAvatar(c.supabase, USER, file)
+
+    expect(c.remove).not.toHaveBeenCalled()
+    expect(c.upload).toHaveBeenCalledOnce()
+  })
+})
+
+describe('removeUnusedAvatars after a save', () => {
+  it("keeps the saved upload and another tab's newer photo", async () => {
+    const c = client({
+      avatarUrl: mediaProxyUrl('avatars', `${USER}/avatar-3.png`),
+      names: ['avatar-1.png', 'avatar-2.png', 'avatar-3.png'],
+    })
+
+    await removeUnusedAvatars(c.supabase, USER, `${USER}/avatar-2.png`)
+
+    expect(c.remove).toHaveBeenCalledWith([`${USER}/avatar-1.png`])
+  })
+
+  it.each([
+    ['is refused', async () => ({ data: null, error: new Error('no') })],
+    ['throws', async (): Promise<Reply> => { throw new Error('offline') }],
+  ])('removes nothing when reading the profile %s', async (_name, profile) => {
+    const c = client({ profile, names: ['avatar-1.png'] })
+
+    await removeUnusedAvatars(c.supabase, USER, `${USER}/avatar-2.png`)
+
+    expect(c.remove).not.toHaveBeenCalled()
+  })
+})
+
+describe('the profile form', () => {
+  // It cannot be driven here (no DOM), so its source and catalogs are checked.
+  const source = readFileSync('src/components/settings/profile-form.tsx', 'utf8')
+
+  it('never puts the text of an error on screen', () => {
+    expect(source).not.toMatch(/\.message\b/)
+  })
+
+  it('cleans up after a save through the reread of the profile', () => {
+    expect(source).toContain('removeUnusedAvatars(supabase, user.id, uploadedPath)')
+    expect(source).not.toContain('removeOldAvatars')
+  })
+
   it.each(Object.entries({ en, es, pt, ko }))(
-    'has a %s failure message with no room for storage text',
+    'has %s failure messages with no room for error text',
     (_locale, messages) => {
-      expect(messages.Settings.profile.uploadFailed).not.toContain('{')
+      const { uploadFailed, saveFailed, emailChangeFailed } = messages.Settings.profile
+      for (const text of [uploadFailed, saveFailed, emailChangeFailed]) {
+        expect(text).not.toContain('{')
+      }
     },
   )
 })

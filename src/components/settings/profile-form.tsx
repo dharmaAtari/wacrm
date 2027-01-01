@@ -6,8 +6,7 @@ import { Loader2, Upload, Trash2, Mail, CircleAlert } from '@/components/icons';
 
 import { createClient } from '@/lib/supabase/client';
 import { mediaProxyUrl } from '@/lib/storage/media-ref';
-import { removeOldAvatars } from '@/lib/storage/remove-old-avatars';
-import { uploadAvatar } from '@/lib/storage/upload-avatar';
+import { removeUnusedAvatars, uploadAvatar } from '@/lib/storage/upload-avatar';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -125,7 +124,8 @@ export function ProfileForm() {
       if (pendingAvatar) {
         const path = await uploadAvatar(supabase, user.id, pendingAvatar);
         if (!path) {
-          throw new Error(t('uploadFailed'));
+          toast.error(t('uploadFailed'));
+          return;
         }
         nextAvatarUrl = mediaProxyUrl('avatars', path);
         uploadedPath = path;
@@ -142,12 +142,13 @@ export function ProfileForm() {
         })
         .eq('user_id', user.id);
       if (updateError) {
-        throw new Error(t('saveFailed', { message: updateError.message }));
+        toast.error(t('saveFailed'));
+        return;
       }
       // Only now: until the profile points at the new file, the old one is
       // still in use. A person may keep only ten (migration 084).
       if (uploadedPath) {
-        await removeOldAvatars(supabase, user.id, uploadedPath);
+        await removeUnusedAvatars(supabase, user.id, uploadedPath);
       }
 
       // Email change goes through Supabase Auth, which emails a
@@ -163,7 +164,7 @@ export function ProfileForm() {
         if (emailError) {
           // Partial success: name/avatar saved but email didn't.
           toast.success(t('profileSaved'));
-          toast.error(t('emailChangeFailed', { message: emailError.message }));
+          toast.error(t('emailChangeFailed'));
           setSaving(false);
           await refreshProfile();
           return;
@@ -182,9 +183,8 @@ export function ProfileForm() {
           ? t('profileSavedEmailCheck')
           : t('profileSaved'),
       );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : t('unknownError');
-      toast.error(msg);
+    } catch {
+      toast.error(t('unknownError'));
     } finally {
       setSaving(false);
     }

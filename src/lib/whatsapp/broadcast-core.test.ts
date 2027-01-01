@@ -293,6 +293,31 @@ describe('finalizeBroadcastStatus', () => {
     );
     expect(writes.update?.status).toBe('sent');
   });
+
+  it('only settles a broadcast that is still sending', async () => {
+    // A suspension marks a running broadcast 'failed' mid-pass. The pass
+    // finishing afterwards must not turn it back into 'sent'.
+    const filters: unknown[][] = [];
+    const db = {
+      from(table: string) {
+        const b: Record<string, unknown> = {
+          select: () => b,
+          eq: (column: string, value: unknown) => {
+            if (table === 'broadcasts') filters.push([column, value]);
+            return b;
+          },
+          update: () => b,
+          then: (resolve: (r: { count: number; error: null }) => unknown) =>
+            resolve({ count: 0, error: null }),
+        };
+        return b;
+      },
+    } as unknown as SupabaseClient;
+
+    await finalizeBroadcastStatus(db, 'b-1');
+
+    expect(filters).toEqual([['id', 'b-1'], ['status', 'sending']]);
+  });
 });
 
 describe('deliverBroadcast — account status', () => {

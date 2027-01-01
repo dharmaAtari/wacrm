@@ -381,5 +381,7 @@ export async function finalizeBroadcastStatus(
       status: failed > 0 && failed === (total ?? 0) ? 'failed' : 'sent',
       updated_at: new Date().toISOString(),
     })
-    .eq('id', broadcastId);
+    .eq('id', broadcastId)
+    // A suspension may have stopped it while this pass was running.
+    .eq('status', 'sending');
 }

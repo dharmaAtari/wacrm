@@ -40,14 +40,13 @@ These are not solved by the SaaS phases.
 | No marketing opt-out (frontend M13) | 5 |
 | Shared rate limits (backend M18; security M4) | 12, consider earlier |
 
-**Broadcast warning:** until phase 6 is done, do not press Resume on a broadcast that was started through the API.
+**Broadcast warning:** until phase 6 is done, a delivery pass that runs longer than 30 minutes loses its lock, so do not press Resume on a campaign that may still be sending.
 
 ## Open follow-ups from phase 1 (1 January 2027)
 
 | Finding | When |
 | --- | --- |
 | `contact_notes.contact_id` and `deals.conversation_id` can point at another account's record (no data can be read; a linked deal can block the other account's delete) | Fixed by migration 078 (phase 2) |
-| `api_keys.key_hash` is readable by every member | Before a second business |
 | A foreign id can be saved inside automation or flow settings (engines do not act on it) | Before a second business |
 | Media lookup at Meta does not send `phone_number_id`; needs a live test | Before a second business |
 | `messages.media_url` has no index | Next migration that touches messages |
@@ -60,22 +59,23 @@ These are not solved by the SaaS phases.
 
 | Finding | When |
 | --- | --- |
-| Cancelling an account directly with reason `policy` records no lock, so a payment could reactivate it. Suspend with `policy` first | New migration before the phase 3 admin screens |
 | Only a platform admin can move a policy-locked account, so the worker cannot cancel it | Phase 8 |
-| A broadcast already sending when the account is suspended keeps sending | Phase 5 |
-| An automation or flow already running when the account is suspended can finish its remaining immediate steps | Phase 5 |
-| The automation and flow send helpers do not check the account status again just before sending | Phase 5 |
+| An automation or flow already running when the account is suspended can finish its remaining immediate steps that do not send a WhatsApp message | Phase 5 |
 | A wait can still be parked in a narrow race with a suspension | Later |
 | The cron sweeps put every account id in one request address, which has a length limit | Before many accounts |
-| No test covers broadcast delivery when the account status cannot be loaded | Later |
 | Billing columns of `accounts` are readable by every member | Before a second business |
 | `peek_invitation` answers whatever the inviting account's status | Later |
 | A signed file link made before a suspension or cancellation works until it expires | Later |
-| A cancelled account's admin can read its API key rows, `key_hash` included, and its invitations (needed to revoke them) | With the `key_hash` fix above |
-| `GET /api/whatsapp/config` has no rate limit and calls Meta for a writable account | Before a second business |
-| "Test API Connection" reports success for an account that may not write, although nothing was sent to Meta (the response says `live_check: false`) | With the next settings change |
 | Some routes look the account up twice; the route guards do not cover every form | Later |
 | A suspended account still sees enabled buttons that the server then refuses | Phase 3 or 4 |
 | A status change during a session shows only after a reload or "Check again" | Later |
 | No billing page or support address for the banner and status pages; no banner during a trial | Phase 8 |
 | The Spanish top bar shows a cut-off tagline instead of the product name | Next interface change |
+| A cancelled account's owner or admin can revoke keys and delete invitations, but the app cannot list them for them | Phase 3 |
+| No rate limit on `GET /api/account/state` | Later |
+| A limit override typed as text could be read differently by the server than by SQL `account_limit`; validate it in the admin route | Phase 3 |
+| A pending account has no screen to leave, transfer ownership or revoke (the owner decides on a "Leave account" button) | Phase 3 |
+| The redirect to the status pages is not tested at component level | Later |
+| A slow account state endpoint delays the app by up to 10 seconds | Later |
+| The proxy matcher skips paths ending in image extensions (older than phase 2) | Later |
+| A rate-limited load of the WhatsApp settings shows "not connected" | With the next settings change |

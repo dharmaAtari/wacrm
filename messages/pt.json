@@ -3336,7 +3336,7 @@
       "unlimited": "Ilimitado",
       "yes": "Sim",
       "no": "Não",
-      "limitHint": "Deixe um limite vazio para não limitar.",
+      "limitHint": "Escolha Ilimitado para um plano sem esse limite.",
       "fields": {
         "name": "Plano",
         "max_users": "Usuários",
@@ -3346,7 +3346,8 @@
         "storage_mb": "Armazenamento (MB)",
         "api_access": "Acesso à API",
         "is_public": "Público"
-      }
+      },
+      "unlimitedNamed": "{field}: ilimitado"
     },
     "audit": {
       "title": "Registro de atividades",
@@ -3371,6 +3372,12 @@
         "org_resend_setup": "E-mail de configuração reenviado",
         "plan_update": "Plano alterado",
         "settings_update": "Configurações alteradas"
+      },
+      "actors": {
+        "system": "Sistema",
+        "razorpay": "Razorpay",
+        "owner": "Proprietário da organização",
+        "admin": "Administrador da plataforma"
       }
     },
     "settings": {

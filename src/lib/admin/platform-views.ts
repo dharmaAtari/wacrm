@@ -27,14 +27,18 @@ type PlanFlag = (typeof PLAN_FLAGS)[number]
 export type Plan = { id: string; name: string } & Record<PlanLimit, number> &
   Record<PlanFlag, boolean>
 
-/** The plan form: a limit is typed text, and empty means no limit. */
-export type PlanValues = Record<PlanLimit, string> & Record<PlanFlag, boolean>
+/** The plan form: a limit is typed text, unless Unlimited is chosen for it. */
+export type PlanValues = Record<PlanLimit, string> &
+  Record<PlanFlag, boolean> & { unlimited: Record<PlanLimit, boolean> }
 
 export function planValues(plan: Plan): PlanValues {
   const limits = Object.fromEntries(
     PLAN_LIMITS.map((key) => [key, plan[key] === UNLIMITED ? '' : String(plan[key])]),
   ) as Record<PlanLimit, string>
-  return { ...limits, api_access: plan.api_access, is_public: plan.is_public }
+  const unlimited = Object.fromEntries(
+    PLAN_LIMITS.map((key) => [key, plan[key] === UNLIMITED]),
+  ) as Record<PlanLimit, boolean>
+  return { ...limits, unlimited, api_access: plan.api_access, is_public: plan.is_public }
 }
 
 /** The body of `PATCH /api/admin/plans/[id]`: only what changed. */
@@ -42,8 +46,9 @@ export function planChanges(plan: Plan, values: PlanValues): Record<string, unkn
   const changes: Record<string, unknown> = {}
   for (const key of PLAN_LIMITS) {
     const text = values[key].trim()
-    // Anything but digits goes as typed, for the server to refuse.
-    const limit = text === '' ? UNLIMITED : /^\d+$/.test(text) ? Number(text) : text
+    // Anything but digits, also nothing, goes as typed for the server to refuse.
+    const typed = /^\d+$/.test(text) ? Number(text) : text
+    const limit = values.unlimited[key] ? UNLIMITED : typed
     if (limit !== plan[key]) changes[key] = limit
   }
   for (const key of PLAN_FLAGS) {
@@ -203,4 +208,11 @@ const ACTIONS = {
 /** The message key of an action, or null for one to show as it is. */
 export function actionKey(action: string) {
   return Object.hasOwn(ACTIONS, action) ? ACTIONS[action as keyof typeof ACTIONS] : null
+}
+
+const ACTORS = ['system', 'razorpay', 'owner', 'admin'] as const
+
+/** The message key of an actor, or null for one to show as it is. */
+export function actorKey(actor: string) {
+  return ACTORS.find((known) => known === actor) ?? null
 }

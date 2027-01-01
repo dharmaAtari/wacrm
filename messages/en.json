@@ -3336,7 +3336,7 @@
       "unlimited": "Unlimited",
       "yes": "Yes",
       "no": "No",
-      "limitHint": "Leave a limit empty for no limit.",
+      "limitHint": "Choose Unlimited for a plan without that limit.",
       "fields": {
         "name": "Plan",
         "max_users": "Users",
@@ -3346,7 +3346,8 @@
         "storage_mb": "Storage (MB)",
         "api_access": "API access",
         "is_public": "Public"
-      }
+      },
+      "unlimitedNamed": "{field}: unlimited"
     },
     "audit": {
       "title": "Activity log",
@@ -3371,6 +3372,12 @@
         "org_resend_setup": "Setup email resent",
         "plan_update": "Plan changed",
         "settings_update": "Settings changed"
+      },
+      "actors": {
+        "system": "System",
+        "razorpay": "Razorpay",
+        "owner": "Organization owner",
+        "admin": "Platform admin"
       }
     },
     "settings": {

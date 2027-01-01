@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -15,6 +16,55 @@ import {
 } from '@/lib/admin/platform-views'
 
 import { SaveDialog } from './save-dialog'
+
+/** A limit: a number, or the deliberate choice of no limit. */
+export function PlanLimitField({
+  limit,
+  value,
+  unlimited,
+  disabled,
+  invalid,
+  onValue,
+  onUnlimited,
+}: {
+  limit: (typeof PLAN_LIMITS)[number]
+  value: string
+  unlimited: boolean
+  disabled: boolean
+  invalid?: true
+  onValue: (value: string) => void
+  onUnlimited: (unlimited: boolean) => void
+}) {
+  const t = useTranslations('Admin.plans')
+
+  return (
+    <div className="flex flex-col gap-1">
+      <Label htmlFor={`plan_${limit}`} className="font-semibold">
+        {t(`fields.${limit}`)}
+      </Label>
+      <div className="flex items-center gap-3">
+        <Input
+          id={`plan_${limit}`}
+          inputMode="numeric"
+          autoComplete="off"
+          value={unlimited ? '' : value}
+          disabled={disabled || unlimited}
+          aria-invalid={invalid}
+          onChange={(event) => onValue(event.target.value)}
+        />
+        <Label className="shrink-0">
+          <Checkbox
+            checked={unlimited}
+            disabled={disabled}
+            aria-label={t('unlimitedNamed', { field: t(`fields.${limit}`) })}
+            onCheckedChange={(checked) => onUnlimited(checked)}
+          />
+          {t('unlimited')}
+        </Label>
+      </div>
+    </div>
+  )
+}
 
 export function PlanEditDialog({
   plan,
@@ -40,23 +90,21 @@ export function PlanEditDialog({
         <>
           <p className="text-xs text-muted-foreground">{t('limitHint')}</p>
           {PLAN_LIMITS.map((key) => (
-            <div key={key} className="flex flex-col gap-1">
-              <Label htmlFor={`plan_${key}`} className="font-semibold">
-                {t(`fields.${key}`)}
-              </Label>
-              <Input
-                id={`plan_${key}`}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder={t('unlimited')}
-                value={values[key]}
-                disabled={sending}
-                aria-invalid={invalid(key)}
-                onChange={(event) =>
-                  setValues((current) => ({ ...current, [key]: event.target.value }))
-                }
-              />
-            </div>
+            <PlanLimitField
+              key={key}
+              limit={key}
+              value={values[key]}
+              unlimited={values.unlimited[key]}
+              disabled={sending}
+              invalid={invalid(key)}
+              onValue={(value) => setValues((current) => ({ ...current, [key]: value }))}
+              onUnlimited={(unlimited) =>
+                setValues((current) => ({
+                  ...current,
+                  unlimited: { ...current.unlimited, [key]: unlimited },
+                }))
+              }
+            />
           ))}
           {PLAN_FLAGS.map((key) => (
             <div key={key} className="flex items-center justify-between gap-3">

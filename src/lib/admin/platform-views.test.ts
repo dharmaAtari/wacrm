@@ -39,22 +39,34 @@ const settings: PlatformSettings = {
 }
 
 describe('planChanges', () => {
-  it('shows an unlimited limit as an empty field', () => {
-    expect(planValues(plan).max_contacts).toBe('')
-    expect(planValues(plan).max_users).toBe('5')
+  it('shows a stored unlimited limit as the Unlimited choice', () => {
+    const values = planValues(plan)
+    expect(values.unlimited.max_contacts).toBe(true)
+    expect(values.max_contacts).toBe('')
+    expect(values.unlimited.max_users).toBe(false)
+    expect(values.max_users).toBe('5')
   })
 
   it('sends nothing when nothing changed', () => {
     expect(planChanges(plan, planValues(plan))).toEqual({})
   })
 
-  it('sends only what changed, with an empty field as unlimited', () => {
-    const values = { ...planValues(plan), max_users: '', max_contacts: '200', api_access: true }
-    expect(planChanges(plan, values)).toEqual({
-      max_users: UNLIMITED,
-      max_contacts: 200,
-      api_access: true,
-    })
+  it('never sends an emptied limit as unlimited', () => {
+    const values = { ...planValues(plan), max_users: '', storage_mb: '  ' }
+    expect(planChanges(plan, values)).toEqual({ max_users: '', storage_mb: '' })
+  })
+
+  it('sends 2147483647 when Unlimited is chosen, whatever the field holds', () => {
+    const values = planValues(plan)
+    values.unlimited = { ...values.unlimited, max_users: true }
+    expect(planChanges(plan, values)).toEqual({ max_users: UNLIMITED })
+  })
+
+  it('sends only what changed', () => {
+    const values = { ...planValues(plan), api_access: true }
+    values.unlimited = { ...values.unlimited, max_contacts: false }
+    values.max_contacts = '200'
+    expect(planChanges(plan, values)).toEqual({ max_contacts: 200, api_access: true })
   })
 
   it('leaves what is not a whole number for the server to refuse', () => {

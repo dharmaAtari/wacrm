@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { actionKey, type AuditEntry } from '@/lib/admin/platform-views'
+import { actionKey, actorKey, type AuditEntry } from '@/lib/admin/platform-views'
 import { APP_FORMAT_LOCALE } from '@/lib/i18n/format-locale'
 
 import { goToMfa } from './admin-change'
@@ -37,9 +37,18 @@ const formatTime = (timestamp: string) =>
     timeStyle: 'short',
   })
 
-const who = (entry: AuditEntry) => entry.admin_email ?? entry.actor
 // The log outlives its organizations, so some have only an id.
 const organization = (entry: AuditEntry) => entry.account_name ?? entry.account_id ?? '—'
+
+/** The admin's email, or else who the actor is in words. */
+function useWho() {
+  const t = useTranslations('Admin.audit.actors')
+  return (entry: AuditEntry) => {
+    if (entry.admin_email) return entry.admin_email
+    const key = actorKey(entry.actor)
+    return key ? t(key) : entry.actor
+  }
+}
 
 function useActionLabel() {
   const t = useTranslations('Admin.audit.actions')
@@ -62,6 +71,7 @@ export function AuditTable({
 }) {
   const t = useTranslations('Admin.audit')
   const label = useActionLabel()
+  const who = useWho()
 
   if (state !== 'ready') {
     return (
@@ -121,6 +131,7 @@ export function AuditTable({
 export function AuditDetails({ entry }: { entry: AuditEntry }) {
   const t = useTranslations('Admin.audit')
   const label = useActionLabel()
+  const who = useWho()
   const rows = [
     ['time', formatTime(entry.created_at)],
     ['action', label(entry.action)],
@@ -225,7 +236,7 @@ export function AuditLog() {
 
       {opened ? (
         <Dialog open onOpenChange={(open) => !open && setOpened(null)}>
-          <DialogContent>
+          <DialogContent className="sm:max-w-[800px]">
             <DialogHeader>
               <DialogTitle>{t('detailTitle')}</DialogTitle>
             </DialogHeader>

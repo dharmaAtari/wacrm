@@ -8,6 +8,7 @@ import messages from '@app-messages'
 import { AdminShell } from './admin-shell'
 import { AuditDetails, AuditTable } from './audit-log'
 import { OverviewView } from './overview'
+import { PlanLimitField } from './plan-edit-dialog'
 import { PlansView } from './plans'
 import { SettingsView } from './settings'
 
@@ -127,6 +128,28 @@ describe('PlansView', () => {
   })
 })
 
+describe('PlanLimitField', () => {
+  const field = (unlimited: boolean) =>
+    render(
+      <PlanLimitField
+        limit="max_users"
+        value=""
+        unlimited={unlimited}
+        disabled={false}
+        onValue={none}
+        onUnlimited={none}
+      />,
+    )
+  const input = (html: string) => html.match(/<input[^>]*id="plan_max_users"[^>]*>/)![0]
+
+  it('offers Unlimited as its own checkbox, which turns the number off', () => {
+    expect(field(false)).toContain('role="checkbox"')
+    expect(field(false)).toContain('Unlimited')
+    expect(input(field(false))).not.toContain(' disabled=""')
+    expect(input(field(true))).toContain(' disabled=""')
+  })
+})
+
 const entry = {
   id: 9,
   created_at: '2026-11-01T10:00:00.000Z',
@@ -155,7 +178,20 @@ describe('AuditTable', () => {
     })
     expect(html).toContain('x.y')
     expect(html).toContain('a1')
-    expect(html).toContain('system')
+    expect(html).toContain('>System<')
+  })
+
+  it.each([
+    ['system', 'System'],
+    ['razorpay', 'Razorpay'],
+    ['owner', 'Organization owner'],
+    ['admin', 'Platform admin'],
+  ])('names the actor %s in words', (actor, words) => {
+    const html = table({ items: [{ ...entry, actor, admin_email: null }] })
+    expect(html).toContain(`>${words}<`)
+    expect(render(<AuditDetails entry={{ ...entry, actor, admin_email: null }} />)).toContain(
+      `>${words}<`,
+    )
   })
 
   it('has loading, empty and error states', () => {

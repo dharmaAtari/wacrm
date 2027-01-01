@@ -17,9 +17,25 @@ export function publicErrorText(error: unknown, fallback: string): string {
   return error instanceof UserFacingError ? error.message : fallback
 }
 
-/** A safe line for the server log: name and code of an unknown error. */
+/**
+ * A provider's text with the secret it may quote taken out: the one that
+ * was sent, and anything shaped like a Meta token or an `sk-` API key.
+ */
+export function redactSecret(text: string, secret?: string | null): string {
+  // A very short value would also match ordinary words.
+  const withoutSent =
+    secret && secret.length >= 8 ? text.replaceAll(secret, '[redacted]') : text
+  return withoutSent.replace(
+    /\b(EA[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{16,})/g,
+    '[redacted]'
+  )
+}
+
+/**
+ * A safe line for the server log: name and code only. No message, not even
+ * ours, since it can quote message text or a phone number.
+ */
 export function errorForLog(error: unknown): string {
-  if (error instanceof UserFacingError) return `${error.name}: ${error.message}`
   const { code, cause } = (error ?? {}) as {
     code?: unknown
     cause?: { code?: unknown }

@@ -101,7 +101,7 @@ export async function POST(request: Request) {
         ingest.embedError instanceof AiError
           ? ingest.embedError.message
           : t('ai.knowledge.indexingFailed')
-      console.error('[ai/knowledge POST] embedding error:', ingest.embedError)
+      console.error('[ai/knowledge POST] embedding error:', errorForLog(ingest.embedError))
       return NextResponse.json({
         success: true,
         id: doc.id,

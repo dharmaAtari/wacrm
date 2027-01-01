@@ -169,7 +169,7 @@ export async function POST(request: Request) {
     let sentCount = 0
     let failedCount = 0
 
-    for (const recipient of recipients) {
+    for (const [index, recipient] of recipients.entries()) {
       const sanitized = sanitizePhoneForMeta(recipient.phone)
 
       if (!isValidE164(sanitized)) {
@@ -187,6 +187,7 @@ export async function POST(request: Request) {
       const variants = phoneVariants(sanitized)
       let sentMessageId: string | null = null
       let lastError: string | null = null
+      let lastFailure = ''
 
       for (const variant of variants) {
         try {
@@ -205,6 +206,7 @@ export async function POST(request: Request) {
           lastError = null
           break
         } catch (error) {
+          lastFailure = errorForLog(error)
           const errorMessage = publicErrorText(error, t('common.unknownError'))
           if (!isRecipientNotAllowedError(errorMessage)) {
             lastError = errorMessage
@@ -224,8 +226,8 @@ export async function POST(request: Request) {
         sentCount++
       } else {
         console.error(
-          `Failed to send broadcast to ${recipient.phone}:`,
-          lastError
+          `Failed to send broadcast to recipient ${index + 1} of ${recipients.length}:`,
+          lastFailure
         )
         results.push({
           phone: recipient.phone,

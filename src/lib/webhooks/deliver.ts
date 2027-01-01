@@ -27,6 +27,7 @@ import { buildSignatureHeader } from '@/lib/webhooks/sign';
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf';
 import { pinnedFetch } from '@/lib/webhooks/pinned-fetch';
 import type { WebhookEvent } from '@/lib/webhooks/events';
+import { errorForLog } from '@/lib/errors';
 
 /** Per-endpoint HTTP timeout. Kept short — this runs in `after()`. */
 export const DELIVERY_TIMEOUT_MS = 5000;
@@ -80,7 +81,7 @@ export async function dispatchWebhookEvent(
     );
   } catch (err) {
     // Never let a delivery problem bubble into the webhook response.
-    console.error('[webhooks] dispatch failed:', err);
+    console.error('[webhooks] dispatch failed:', errorForLog(err));
   }
 }
 
@@ -106,7 +107,7 @@ async function deliverOne(
   } catch (err) {
     // A row whose secret can't be decrypted can never produce a valid
     // signature — count it as a failure so it eventually auto-disables.
-    console.error('[webhooks] secret decrypt failed for', row.id, err);
+    console.error('[webhooks] secret decrypt failed for', row.id, errorForLog(err));
     await recordFailure(db, row);
     return;
   }
@@ -137,7 +138,7 @@ async function deliverOne(
   } catch (err) {
     console.warn(
       `[webhooks] delivery to ${row.id} failed:`,
-      err instanceof Error ? err.message : err
+      errorForLog(err)
     );
     await recordFailure(db, row);
   }

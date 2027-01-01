@@ -41,7 +41,7 @@ const HELPERS = [
 
 /** Code that holds a WhatsApp token or an AI key, or logs what such code throws. */
 const SECRET_HOLDERS =
-  /^(app\/api\/(ai|automations|flows|v1|whatsapp)\/|lib\/(ai|automations|flows|whatsapp)\/|lib\/auth\/account\.ts|lib\/api\/v1\/respond\.ts)/
+  /^(app\/api\/(ai|automations|flows|v1|whatsapp)\/|lib\/(ai|automations|flows|whatsapp)\/|lib\/auth\/account\.ts|lib\/api\/v1\/(respond|contacts)\.ts|lib\/webhooks\/deliver\.ts)/
 
 /** Uses that are allowed, and why. */
 const ALLOWED: Record<string, string> = {

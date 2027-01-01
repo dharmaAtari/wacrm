@@ -17,6 +17,7 @@ import {
   metaErrorPayload,
   type MetaConnectStep,
   type MetaErrorContext,
+  type MetaErrorExplanation,
 } from '@/lib/whatsapp/meta-error-explain'
 import {
   appSubscriptionState,
@@ -30,9 +31,21 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { getT } from '@/lib/i18n/translate'
 import { getSessionUser, resolveProfileAccountId } from '@/lib/auth/session-user'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import { errorForLog, hasControlCharacter } from '@/lib/errors'
+import { errorForLog } from '@/lib/errors'
 
 const t = getT('Api')
+
+/** The characters a Meta token is made of: no spaces, quotes or controls. */
+const TOKEN_PATTERN = /^[A-Za-z0-9._|-]+$/
+
+/** What a log may keep of a Meta failure: never its words. */
+function logCodes(explained: MetaErrorExplanation) {
+  return {
+    code: explained.code,
+    subcode: explained.subcode,
+    fbtrace_id: explained.fbtraceId,
+  }
+}
 
 /**
  * Shape every failed Meta call into `{ error, meta }` — the actionable
@@ -42,11 +55,7 @@ const t = getT('Api')
  */
 function metaFailure(err: unknown, step: MetaConnectStep, ctx: MetaErrorContext) {
   const explained = explainMetaError(err, step, ctx)
-  console.error(`[whatsapp/config] Meta ${step} failed:`, explained.metaMessage, {
-    code: explained.code,
-    subcode: explained.subcode,
-    fbtrace_id: explained.fbtraceId,
-  })
+  console.error(`[whatsapp/config] Meta ${step} failed:`, logCodes(explained))
   return NextResponse.json(
     { error: explained.summary, meta: metaErrorPayload(explained) },
     { status: explained.httpStatus },
@@ -145,7 +154,7 @@ export async function GET() {
         phoneNumberId: config.phone_number_id,
         wabaId: config.waba_id,
       })
-      console.error('[whatsapp/config GET] Meta API verification failed:', explained.metaMessage)
+      console.error('[whatsapp/config GET] Meta API verification failed:', logCodes(explained))
       return NextResponse.json(
         {
           connected: false,
@@ -234,7 +243,7 @@ export async function POST(request: Request) {
 
     // The token goes into a request header, and `fetch` quotes a malformed
     // one, token and all, in the error it throws.
-    if (typeof access_token !== 'string' || hasControlCharacter(access_token)) {
+    if (typeof access_token !== 'string' || !TOKEN_PATTERN.test(access_token)) {
       return NextResponse.json(
         {
           error: t('whatsappConfig.tokenInvalidCharacters'),
@@ -431,7 +440,7 @@ export async function POST(request: Request) {
           const explained = explainMetaError(err, 'register', metaCtx)
           registrationError = explained.summary
           registrationMeta = metaErrorPayload(explained)
-          console.error('Phone number /register failed:', explained.metaMessage, registrationMeta)
+          console.error('Phone number /register failed:', logCodes(explained))
           // We deliberately fall through and still save the row so the
           // user can retry without re-entering everything. The UI
           // surfaces `last_registration_error` so they see WHY it's

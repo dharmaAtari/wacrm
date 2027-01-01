@@ -1,6 +1,6 @@
 import { AiError, type AiUsage, type ChatMessage } from '../types'
 import { getT } from '@/lib/i18n/translate'
-import { errorForLog } from '@/lib/errors'
+import { errorForLog, redactSecret } from '@/lib/errors'
 
 const t = getT('LibErrors')
 
@@ -62,6 +62,7 @@ export function toNetworkError(err: unknown): AiError {
 export async function providerHttpError(
   provider: string,
   res: Response,
+  apiKey: string,
 ): Promise<AiError> {
   let detail = ''
   try {
@@ -88,8 +89,11 @@ export async function providerHttpError(
         ? t('ai.rateLimited', { provider })
         : t('ai.apiError', { provider, status: String(status) })
 
-  return new AiError(detail ? `${base}: ${detail}` : base, {
+  // The provider's text can quote the key it was sent.
+  const shown = redactSecret(detail, apiKey)
+  return new AiError(shown ? `${base}: ${shown}` : base, {
     code,
+    agentMessage: base,
     // Surface an auth failure as 401 so the settings "Test key" button
     // can show "invalid key"; everything else is an upstream 502.
     status: code === 'invalid_key' ? 401 : 502,

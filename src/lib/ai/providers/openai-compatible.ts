@@ -135,7 +135,7 @@ export async function generateOpenAiCompatible(
     throw toNetworkError(err)
   }
 
-  if (!res.ok) throw await providerHttpError('OpenAI-compatible provider', res)
+  if (!res.ok) throw await providerHttpError('OpenAI-compatible provider', res, apiKey)
 
   const data = (await res.json().catch(() => null)) as OpenAiCompatibleResponse | null
   const text = data?.choices?.[0]?.message?.content

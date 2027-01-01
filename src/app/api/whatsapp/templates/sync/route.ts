@@ -12,7 +12,7 @@ import {
   requireTemplateAdmin,
 } from '@/lib/whatsapp/template-route-helpers'
 import { getT } from '@/lib/i18n/translate'
-import { errorForLog } from '@/lib/errors'
+import { errorForLog, redactSecret } from '@/lib/errors'
 
 const t = getT('Api')
 
@@ -161,7 +161,9 @@ export async function POST() {
         let metaErr = t('templates.metaApiStatus', { status: metaRes.status })
         try {
           const body = await metaRes.json()
-          if (body?.error?.message) metaErr = body.error.message
+          if (body?.error?.message) {
+            metaErr = redactSecret(body.error.message, accessToken)
+          }
         } catch {
           // response wasn't JSON — keep the fallback
         }
@@ -178,8 +180,8 @@ export async function POST() {
 
     // Inside the loop `t` is a Meta template, so translate here.
     const saveFailed = t('common.internalServerError')
-    const failed = (cause: { message: string }) => {
-      console.error('[templates/sync] local save failed:', cause.message)
+    const failed = (cause: { code?: string }) => {
+      console.error('[templates/sync] local save failed:', cause.code)
       return saveFailed
     }
 

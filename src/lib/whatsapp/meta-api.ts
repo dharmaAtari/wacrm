@@ -80,14 +80,14 @@ export class MetaApiError extends UserFacingError {
       details?: string | null
     },
   ) {
-    super(message)
+    super(redactSecret(message))
     this.name = 'MetaApiError'
     this.code = fields.code ?? null
     this.subcode = fields.subcode ?? null
     this.type = fields.type ?? null
     this.fbtraceId = fields.fbtraceId ?? null
     this.httpStatus = fields.httpStatus
-    this.details = fields.details ?? null
+    this.details = fields.details ? redactSecret(fields.details) : null
   }
 }
 
@@ -95,7 +95,11 @@ export class MetaApiError extends UserFacingError {
  * Read a failed Graph response into a MetaApiError without throwing.
  * Consumes the body — call at most once per response.
  */
-async function readMetaError(response: Response, fallback: string): Promise<MetaApiError> {
+async function readMetaError(
+  response: Response,
+  fallback: string,
+  accessToken: string,
+): Promise<MetaApiError> {
   let message = fallback
   let envelope: MetaErrorResponse['error'] | undefined
   try {
@@ -105,18 +109,24 @@ async function readMetaError(response: Response, fallback: string): Promise<Meta
   } catch {
     // response body wasn't JSON — keep the fallback
   }
-  return new MetaApiError(message, {
+  // Meta's text can quote the token it was sent.
+  const details = envelope?.error_data?.details
+  return new MetaApiError(redactSecret(message, accessToken), {
     code: typeof envelope?.code === 'number' ? envelope.code : null,
     subcode: typeof envelope?.error_subcode === 'number' ? envelope.error_subcode : null,
     type: envelope?.type ?? null,
     fbtraceId: envelope?.fbtrace_id ?? null,
     httpStatus: response.status,
-    details: envelope?.error_data?.details ?? null,
+    details: details ? redactSecret(details, accessToken) : null,
   })
 }
 
-async function throwMetaError(response: Response, fallback: string): Promise<never> {
-  throw await readMetaError(response, fallback)
+async function throwMetaError(
+  response: Response,
+  fallback: string,
+  accessToken: string,
+): Promise<never> {
+  throw await readMetaError(response, fallback, accessToken)
 }
 
 // ============================================================
@@ -141,7 +151,7 @@ export async function verifyPhoneNumber(
     headers: { Authorization: `Bearer ${accessToken}` },
   })
   if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
+    await throwMetaError(response, `Meta API error: ${response.status}`, accessToken)
   }
   return response.json()
 }
@@ -173,7 +183,7 @@ async function inspectTokenAsApp(args: {
     signal: AbortSignal.timeout(APP_SECRET_CHECK_TIMEOUT_MS),
   })
   if (!response.ok) {
-    const error = await readMetaError(response, `Meta API error: ${response.status}`)
+    const error = await readMetaError(response, `Meta API error: ${response.status}`, accessToken)
     return error.code === META_INVALID_TOKEN_CODE ? 'not_owner' : 'unknown'
   }
   const inspection = (await response.json()) as { data?: { app_id?: unknown } }
@@ -205,7 +215,7 @@ export async function getPhoneNumberHealth(
     ),
   ])
   if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
+    await throwMetaError(response, `Meta API error: ${response.status}`, accessToken)
   }
   const health: MetaPhoneHealth = await response.json()
   if (limitResponse?.ok) {
@@ -297,7 +307,7 @@ export async function registerPhoneNumber(
   // text "already registered" appears when the number is already
   // subscribed to this app — that's success from the caller's
   // perspective, surface it as such.
-  const error = await readMetaError(response, `Meta API error: ${response.status}`)
+  const error = await readMetaError(response, `Meta API error: ${response.status}`, accessToken)
   if (/already.*registered/i.test(error.message)) {
     return { success: true, alreadyRegistered: true }
   }
@@ -323,7 +333,7 @@ export async function subscribeWabaToApp(
     headers: { Authorization: `Bearer ${accessToken}` },
   })
   if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
+    await throwMetaError(response, `Meta API error: ${response.status}`, accessToken)
   }
 }
 
@@ -360,7 +370,7 @@ export async function listWabaPhoneNumbers(
       headers: { Authorization: `Bearer ${accessToken}` },
     })
     if (!response.ok) {
-      await throwMetaError(response, `Meta API error: ${response.status}`)
+      await throwMetaError(response, `Meta API error: ${response.status}`, accessToken)
     }
     const data = (await response.json()) as {
       data?: WabaPhoneNumber[]
@@ -399,7 +409,7 @@ export async function getSubscribedApps(
     headers: { Authorization: `Bearer ${accessToken}` },
   })
   if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
+    await throwMetaError(response, `Meta API error: ${response.status}`, accessToken)
   }
   const data = (await response.json()) as { data?: SubscribedApp[] }
   return data.data ?? []
@@ -443,7 +453,7 @@ async function postToMessagesEndpoint(
     body: JSON.stringify(body),
   })
   if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
+    await throwMetaError(response, `Meta API error: ${response.status}`, accessToken)
   }
   return response
 }
@@ -713,7 +723,7 @@ export async function uploadResumableMedia(
     { method: 'POST' },
   )
   if (!startRes.ok) {
-    await throwMetaError(startRes, `Resumable upload start failed: ${startRes.status}`)
+    await throwMetaError(startRes, `Resumable upload start failed: ${startRes.status}`, accessToken)
   }
   const startData = (await startRes.json()) as { id?: string }
   if (!startData.id) {
@@ -733,7 +743,7 @@ export async function uploadResumableMedia(
     body: bytes as unknown as BodyInit,
   })
   if (!uploadRes.ok) {
-    await throwMetaError(uploadRes, `Resumable upload failed: ${uploadRes.status}`)
+    await throwMetaError(uploadRes, `Resumable upload failed: ${uploadRes.status}`, accessToken)
   }
   const uploadData = (await uploadRes.json()) as { h?: string }
   if (!uploadData.h) {
@@ -747,7 +757,7 @@ export async function uploadResumableMedia(
 // ============================================================
 
 import type { MetaTemplateSubmitPayload } from './template-components'
-import { UserFacingError } from '@/lib/errors'
+import { UserFacingError, redactSecret } from '@/lib/errors'
 
 export interface SubmitMessageTemplateArgs {
   wabaId: string
@@ -788,7 +798,7 @@ export async function submitMessageTemplate(
     body: JSON.stringify(payload),
   })
   if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
+    await throwMetaError(response, `Meta API error: ${response.status}`, accessToken)
   }
   const data = await response.json()
   if (!data?.id) {
@@ -840,7 +850,7 @@ export async function editMessageTemplate(
     body: JSON.stringify(body),
   })
   if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
+    await throwMetaError(response, `Meta API error: ${response.status}`, accessToken)
   }
   const data = await response.json().catch(() => ({}))
   return { success: data?.success !== false }
@@ -878,7 +888,7 @@ export async function deleteMessageTemplate(
   // side, and we still want the local row removed.
   if (response.status === 404) return
   if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
+    await throwMetaError(response, `Meta API error: ${response.status}`, accessToken)
   }
 }
 
@@ -1236,7 +1246,7 @@ export async function getMediaUrl(
     headers: { Authorization: `Bearer ${accessToken}` },
   })
   if (!response.ok) {
-    await throwMetaError(response, `Media fetch failed: ${response.status}`)
+    await throwMetaError(response, `Media fetch failed: ${response.status}`, accessToken)
   }
   const data = await response.json()
   if (!data.url) throw new UserFacingError('Media URL not found in Meta response')

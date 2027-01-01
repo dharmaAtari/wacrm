@@ -137,6 +137,11 @@ const meta = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/whatsapp/meta-api', () => meta)
 
+const { MetaApiError } =
+  await vi.importActual<typeof import('@/lib/whatsapp/meta-api')>(
+    '@/lib/whatsapp/meta-api',
+  )
+
 import { DELETE, GET, POST } from './route'
 import { __resetRateLimitForTests } from '@/lib/rate-limit'
 
@@ -311,6 +316,39 @@ describe('POST /api/whatsapp/config access token', () => {
     expect(res.status).toBe(502)
     expect(answer).not.toContain('caller-supplied-token')
     expect(logged).not.toContain('caller-supplied-token')
+  })
+})
+
+describe('POST /api/whatsapp/config token characters', () => {
+  it.each(['tok en', 'tok"en', "tok'en"])(
+    'refuses %s before any Meta call',
+    async (token) => {
+      const res = await saveConfig({ access_token: token })
+
+      expect(res.status).toBe(400)
+      expect(metaCallCount()).toBe(0)
+    }
+  )
+
+  it("logs only Meta's codes, and answers without the token it quotes", async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    meta.verifyPhoneNumber.mockRejectedValueOnce(
+      new MetaApiError('Bad token EAAGm0PX4ZCpsBAKZCabc123, trace words', {
+        httpStatus: 401,
+        code: 190,
+        fbtraceId: 'trace-1',
+      }),
+    )
+
+    const res = await saveConfig()
+    const answer = await res.text()
+
+    const logged = JSON.stringify(log.mock.calls)
+    log.mockRestore()
+    expect(answer).not.toContain('EAAGm0')
+    expect(logged).not.toContain('EAAGm0')
+    expect(logged).not.toContain('trace words')
+    expect(logged).toContain('trace-1')
   })
 })
 

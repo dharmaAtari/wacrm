@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { toNetworkError } from './shared'
+import { providerHttpError, toNetworkError } from './shared'
 
 describe('toNetworkError', () => {
   it('logs the name and cause code, never a key the error quotes', () => {
@@ -24,5 +24,23 @@ describe('toNetworkError', () => {
 
     expect(error.code).toBe('network_error')
     expect(error.message).not.toContain('10.1.2.3')
+  })
+})
+
+describe('providerHttpError', () => {
+  it.each([
+    'custom-secret-value',
+    'sk-proj-abcdefghijklmnop1234',
+  ])('does not repeat the key %s', async (key) => {
+    const res = Response.json(
+      { error: { message: `Incorrect API key provided: ${key}` } },
+      { status: 401 }
+    )
+
+    const error = await providerHttpError('OpenAI', res, 'custom-secret-value')
+
+    expect(error.message).toContain('Incorrect API key provided')
+    expect(error.message).not.toContain(key)
+    expect(error.agentMessage).not.toContain('Incorrect')
   })
 })

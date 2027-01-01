@@ -14,6 +14,7 @@ import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import { parseReferral, type ContactReferralSource } from '@/lib/contacts/referral-source';
+import { errorForLog } from '@/lib/errors';
 
 /** Row select that embeds the contact's tags for serialization. */
 export const CONTACT_SELECT = '*, contact_tags(tags(*))';
@@ -258,7 +259,7 @@ async function syncContactTags(
           tagId,
         });
       } catch (error) {
-        console.error('[api/v1/contacts] tag add failed:', error);
+        console.error('[api/v1/contacts] tag add failed:', errorForLog(error));
         throw new ContactError('Failed to update contact tags', 500);
       }
     }

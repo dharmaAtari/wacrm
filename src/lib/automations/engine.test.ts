@@ -189,6 +189,7 @@ import {
   triggerMatches,
 } from "./engine";
 import { engineSendInteractive, engineSendText } from "./meta-send";
+import en from "../../../messages/en.json";
 import { MetaApiError } from "@/lib/whatsapp/meta-api";
 import type { Automation, KeywordMatchTriggerConfig } from "@/types";
 
@@ -1353,6 +1354,38 @@ describe("automation_logs — what a failed step may say", () => {
     );
 
     expect(stored).toContain("Template is paused");
+  });
+
+  it("stores no token that Meta quoted", async () => {
+    const stored = await runFailingSend(
+      new MetaApiError("Bad token EAAGm0PX4ZCpsBAKZCabc123", { httpStatus: 401 }),
+    );
+
+    expect(stored).not.toContain("EAAGm0");
+  });
+
+  it("stores the tag error's own message for a missing tag", async () => {
+    const contactId = "11111111-1111-4111-8111-111111111111";
+    h.state.owned = { id: contactId };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [
+      {
+        ...sendStep(),
+        step_type: "add_tag",
+        step_config: { tag_id: "22222222-2222-4222-8222-222222222222" },
+      },
+    ];
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId,
+      context: {},
+    });
+
+    expect(JSON.stringify(h.state.logUpdates)).toContain(
+      en.LibErrors.tags.tagNotFound,
+    );
   });
 
   it("stores no database text when a wait cannot be scheduled", async () => {

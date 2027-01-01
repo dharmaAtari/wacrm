@@ -625,3 +625,32 @@ describe('sendMessageToConversation — what a failure may say', () => {
     expect(logged).not.toContain('secret customer text');
   });
 });
+
+describe('sendMessageToConversation — phone numbers in the log', () => {
+  it('names the contact, not the number, when it corrects one', async () => {
+    const { sendTextMessage } = await import('@/lib/whatsapp/meta-api');
+    const { MetaApiError } = await import('@/lib/whatsapp/meta-api');
+    vi.mocked(sendTextMessage).mockReset();
+    vi.mocked(sendTextMessage)
+      .mockRejectedValueOnce(
+        new MetaApiError('(#131030) Recipient phone number not in allowed list', {
+          httpStatus: 400,
+        })
+      )
+      .mockResolvedValue({ messageId: 'wamid.text' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await sendMessageToConversation(
+      sendPathDb([], {}, { id: 'ct-1', phone: '+4915112345678' }),
+      'acct-1',
+      { conversationId: 'cv-1', messageType: 'text', contentText: 'hi' }
+    );
+
+    const logged = [...warn.mock.calls, ...log.mock.calls].flat().join(' ');
+    warn.mockRestore();
+    log.mockRestore();
+    expect(logged).toContain('ct-1');
+    expect(logged).not.toMatch(/15112345678/);
+  });
+});

@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getT } from '@/lib/i18n/translate';
 import { isUuid } from '@/lib/api/v1/pagination';
+import { UserFacingError } from '@/lib/errors';
 
 const t = getT('LibErrors');
 
-export class ContactTagWriteError extends Error {
+export class ContactTagWriteError extends UserFacingError {
   readonly status: number;
 
   constructor(message: string, status = 500) {

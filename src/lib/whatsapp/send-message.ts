@@ -438,7 +438,7 @@ export async function sendMessageToConversation(
         }
         lastError = err;
         console.warn(
-          `[send-message] variant "${variant}" rejected by Meta, trying next…`
+          `[send-message] a phone variant of contact ${contact.id} was rejected by Meta, trying next…`
         );
       }
     }
@@ -455,7 +455,7 @@ export async function sendMessageToConversation(
 
   if (hasValidPhone && workingPhone !== sanitizedPhone) {
     console.log(
-      `[send-message] Auto-corrected contact phone: ${sanitizedPhone} → ${workingPhone}`
+      `[send-message] Auto-corrected the phone number of contact ${contact.id}`
     );
     await db
       .from('contacts')

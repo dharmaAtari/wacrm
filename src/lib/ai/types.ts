@@ -75,8 +75,14 @@ export interface GenerateResult {
 export class AiError extends UserFacingError {
   readonly code: string
   readonly status: number
-  constructor(message: string, opts: { code?: string; status?: number } = {}) {
+  /** The text without the provider's own words, for people below admin. */
+  readonly agentMessage: string
+  constructor(
+    message: string,
+    opts: { code?: string; status?: number; agentMessage?: string } = {},
+  ) {
     super(message)
+    this.agentMessage = opts.agentMessage ?? message
     this.name = 'AiError'
     this.code = opts.code ?? 'ai_error'
     this.status = opts.status ?? 502

@@ -208,7 +208,7 @@ export async function GET(request: Request) {
             if (error) {
               console.warn(
                 '[webhook] verify_token GCM upgrade failed:',
-                (error as { message?: string })?.message ?? error,
+                (error as { code?: string })?.code,
               )
             }
           })

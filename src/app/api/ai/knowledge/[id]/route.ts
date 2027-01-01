@@ -101,7 +101,7 @@ export async function PATCH(request: Request, { params }: Params) {
           ingest.embedError instanceof AiError
             ? ingest.embedError.message
             : t('ai.knowledge.indexingFailed')
-        console.error('[ai/knowledge/[id] PATCH] embedding error:', ingest.embedError)
+        console.error('[ai/knowledge/[id] PATCH] embedding error:', errorForLog(ingest.embedError))
         return NextResponse.json({
           success: true,
           keyword_only: true,

@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
     nodes: [] as unknown[],
     /** flow_run_events INSERTs (what logEvent wrote). */
     events: [] as Record<string, unknown>[],
+    contacts: [] as Record<string, unknown>[],
     /** Every UPDATE, by table. */
     updates: [] as { table: string; row: Record<string, unknown> }[],
   },
@@ -37,6 +38,7 @@ vi.mock("./admin-client", () => {
     if (table === "flow_runs") return h.state.activeRuns;
     if (table === "flows") return h.state.flows;
     if (table === "flow_nodes") return h.state.nodes;
+    if (table === "contacts") return h.state.contacts;
     return [];
   }
 
@@ -99,6 +101,7 @@ import type {
   engineSendInteractiveList,
 } from "./meta-send";
 import { UserFacingError } from "@/lib/errors";
+import en from "../../../messages/en.json";
 import type { ParsedInbound } from "./types";
 
 describe("matchReplyId", () => {
@@ -599,6 +602,34 @@ describe("send_buttons / send_list interpolate {{vars.*}}", () => {
     const stored = JSON.stringify(h.state.events);
     expect(stored).toContain("send_buttons_failed");
     expect(stored).not.toContain("secret_table");
+  });
+
+  it("stores the tag error's own message for a missing tag", async () => {
+    const contactId = "11111111-1111-4111-8111-111111111111";
+    h.state.contacts = [{ id: contactId }];
+    h.state.nodes = (h.state.nodes as Record<string, unknown>[]).map((n) =>
+      n.node_key === "choose"
+        ? {
+            ...n,
+            node_type: "set_tag",
+            config: {
+              mode: "add",
+              tag_id: "22222222-2222-4222-8222-222222222222",
+              next_node_key: "end",
+            },
+          }
+        : n,
+    );
+    h.state.activeRuns = h.state.activeRuns.map((r) => ({
+      ...r,
+      contact_id: contactId,
+    }));
+
+    await dispatch(text("Bartholomew Montgomery"));
+
+    expect(JSON.stringify(h.state.events)).toContain(
+      en.LibErrors.tags.tagNotFound,
+    );
   });
 
   it("a send failure (e.g. an interpolated title over Meta's limit) is logged and fails the run", async () => {

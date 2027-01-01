@@ -1,6 +1,6 @@
 # 0004. Platform admin: choices for phase 3
 
-Status: proposed, 1 January 2027. Item 1 needs the owner's approval before it is built.
+Status: proposed, 1 January 2027. Item 1 (the exception to hard rule 2) approved by the owner, 1 January 2027.
 
 ## Context
 

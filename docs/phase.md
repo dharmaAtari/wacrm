@@ -61,15 +61,15 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 
 ## Phase 1: Safety baseline and CI (M)
 
-- [ ] **1.1** Create one service-role client in `src/lib/supabase/admin.ts` and point the five copies at it. *Done when:* no other file builds its own.
-- [ ] **1.2** Rename `src/middleware.ts` to `src/proxy.ts` and keep `src/middleware.test.ts` passing under its new name.
+- [x] **1.1** Create one service-role client in `src/lib/supabase/admin.ts` and point the five copies at it. *Done when:* no other file builds its own.
+- [x] **1.2** Rename `src/middleware.ts` to `src/proxy.ts` and keep `src/middleware.test.ts` passing under its new name.
 - [ ] **1.3** Change the default in `src/lib/whatsapp/meta-version.ts` to `v25.0`; update `.env.example`. *Done when:* a send and a template submit work on staging.
-- [ ] **1.4** Add `supabase/ci/rls-coverage-checks.sql` (§17.1) to `migrations.yml`.
-- [ ] **1.5** Add `supabase/ci/function-grants-checks.sql`.
-- [ ] **1.6** Extend `tenant-write-checks.sql` to every table.
-- [ ] **1.7** Add the guard tests for the service-role import list and route coverage (§17.3).
-- [ ] **1.8** Add the `integration` job to `.github/workflows/ci.yml` with `vitest.integration.config.ts` and one login test (§17.4). *Needs:* 1.1.
-- [ ] **1.9** Write the two-organization test: B's session and API key against A's record IDs on every route. *Needs:* 1.8.
+- [x] **1.4** Add `supabase/ci/rls-coverage-checks.sql` (§17.1) to `migrations.yml`.
+- [x] **1.5** Add `supabase/ci/function-grants-checks.sql`.
+- [x] **1.6** Extend `tenant-write-checks.sql` to every table.
+- [x] **1.7** Add the guard tests for the service-role import list and route coverage (§17.3).
+- [ ] **1.8** Add the `integration` job to `.github/workflows/ci.yml` with `vitest.integration.config.ts` and one login test (§17.4). *Needs:* 1.1. *Built and passing locally; left open until it has run in CI.*
+- [x] **1.9** Write the two-organization test: B's session and API key against A's record IDs on every route. *Needs:* 1.8.
 
 **Exit check:** CI runs the SQL checks and a real login; the two-organization test passes for every existing route.
 

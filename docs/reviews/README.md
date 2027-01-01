@@ -41,3 +41,17 @@ These are not solved by the SaaS phases.
 | Shared rate limits (backend M18; security M4) | 12, consider earlier |
 
 **Broadcast warning:** until phase 6 is done, do not press Resume on a broadcast that was started through the API.
+
+## Open follow-ups from phase 1 (1 January 2027)
+
+| Finding | When |
+| --- | --- |
+| `contact_notes.contact_id` and `deals.conversation_id` can point at another account's record (no data can be read; a linked deal can block the other account's delete) | Being fixed on the phase 2 branch |
+| `api_keys.key_hash` is readable by every member | Before a second business |
+| A foreign id can be saved inside automation or flow settings (engines do not act on it) | Before a second business |
+| Media lookup at Meta does not send `phone_number_id`; needs a live test | Before a second business |
+| `messages.media_url` has no index | Next migration that touches messages |
+| About 45 log lines print a database `error.message` | Later |
+| Automation PATCH counts steps after checking their ids | Later |
+| Rows written before phase 1 may hold database error text in automation and flow logs | Later |
+| Guard tests do not cover every form; extend the row-level security check to views before adding one | Later |

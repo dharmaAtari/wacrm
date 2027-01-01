@@ -237,7 +237,7 @@ The [release notes](CHANGELOG.md) override the generic migration advice for this
 | Brand new project | Apply the complete chain before bringing traffic online. |
 | Existing installation current through 070 | Deploy and restart the 0.8.2 code across all instances **first**. Then apply 071, 072, 073 and 074 in order. Old clients still read columns that 074 revokes. |
 | Older installation missing files before 071 | Stop the app and pause scheduled traffic, update the code, apply every missing migration in number order, then start the updated app. Reconcile history if applied versions have gaps. |
-| Already through 074 | Verify the new code, grants and data against the checks below. Avoid replaying earlier SQL over a live schema. |
+| Already through 074 | Deploy the current code first, then apply 075 and 076. Then run `supabase/ci/rls-coverage-checks.sql` and `supabase/ci/function-grants-checks.sql` (both read-only). |
 
 - [071](supabase/migrations/071_guard_automation_loops.sql) guards parent cycles and distributes due work across accounts. [072](supabase/migrations/072_same_account_row_links.sql) can halt on existing cross-account conversation links. Inspect the reported rows, correct their ownership and rerun that migration.
 - [073](supabase/migrations/073_former_admin_access.sql) removes invalid open invitations and disables certain former members' webhooks. Review warnings about **pre-existing** keys from former admins. Some stay active until revoked. Future membership changes trigger cleanup.

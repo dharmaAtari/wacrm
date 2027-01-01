@@ -6,6 +6,7 @@ import {
   confirmedSendUpdate,
   isTempMessage,
   mergeFetchedPage,
+  messagesOf,
   newTempMessageId,
   prependOlderMessages,
 } from "./optimistic-messages";
@@ -190,5 +191,13 @@ describe("prependOlderMessages", () => {
   it("adds nothing while the open thread is still empty or closed", () => {
     expect(prependOlderMessages([], [msg("a")], "conv-2")).toEqual([]);
     expect(prependOlderMessages([], [msg("a")], null)).toEqual([]);
+  });
+});
+
+describe("messagesOf", () => {
+  it("shows only the open conversation's messages", () => {
+    const list = [msg("a"), msg("b", { conversation_id: "conv-2" })];
+    expect(ids(messagesOf(list, "conv-2"))).toEqual(["b"]);
+    expect(messagesOf(list, undefined)).toEqual([]);
   });
 });

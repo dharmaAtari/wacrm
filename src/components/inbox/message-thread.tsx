@@ -63,7 +63,10 @@ import {
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { resolveAssignmentResult } from "@/lib/inbox/assignment";
 import { fetchOlderMessagePage } from "@/lib/inbox/message-history";
-import { settleIfStillOpen } from "@/lib/inbox/late-results";
+import {
+  forConversation,
+  settleIfStillOpen,
+} from "@/lib/inbox/late-results";
 import {
   businessReactionOn,
   withBusinessReaction,
@@ -337,8 +340,7 @@ export function MessageThread({
   const conversationId = conversation?.id;
   // Read back through the open conversation, so a quote taken from one
   // customer is never handed to another's composer, not even for one render.
-  const replyTo =
-    replyDraft?.conversationId === conversationId ? replyDraft : null;
+  const replyTo = forConversation(replyDraft, conversationId);
   const templateModalOpen =
     !!conversationId && templatesFor === conversationId;
   const loadingOlder = !!conversationId && loadingOlderFor === conversationId;

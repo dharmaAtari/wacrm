@@ -56,6 +56,7 @@ import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import type { InteractiveMessagePayload, QuickReply } from "@/types";
 import { QuickReplyPicker } from "./quick-reply-picker";
 import { settleIfStillOpen } from "@/lib/inbox/late-results";
+import { createStagedUploadSlot } from "@/lib/inbox/staged-upload";
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = "image" | "video" | "document" | "audio";
@@ -186,19 +187,14 @@ function ConversationComposer({
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const documentInputRef = useRef<HTMLInputElement>(null);
-  // Mirror of `draft` for the unmount cleanup, which can't read render
-  // state. Kept in sync below so navigating away with a staged-but-unsent
-  // attachment GCs the orphaned object.
-  const draftRef = useRef<MediaDraft | null>(null);
-  useEffect(() => {
-    draftRef.current = draft;
-  }, [draft]);
-
-  // Best-effort GC of a staged object the user never sent. Fire-and-forget.
-  const removeStaged = useCallback((path: string | undefined) => {
-    if (!path) return;
-    void deleteAccountMedia(CHAT_MEDIA_BUCKET, path).catch(() => {});
-  }, []);
+  // Owns the staged object and GCs it if it is never sent (best-effort,
+  // fire-and-forget). It also knows whether the agent is still here: uploads,
+  // AI drafts and the recorder check that before touching anything.
+  const [staged] = useState(() =>
+    createStagedUploadSlot((path) => {
+      void deleteAccountMedia(CHAT_MEDIA_BUCKET, path).catch(() => {});
+    }),
+  );
 
   // Voice recording state. The recorder encodes Ogg/Opus in-browser
   // (opus-recorder) so there's no server-side transcode.
@@ -223,25 +219,19 @@ function ConversationComposer({
     }
   }, []);
 
-  // False once the agent has left this conversation. Uploads, AI drafts and
-  // the recorder check it before touching anything.
-  const openRef = useRef(true);
-  const isOpen = useCallback(() => openRef.current, []);
-
   // Tear down any live recording + timer on unmount so a mid-record
   // navigation doesn't leak the mic, and GC a staged-but-unsent
   // attachment so it doesn't orphan in the bucket.
   useEffect(() => {
-    openRef.current = true;
+    staged.enter();
     return () => {
-      openRef.current = false;
       clearTimer();
       cancelledRef.current = true;
       // stop() releases the mic stream + audio context inside opus-recorder.
       void recorderRef.current?.stop().catch(() => {});
-      removeStaged(draftRef.current?.path);
+      staged.leave();
     };
-  }, [clearTimer, removeStaged]);
+  }, [clearTimer, staged]);
 
   const adjustHeight = useCallback(() => {
     const el = textareaRef.current;
@@ -301,7 +291,7 @@ function ConversationComposer({
           });
           return { res, data: await res.json().catch(() => ({})) };
         })(),
-        isOpen,
+        staged.isOpen,
       );
       if (!settled.stillOpen) return;
       const { res, data } = settled.value;
@@ -334,7 +324,7 @@ function ConversationComposer({
     } finally {
       setDrafting(false);
     }
-  }, [drafting, conversationId, isOpen, adjustHeight, t]);
+  }, [drafting, conversationId, staged, adjustHeight, t]);
 
   // ---- Interactive message + quick replies --------------------------
 
@@ -438,15 +428,12 @@ function ConversationComposer({
       }
       setBusy(true);
       try {
-        const upload = await settleIfStillOpen(
+        // Replacing an existing draft GCs the previous object.
+        const upload = await staged.stage(
           uploadAccountMedia(CHAT_MEDIA_BUCKET, file),
-          isOpen,
-          ({ path }) => removeStaged(path),
         );
-        if (!upload.stillOpen) return;
-        const { mediaUrl, path } = upload.value;
-        // Replacing an existing draft? GC the previous object first.
-        removeStaged(draftRef.current?.path);
+        if (!upload) return;
+        const { mediaUrl, path } = upload;
         setDraft({ kind, mediaUrl, path, filename: file.name, caption: "" });
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("uploadFailed"));
@@ -454,7 +441,7 @@ function ConversationComposer({
         setBusy(false);
       }
     },
-    [isOpen, removeStaged, t],
+    [staged, t],
   );
 
   const handlePicked = useCallback(
@@ -482,14 +469,11 @@ function ConversationComposer({
       }
       setBusy(true);
       try {
-        const upload = await settleIfStillOpen(
+        const upload = await staged.stage(
           uploadAccountMedia(CHAT_MEDIA_BUCKET, file),
-          isOpen,
-          ({ path }) => removeStaged(path),
         );
-        if (!upload.stillOpen) return;
-        const { mediaUrl, path } = upload.value;
-        removeStaged(draftRef.current?.path);
+        if (!upload) return;
+        const { mediaUrl, path } = upload;
         setDraft({ kind: "audio", mediaUrl, path, filename: file.name, caption: "" });
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("uploadFailed"));
@@ -497,7 +481,7 @@ function ConversationComposer({
         setBusy(false);
       }
     },
-    [isOpen, removeStaged, t],
+    [staged, t],
   );
 
   const startRecording = useCallback(async () => {
@@ -510,7 +494,7 @@ function ConversationComposer({
       // Lazy-load the encoder (≈400 KB worker) only when the user records,
       // keeping it out of the main bundle.
       const { default: Recorder } = await import("opus-recorder");
-      if (!isOpen()) return;
+      if (!staged.isOpen()) return;
       const recorder = new Recorder({
         encoderPath: OPUS_ENCODER_PATH,
         numberOfChannels: 1,
@@ -526,7 +510,7 @@ function ConversationComposer({
       recorderRef.current = recorder;
       await recorder.start();
       // Left while the microphone was opening: release it.
-      if (!isOpen()) {
+      if (!staged.isOpen()) {
         cancelledRef.current = true;
         void recorder.stop().catch(() => {});
         return;
@@ -537,10 +521,10 @@ function ConversationComposer({
     } catch {
       void recorderRef.current?.stop().catch(() => {});
       recorderRef.current = null;
-      if (!isOpen()) return;
+      if (!staged.isOpen()) return;
       toast.error(t("microphoneDenied"));
     }
-  }, [inputsDisabled, busy, recording, isOpen, finalizeRecording, t]);
+  }, [inputsDisabled, busy, recording, staged, finalizeRecording, t]);
 
   const stopRecording = useCallback(() => {
     clearTimer();
@@ -578,19 +562,17 @@ function ConversationComposer({
       filename: draft.kind === "document" ? draft.filename : undefined,
       replyToId: replyTo?.id,
     });
-    // The object is now owned by the sent message — clear without GC. The ref
-    // too, so a switch before the next render cannot delete sent media.
-    draftRef.current = null;
+    // The object is now owned by the sent message — clear without GC.
+    staged.handOff();
     setDraft(null);
     onClearReply?.();
-  }, [draft, busy, onSendMedia, replyTo?.id, onClearReply]);
+  }, [draft, busy, staged, onSendMedia, replyTo?.id, onClearReply]);
 
   // Discard GCs the staged object — it was uploaded but never sent.
   const discardDraft = useCallback(() => {
-    removeStaged(draft?.path);
-    draftRef.current = null;
+    staged.discard();
     setDraft(null);
-  }, [draft?.path, removeStaged]);
+  }, [staged]);
 
   const setCaption = useCallback((caption: string) => {
     setDraft((d) => (d ? { ...d, caption } : d));

@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -29,6 +30,7 @@ import {
   applyMessageUpdate,
   applyRealtimeInsert,
   mergeFetchedPage,
+  messagesOf,
   prependOlderMessages,
 } from "@/lib/inbox/optimistic-messages";
 import { patchOpenConversation } from "@/lib/inbox/late-results";
@@ -74,6 +76,11 @@ function InboxPageInner() {
   useLayoutEffect(() => {
     openConversationIdRef.current = activeConversation?.id ?? null;
   }, [activeConversation?.id]);
+  // Memoised: the thread scrolls to the bottom when this list changes.
+  const openMessages = useMemo(
+    () => messagesOf(messages, activeConversation?.id),
+    [messages, activeConversation?.id],
+  );
   const [whatsappConnected, setWhatsappConnected] = useState<boolean | null>(
     null
   );
@@ -683,7 +690,7 @@ function InboxPageInner() {
           <MessageThread
             conversation={activeConversation}
             contact={activeContact}
-            messages={messages}
+            messages={openMessages}
             onMessagesLoaded={handleMessagesLoaded}
             onOlderMessagesLoaded={handleOlderMessagesLoaded}
             onNewMessage={handleNewMessage}

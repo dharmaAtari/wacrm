@@ -546,7 +546,10 @@
       "removeTag": "Quitar {tag}",
       "tagUpdateFailed": "No se pudieron actualizar las etiquetas del contacto.",
       "noDeals": "Sin negocios",
-      "addNotePlaceholder": "Agregar una nota..."
+      "addNotePlaceholder": "Agregar una nota...",
+      "loading": "Cargando los datos del contacto",
+      "loadFailed": "No se pudieron cargar los datos de este contacto.",
+      "retry": "Reintentar"
     },
     "aiBanner": {
       "pausedTitle": "El asistente de IA está en pausa aquí",

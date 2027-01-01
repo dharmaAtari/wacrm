@@ -34,3 +34,11 @@ export function patchOpenConversation(
 ): Conversation | null {
   return open?.id === conversationId ? { ...open, ...patch } : open;
 }
+
+/** Per-conversation state, such as a reply-to, only for the one it came from. */
+export function forConversation<T extends { conversationId: string }>(
+  state: T | null,
+  conversationId: string | undefined,
+): T | null {
+  return state && state.conversationId === conversationId ? state : null;
+}

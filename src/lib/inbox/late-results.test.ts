@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Conversation } from "@/types";
-import { patchOpenConversation, settleIfStillOpen } from "./late-results";
+import {
+  forConversation,
+  patchOpenConversation,
+  settleIfStillOpen,
+} from "./late-results";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -64,5 +68,19 @@ describe("patchOpenConversation", () => {
 
   it("stays empty when nothing is open", () => {
     expect(patchOpenConversation(null, "a", { status: "closed" })).toBeNull();
+  });
+});
+
+describe("forConversation", () => {
+  const reply = { conversationId: "a", id: "m1" };
+
+  it("hands the reply-to to the conversation it was quoted from", () => {
+    expect(forConversation(reply, "a")).toBe(reply);
+  });
+
+  it("never hands it to another conversation", () => {
+    expect(forConversation(reply, "b")).toBeNull();
+    expect(forConversation(reply, undefined)).toBeNull();
+    expect(forConversation(null, "a")).toBeNull();
   });
 });

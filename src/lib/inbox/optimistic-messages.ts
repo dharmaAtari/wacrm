@@ -116,3 +116,10 @@ export function prependOlderMessages(
   );
   return fresh.length === 0 ? prev : [...fresh, ...prev];
 }
+
+export function messagesOf(
+  messages: Message[],
+  conversationId: string | undefined,
+): Message[] {
+  return messages.filter((m) => m.conversation_id === conversationId);
+}

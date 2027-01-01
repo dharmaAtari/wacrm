@@ -1,0 +1,47 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ContactNote, Deal, Tag } from "@/types";
+
+export interface ContactPanelData {
+  deals: Deal[];
+  notes: ContactNote[];
+  tags: (Tag & { contact_tag_id: string })[];
+  allTags: Tag[];
+}
+
+/**
+ * Everything the inbox contact sidebar shows, or null if any part failed, so
+ * a failure is never shown as "no tags" or "no deals".
+ */
+export async function loadContactPanel(
+  db: SupabaseClient,
+  contactId: string,
+): Promise<ContactPanelData | null> {
+  try {
+    const [deals, notes, tags, allTags] = await Promise.all([
+      db
+        .from("deals")
+        .select("*, stage:pipeline_stages(*)")
+        .eq("contact_id", contactId)
+        .order("created_at", { ascending: false }),
+      db
+        .from("contact_notes")
+        .select("*")
+        .eq("contact_id", contactId)
+        .order("created_at", { ascending: false }),
+      db.from("contact_tags").select("id, tag_id, tags(*)").eq("contact_id", contactId),
+      db.from("tags").select("*").order("name"),
+    ]);
+    if (deals.error || notes.error || tags.error || allTags.error) return null;
+
+    return {
+      deals: (deals.data ?? []) as Deal[],
+      notes: (notes.data ?? []) as ContactNote[],
+      tags: ((tags.data ?? []) as Record<string, unknown>[])
+        .filter((row) => row.tags)
+        .map((row) => ({ ...(row.tags as Tag), contact_tag_id: row.id as string })),
+      allTags: (allTags.data ?? []) as Tag[],
+    };
+  } catch {
+    return null;
+  }
+}

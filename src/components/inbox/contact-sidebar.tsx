@@ -17,6 +17,7 @@ import {
   StickyNote,
   Plus,
   X,
+  Loader2,
 } from "@/components/icons";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
+import { loadContactPanel } from "@/lib/inbox/contact-panel";
 
 interface ContactSidebarProps {
   contact: Contact | null;
@@ -63,49 +65,26 @@ function ContactPanel({ contact }: ContactSidebarProps) {
   const [savingTags, setSavingTags] = useState(false);
   const [newNote, setNewNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   const fetchContactData = useCallback(async () => {
     if (!contact) return;
 
-    const supabase = createClient();
-
-    // Fetch deals, notes, and tags in parallel
-    const [dealsRes, notesRes, tagsRes, allTagsRes] = await Promise.all([
-      supabase
-        .from("deals")
-        .select("*, stage:pipeline_stages(*)")
-        .eq("contact_id", contact.id)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("contact_notes")
-        .select("*")
-        .eq("contact_id", contact.id)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("contact_tags")
-        .select("id, tag_id, tags(*)")
-        .eq("contact_id", contact.id),
-      supabase.from("tags").select("*").order("name"),
-    ]);
-
-    if (dealsRes.data) setDeals(dealsRes.data);
-    if (notesRes.data) setNotes(notesRes.data);
-    if (allTagsRes.data) setAllTags(allTagsRes.data as Tag[]);
-    if (tagsRes.data) {
-      const mapped = tagsRes.data
-        .filter((ct: Record<string, unknown>) => ct.tags)
-        .map((ct: Record<string, unknown>) => ({
-          ...(ct.tags as Tag),
-          contact_tag_id: ct.id as string,
-        }));
-      setTags(mapped);
+    const data = await loadContactPanel(createClient(), contact.id);
+    if (!data) {
+      setStatus("error");
+      return;
     }
+    setDeals(data.deals);
+    setNotes(data.notes);
+    setAllTags(data.allTags);
+    setTags(data.tags);
+    setStatus("ready");
   }, [contact]);
 
   // Load on contact change. setContactData/setTags run inside async
   // Supabase callbacks, not synchronously in the effect body.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchContactData();
   }, [fetchContactData]);
 
@@ -234,177 +213,200 @@ function ContactPanel({ contact }: ContactSidebarProps) {
           {/* Divider */}
           <div className="my-4 border-t border-border" />
 
-          {/* Tags */}
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                <TagIcon className="h-3 w-3" />
-                {tSidebar("tags")}
-              </div>
-              {canManageContactTags && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    disabled={savingTags}
-                    style={{ cursor: savingTags ? "not-allowed" : "pointer" }}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
-                  >
-                    <Plus className="h-3 w-3" />
-                    {tSidebar("addTags")}
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-56 border-border bg-popover">
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel className="text-xs text-muted-foreground">
-                        {tSidebar("availableTags")}
-                      </DropdownMenuLabel>
-                      {allTags.length === 0 ? (
-                        <DropdownMenuItem disabled className="text-xs text-muted-foreground">
-                          {tSidebar("noAvailableTags")}
-                        </DropdownMenuItem>
-                      ) : (
-                        allTags.map((tag) => (
-                          <DropdownMenuCheckboxItem
-                            key={tag.id}
-                            checked={tags.some((assigned) => assigned.id === tag.id)}
-                            onCheckedChange={() => void handleToggleTag(tag.id)}
+          {status === "loading" ? (
+            <div role="status" className="flex justify-center py-8">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              <span className="sr-only">{tSidebar("loading")}</span>
+            </div>
+          ) : status === "error" ? (
+            <div role="alert" className="flex flex-col items-center gap-2 py-4 text-center">
+              <p className="text-xs text-destructive">{tSidebar("loadFailed")}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setStatus("loading");
+                  void fetchContactData();
+                }}
+              >
+                {tSidebar("retry")}
+              </Button>
+            </div>
+          ) : (
+            <>
+              {/* Tags */}
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    <TagIcon className="h-3 w-3" />
+                    {tSidebar("tags")}
+                  </div>
+                  {canManageContactTags && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        disabled={savingTags}
+                        style={{ cursor: savingTags ? "not-allowed" : "pointer" }}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
+                      >
+                        <Plus className="h-3 w-3" />
+                        {tSidebar("addTags")}
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56 border-border bg-popover">
+                        <DropdownMenuGroup>
+                          <DropdownMenuLabel className="text-xs text-muted-foreground">
+                            {tSidebar("availableTags")}
+                          </DropdownMenuLabel>
+                          {allTags.length === 0 ? (
+                            <DropdownMenuItem disabled className="text-xs text-muted-foreground">
+                              {tSidebar("noAvailableTags")}
+                            </DropdownMenuItem>
+                          ) : (
+                            allTags.map((tag) => (
+                              <DropdownMenuCheckboxItem
+                                key={tag.id}
+                                checked={tags.some((assigned) => assigned.id === tag.id)}
+                                onCheckedChange={() => void handleToggleTag(tag.id)}
+                                disabled={savingTags}
+                                style={{ cursor: savingTags ? "default" : "pointer" }}
+                                className="text-sm text-popover-foreground"
+                              >
+                                <span
+                                  className="h-2 w-2 shrink-0 rounded-full"
+                                  style={{ backgroundColor: tag.color }}
+                                />
+                                <span className="truncate">{tag.name}</span>
+                              </DropdownMenuCheckboxItem>
+                            ))
+                          )}
+                        </DropdownMenuGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {tags.length === 0 ? (
+                    <p className="px-1 text-xs text-muted-foreground">{tSidebar("noTags")}</p>
+                  ) : (
+                    tags.map((tag) => (
+                      <span
+                        key={tag.contact_tag_id}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium"
+                        style={{
+                          backgroundColor: `${tag.color}20`,
+                          color: tag.color,
+                        }}
+                      >
+                        <span>{tag.name}</span>
+                        {canManageContactTags && (
+                          <button
+                            type="button"
+                            aria-label={tSidebar("removeTag", { tag: tag.name })}
+                            title={tSidebar("removeTag", { tag: tag.name })}
+                            onClick={() => void handleToggleTag(tag.id)}
                             disabled={savingTags}
                             style={{ cursor: savingTags ? "default" : "pointer" }}
-                            className="text-sm text-popover-foreground"
+                            className="rounded-full opacity-70 transition-opacity hover:opacity-100 disabled:opacity-40"
                           >
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: tag.color }}
-                            />
-                            <span className="truncate">{tag.name}</span>
-                          </DropdownMenuCheckboxItem>
-                        ))
-                      )}
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-            </div>
-            <div className="mt-2 flex flex-wrap gap-1">
-              {tags.length === 0 ? (
-                <p className="px-1 text-xs text-muted-foreground">{tSidebar("noTags")}</p>
-              ) : (
-                tags.map((tag) => (
-                  <span
-                    key={tag.contact_tag_id}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium"
-                    style={{
-                      backgroundColor: `${tag.color}20`,
-                      color: tag.color,
-                    }}
-                  >
-                    <span>{tag.name}</span>
-                    {canManageContactTags && (
-                      <button
-                        type="button"
-                        aria-label={tSidebar("removeTag", { tag: tag.name })}
-                        title={tSidebar("removeTag", { tag: tag.name })}
-                        onClick={() => void handleToggleTag(tag.id)}
-                        disabled={savingTags}
-                        style={{ cursor: savingTags ? "default" : "pointer" }}
-                        className="rounded-full opacity-70 transition-opacity hover:opacity-100 disabled:opacity-40"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
-                  </span>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Divider */}
-          <div className="my-4 border-t border-border" />
-
-          {/* Active Deals */}
-          <div>
-            <div className="flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              <DollarSign className="h-3 w-3" />
-              {tSidebar("deals")}
-            </div>
-            <div className="mt-2 space-y-2">
-              {deals.length === 0 ? (
-                <p className="px-1 text-xs text-muted-foreground">{tSidebar("noDeals")}</p>
-              ) : (
-                deals.map((deal) => (
-                  <div
-                    key={deal.id}
-                    className="rounded-lg bg-muted px-3 py-2"
-                  >
-                    <p className="text-sm font-medium text-foreground">
-                      {deal.title}
-                    </p>
-                    <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-                      <span>
-                        {deal.currency ?? "$"}
-                        {deal.value.toLocaleString()}
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
                       </span>
-                      {deal.stage && (
-                        <span
-                          className="rounded-md px-1.5 py-0.5 text-[10px]"
-                          style={{
-                            backgroundColor: `${deal.stage.color}20`,
-                            color: deal.stage.color,
-                          }}
-                        >
-                          {deal.stage.name}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Divider */}
-          <div className="my-4 border-t border-border" />
-
-          {/* Notes */}
-          <div>
-            <div className="flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              <StickyNote className="h-3 w-3" />
-              {tSidebar("notes")}
-            </div>
-            <div className="mt-2">
-              <div className="flex gap-2">
-                <textarea
-                  value={newNote}
-                  onChange={(e) => setNewNote(e.target.value)}
-                  placeholder={tSidebar("addNotePlaceholder")}
-                  rows={2}
-                  className="flex-1 resize-none rounded-lg border border-input bg-card px-3 py-2 text-xs text-foreground placeholder-muted-foreground outline-none focus:border-primary/50"
-                />
-                <Button
-                  size="sm"
-                  className="h-auto bg-primary px-2 hover:bg-primary/90"
-                  onClick={handleAddNote}
-                  disabled={!newNote.trim() || addingNote}
-                >
-                  <Plus className="h-3 w-3" />
-                </Button>
+                    ))
+                  )}
+                </div>
               </div>
 
-              <div className="mt-2 space-y-2">
-                {notes.map((note) => (
-                  <div
-                    key={note.id}
-                    className="rounded-lg bg-muted px-3 py-2"
-                  >
-                    <p className="whitespace-pre-wrap text-xs text-muted-foreground">
-                      {note.note_text}
-                    </p>
-                    <p className="mt-1 text-[10px] text-muted-foreground">
-                      {format(new Date(note.created_at), "PP HH:mm", { locale: dateLocale })}
-                    </p>
-                  </div>
-                ))}
+              {/* Divider */}
+              <div className="my-4 border-t border-border" />
+
+              {/* Active Deals */}
+              <div>
+                <div className="flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  <DollarSign className="h-3 w-3" />
+                  {tSidebar("deals")}
+                </div>
+                <div className="mt-2 space-y-2">
+                  {deals.length === 0 ? (
+                    <p className="px-1 text-xs text-muted-foreground">{tSidebar("noDeals")}</p>
+                  ) : (
+                    deals.map((deal) => (
+                      <div
+                        key={deal.id}
+                        className="rounded-lg bg-muted px-3 py-2"
+                      >
+                        <p className="text-sm font-medium text-foreground">
+                          {deal.title}
+                        </p>
+                        <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
+                          <span>
+                            {deal.currency ?? "$"}
+                            {deal.value.toLocaleString()}
+                          </span>
+                          {deal.stage && (
+                            <span
+                              className="rounded-md px-1.5 py-0.5 text-[10px]"
+                              style={{
+                                backgroundColor: `${deal.stage.color}20`,
+                                color: deal.stage.color,
+                              }}
+                            >
+                              {deal.stage.name}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
+
+              {/* Divider */}
+              <div className="my-4 border-t border-border" />
+
+              {/* Notes */}
+              <div>
+                <div className="flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  <StickyNote className="h-3 w-3" />
+                  {tSidebar("notes")}
+                </div>
+                <div className="mt-2">
+                  <div className="flex gap-2">
+                    <textarea
+                      value={newNote}
+                      onChange={(e) => setNewNote(e.target.value)}
+                      placeholder={tSidebar("addNotePlaceholder")}
+                      rows={2}
+                      className="flex-1 resize-none rounded-lg border border-input bg-card px-3 py-2 text-xs text-foreground placeholder-muted-foreground outline-none focus:border-primary/50"
+                    />
+                    <Button
+                      size="sm"
+                      className="h-auto bg-primary px-2 hover:bg-primary/90"
+                      onClick={handleAddNote}
+                      disabled={!newNote.trim() || addingNote}
+                    >
+                      <Plus className="h-3 w-3" />
+                    </Button>
+                  </div>
+
+                  <div className="mt-2 space-y-2">
+                    {notes.map((note) => (
+                      <div
+                        key={note.id}
+                        className="rounded-lg bg-muted px-3 py-2"
+                      >
+                        <p className="whitespace-pre-wrap text-xs text-muted-foreground">
+                          {note.note_text}
+                        </p>
+                        <p className="mt-1 text-[10px] text-muted-foreground">
+                          {format(new Date(note.created_at), "PP HH:mm", { locale: dateLocale })}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </ScrollArea>
     </div>

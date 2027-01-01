@@ -1,6 +1,6 @@
 # Fgito WACRM: product requirements
 
-Version 0.1 (draft), 1 January 2027. Owner: Dharmvir Dharmacharya.
+Version 0.2 (draft), 1 January 2027. Owner: Dharmvir Dharmacharya.
 
 This says **what** the product must do and for whom. How it is built is in [SAAS_ARCHITECTURE.md](SAAS_ARCHITECTURE.md), prices and costs in [SAAS_PLAN.md](SAAS_PLAN.md), the task list in [phase.md](phase.md).
 
@@ -44,29 +44,31 @@ The product exists for one business today. The work now turns it into a service 
 
 ## 5. Features available today
 
-"Built" means the feature is in the app. It does not mean it has been tested with a live WhatsApp number.
+"Works" means the feature is in the app and wired up. "Partly" means it has a known gap, named in the row. Nothing here has been confirmed with a live WhatsApp number.
 
 | Area | Requirements | Status |
 | --- | --- | --- |
-| Shared inbox | Many agents on one number; assign; open, pending, closed; filters for unread, waiting, unassigned, expiring; media, voice notes, reactions, quoted replies; quick replies, buttons, lists, templates | Built |
-| Contacts | Profiles, notes, tags, custom fields; CSV import with duplicate removal; filter by tag and country; source and related deals | Built |
-| Sales pipelines | Drag-and-drop stages; deals with value, owner, status; analytics | Built |
-| Templates | Create, submit to Meta, sync status | Built |
-| Broadcasts | Send a template to all, tags, filters or CSV; personalise; track delivered, read, replied, failed; resume | Built; reliability work in phase 6 |
-| Automations | Triggers (message, keyword, new contact, assignment, tag, button, time); send, wait, branch, tag, assign, create deal, call a webhook; run history; up to 200 steps | Built; wait steps need a scheduler (phase 6) |
-| Chat flows | Visual builder, buttons and lists, collect answers, hand over to a person | Built (beta) |
-| AI assistant | Draft replies, auto-reply with a limit, knowledge base; the customer's own AI key | Built |
-| Dashboard and notifications | Overview figures, notifications, browser alerts, presence | Built |
-| Team and security | Four roles, invite links, ownership transfer; secrets stored encrypted | Built |
-| Public API and MCP | API keys with scopes; contacts, conversations, messages, broadcasts, signed webhooks | Built |
-| Languages and appearance | English, Spanish, Portuguese, Korean; light, dark, phone width | Built; some screens not yet restyled |
+| WhatsApp connection | Connect a number, register it, health check, setup checklist; manual until phase 11 | Works; not tested live |
+| Shared inbox | Many agents on one number; assign; open, pending, closed; filters for unread, waiting, unassigned, expiring; media, voice notes, reactions, quoted replies; quick replies, buttons, lists, templates; the 24-hour reply window | Partly: a draft can follow to another customer's chat (Phase R); nothing warns that a colleague is already replying; incoming messages can be lost on a crash (phase 6) |
+| Contacts | Profiles, notes, tags, custom fields; CSV import with duplicate removal; filter by tag and country; source and related deals | Partly: CSV export does not escape formulas (Phase R) |
+| Sales pipelines | Drag-and-drop stages; deals with value, owner, status; analytics | Partly: different currencies are added together; the delete warning is wrong (Phase R) |
+| Templates | Create, submit to Meta, sync status | Partly: one-time-password templates cannot be submitted |
+| Broadcasts | Send a template to all, tags, filters or CSV; personalise; track delivered, read, replied, failed; resume | Partly: a browser broadcast stops if the tab closes; Resume on an API broadcast can send twice (do not press it); saved drafts cannot be reopened; no scheduled sending |
+| Automations | Triggers (message, keyword, new contact, tag, button); send, wait, branch, tag, assign, create deal, call a webhook; run history; up to 200 steps | Partly: the time and assignment triggers can be saved but never run; wait steps never resume until something calls the scheduled job; round robin always picks the same person |
+| Chat flows | Visual builder, buttons and lists, collect answers, hand over to a person | Works (beta) |
+| AI assistant | Draft replies, auto-reply with a limit, knowledge base, playground, usage; hand over to a person; the customer's own AI key | Partly: any active new-message or keyword automation switches auto-reply off |
+| Dashboard and notifications | Overview figures, notifications, browser alerts, presence | Works |
+| Team and security | Four roles, invite links, ownership transfer; secrets stored encrypted | Works |
+| Public API and MCP | API keys with scopes; contacts, conversations, messages, broadcasts, signed webhooks | Works |
+| Languages and appearance | English, Spanish, Portuguese, Korean; light, dark, phone width | Partly: one language for the whole installation, not per customer; no Hindi; some screens not yet restyled |
 
 ## 6. What we are building: SaaS
 
 | Phase | What the product must do | Status |
 | --- | --- | --- |
+| R. Fix review findings | The faults marked "fix now" in the code review (drafts, pipeline warning, notes on the wrong chat, CSV export, webhook batches, time zones, scheduled jobs) | Not started. Required before any real customer |
 | 1. Safety baseline | Tests prove one business can't reach another's data; secrets and message text stay out of logs and errors | Built and reviewed. Waiting for a real send test and a first CI run |
-| 2. Account states | Accounts are pending, trial, active, past due, suspended or cancelled. Suspended is read-only; cancelled shows only a reactivate page | In progress: database done and under review |
+| 2. Account states | Accounts are pending, created, trial, active, past due, suspended or cancelled. Suspended is read-only; cancelled offers only reactivate or export | In progress: database done and under review |
 | 3. Admin dashboard | Operator creates a customer, who gets a set-password email and a 14-day trial; suspend and reactivate without touching the database; two-factor login for operators | Not started |
 | 4. Plan limits | Users, contacts, broadcasts, automations, storage and API access refused by the server at the limit; usage panel | Not started |
 | 5. Send gate and opt-out | Every send passes one check; STOP and START are honoured | Not started |
@@ -93,7 +95,15 @@ Prices are proposals and have not been tested with customers. Meta's message fee
 | Media storage | 1 GB | 5 GB | 25 GB |
 | API and webhooks | No | Yes | Yes |
 
-Trial: 14 days, Growth limits and API, 100 broadcast recipients.
+Trial: 14 days, Growth limits and API, except 1 GB of storage and 100 broadcast recipients in total.
+
+**Release gate for the first pilot** (proposed)
+
+- Phase R is done, and the time and assignment triggers are either built or hidden.
+- Phases 1 to 8 meet their exit checks in [phase.md](phase.md), including the manual checks in task 8.8.
+- A live send, template submit and STOP test has passed; a backup has been restored.
+- The "before a second business" items in [reviews/README.md](reviews/README.md) are closed.
+- Privacy policy and terms are published.
 
 ## 8. Requirements that apply to everything
 
@@ -118,6 +128,9 @@ Trial: 14 days, Growth limits and API, 100 broadcast recipients.
 
 - **Meta approval.** Business verification and App Review are needed before customers can connect themselves. Until then, at most 5 pilots (10 at the very most).
 - **Meta limits.** A new business can message 250 people a day at first. Customers must be told before they buy.
+- **Meta API version.** v21.0 stops on 21 January 2027. The app now defaults to v25.0; a server that sets an older version must change it, and a live send is still untested.
+- **Data protection law.** India's DPDP duties start in May 2027.
+- **Opt-out** does not exist until phase 5.
 - **One operator.** About 40 customers is the ceiling for one person.
 - **Open security items** are listed in [reviews/README.md](reviews/README.md).
 

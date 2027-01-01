@@ -88,6 +88,10 @@ export async function GET() {
     if (!session.ok) return session.response
     const { supabase, user } = session
 
+    // A check of a writable account calls Meta.
+    const limit = checkRateLimit(`whatsapp-config-read:${user.id}`, RATE_LIMITS.whatsappHealth)
+    if (!limit.success) return rateLimitResponse(limit)
+
     const accountId = await resolveProfileAccountId(supabase, user.id)
     if (!accountId) {
       return NextResponse.json(

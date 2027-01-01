@@ -442,3 +442,19 @@ describe('GET /api/whatsapp/config for an account that may not write', () => {
     expect(meta.verifyPhoneNumber).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('GET /api/whatsapp/config rate limit', () => {
+  it('refuses a caller over the limit without reading the config or calling Meta', async () => {
+    storedConfig = STORED_CONFIG
+    for (let i = 0; i < 30; i++) expect((await GET()).status).toBe(200)
+    serviceRole.lookups = 0
+    for (const fn of Object.values(meta)) fn.mockClear()
+
+    const res = await GET()
+
+    expect(res.status).toBe(429)
+    expect(res.headers.get('Retry-After')).toBeTruthy()
+    expect(serviceRole.lookups).toBe(0)
+    expect(metaCallCount()).toBe(0)
+  })
+})

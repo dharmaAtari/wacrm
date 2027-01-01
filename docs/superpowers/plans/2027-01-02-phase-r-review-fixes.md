@@ -71,3 +71,25 @@
 **Files:** `docs/reviews/README.md`, `docs/phase.md`.
 
 - One row for every medium finding in the three reports: fixed (commit), fix now, later (phase), or accept, with one line of reason. Mark it "proposed, owner to confirm". A security finding is never "accept". Tick only what is done.
+
+## Task 8: engine faults marked "fix now" (backend M1, M7) and scheduler follow-ups — implementer
+
+- M1: claiming a run that waits for a reply also sets `claimed_at`, so a crashed run is requeued.
+- M7: an automation step whose database write fails is recorded as failed, with a translated or fixed message, never the database text.
+- Ticker: warn at start when the base URL is plain http and the host is not `app`, `localhost` or `127.0.0.1`; refuse a base URL with a path; `init: true` on the compose service. Route tests: automations cron answers 503 without a secret and 401 with a wrong one.
+- `messages/ko.json` `accountNotLoaded` uses the same word for "deal" as its neighbours.
+
+**Test cases:** 1. A reply claim stores `claimed_at`. 2. A failed write marks the step failed. 3. A base URL with a path is refused. 4. Wrong cron secret gets 401.
+
+## Task 9: Enter while composing text, and CSV import (screens M4, M8) — ui-implementer
+
+- Enter does not send or submit while an input method is composing text, everywhere Enter sends.
+- CSV import keeps apostrophes inside values and reads quoted fields that contain line breaks, commas and doubled quotes. No new dependency.
+
+**Test cases:** 1. Enter during composition sends nothing. 2. `O'Brien` is unchanged. 3. A quoted field with a line break is one value. 4. A doubled quote becomes one quote.
+
+## Task 10: the dashboard never adds currencies (backend M16) — implementer
+
+- New add-only migration (next free number) replacing the dashboard function so won value and stage totals are grouped by currency, with the same access rules and grants as today. The screen shows one total per currency. Renumber the planned phase 5 and later migrations in the docs.
+
+**Test cases:** 1. INR and USD won deals give two totals. 2. Another account's deals are never counted (database check in `supabase/ci/`). 3. The screen shows both.

@@ -18,7 +18,7 @@ const ANY_STATE = ['getCurrentAccountAnyState', 'requireRoleAnyState']
 /** Checks that refuse a cancelled account. */
 const READABLE = [...WRITABLE, 'requireRole', 'getCurrentAccount']
 
-/** The only routes that may skip the status: safety actions. */
+/** The only routes that may skip the status: safety actions and the state itself. */
 const ANY_STATE_ROUTES: Record<string, string> = {
   'account/api-keys/[id]/route.ts DELETE': 'Revoking a key stops access.',
   'account/invitations/[id]/route.ts DELETE': 'Revoking an invite stops access.',
@@ -27,6 +27,8 @@ const ANY_STATE_ROUTES: Record<string, string> = {
   'account/transfer-ownership/route.ts POST':
     'Handing the account to someone else, for example when the owner leaves.',
   'account/route.ts PATCH': 'Renaming the account sends nothing and grants nothing.',
+  'account/state/route.ts GET':
+    'Says why an account cannot be used; reads its own status, plan and limits only.',
 }
 
 /** Writing methods gated somewhere other than in the route. */

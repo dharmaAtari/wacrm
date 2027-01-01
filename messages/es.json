@@ -3053,5 +3053,37 @@
       "metaApiStatus": "Error de la API de Meta: {status}",
       "syncFailed": "Error al sincronizar las plantillas"
     }
+  },
+  "AccountState": {
+    "banner": {
+      "suspendedTitle": "Tu cuenta está suspendida",
+      "suspendedBody": "Puedes ver tus datos, pero no cambiarlos ni enviar mensajes. Contacta con tu proveedor del servicio para recuperar el acceso.",
+      "pastDueTitle": "Pago vencido",
+      "pastDueBody": "Por ahora todo sigue funcionando. Paga el importe pendiente para mantener tu cuenta activa.",
+      "errorTitle": "No se pudo comprobar el estado de tu cuenta",
+      "errorBody": "Es posible que algunas acciones se rechacen. Vuelve a intentarlo en un momento."
+    },
+    "pending": {
+      "title": "Pendiente de activación",
+      "body": "Tu cuenta se ha creado, pero aún no está activa. Podrás usarla cuando tu proveedor del servicio la active.",
+      "invite": "¿Te han invitado a un equipo? Abre el enlace de invitación que recibiste."
+    },
+    "cancelled": {
+      "title": "Esta cuenta está cerrada",
+      "body": "Sus datos ya no se pueden ver ni cambiar aquí. Contacta con tu proveedor del servicio para reactivarla o pedir una copia de tus datos."
+    },
+    "open": {
+      "title": "Tu cuenta está disponible",
+      "body": "Puedes volver a la aplicación.",
+      "action": "Abrir el panel"
+    },
+    "error": {
+      "title": "No se pudo comprobar el estado de tu cuenta",
+      "body": "Revisa tu conexión y vuelve a intentarlo."
+    },
+    "loading": "Comprobando tu cuenta...",
+    "checkAgain": "Comprobar de nuevo",
+    "checking": "Comprobando...",
+    "signOut": "Cerrar sesión"
   }
 }

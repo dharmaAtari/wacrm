@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
+import { dashboardRedirect } from "@/lib/account-state/view";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { AccountAccessAlert } from "@/components/layout/account-access-alert";
+import { AccountStateBanner } from "@/components/layout/account-state-banner";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import { BrowserNotificationsListener } from "@/components/notifications/browser-notifications-listener";
 
@@ -15,7 +17,9 @@ import { BrowserNotificationsListener } from "@/components/notifications/browser
 // client components can't export Next's metadata object.
 
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, accountState } = useAuth();
+  // Set only by a load that succeeded and says the account belongs elsewhere.
+  const statusPage = dashboardRedirect(accountState);
   const router = useRouter();
   const t = useTranslations("DashboardShell");
 
@@ -30,7 +34,14 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     }
   }, [user, loading, router]);
 
-  if (loading) {
+  // A full navigation, so the status page never starts from cached state.
+  useEffect(() => {
+    if (statusPage) window.location.replace(statusPage);
+  }, [statusPage]);
+
+  // The first answer is awaited so that a waiting or closed account does not
+  // see pages full of errors. A failed load falls through to the app.
+  if (loading || (user && (accountState.kind === "loading" || statusPage))) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
@@ -59,6 +70,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           {/* Above every page: writes are being rejected and here's why.
               Renders nothing unless the account/role failed to resolve. */}
           <AccountAccessAlert />
+          {/* Suspended, payment due, or the status could not be checked. */}
+          <AccountStateBanner />
           {children}
         </main>
       </div>

@@ -138,3 +138,40 @@ describe("proxy — every dashboard route requires a session", () => {
     expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
   });
 });
+
+describe("proxy — account status pages", () => {
+  // Read from the app directory, so a new status page cannot be left open.
+  const statusPages = readdirSync(join(__dirname, "app", "account"), {
+    withFileTypes: true,
+  })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `/account/${entry.name}`);
+
+  it("finds the pending and cancelled pages", () => {
+    expect(statusPages.sort()).toEqual(["/account/cancelled", "/account/pending"]);
+  });
+
+  it.each(statusPages)("redirects a signed-out visitor from %s to /login", async (route) => {
+    const res = await proxy(new NextRequest(`https://app.test${route}`));
+
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
+  });
+
+  it.each([...statusPages, "/join/abc123"])(
+    "lets a signed-in user open %s",
+    async (route) => {
+      mockUser = { id: "user-1" };
+
+      const res = await proxy(new NextRequest(`https://app.test${route}`));
+
+      expect(res.headers.get("location")).toBeNull();
+    },
+  );
+
+  it("leaves an invite link open to a signed-out visitor", async () => {
+    const res = await proxy(new NextRequest("https://app.test/join/abc123"));
+
+    expect(res.headers.get("location")).toBeNull();
+  });
+});

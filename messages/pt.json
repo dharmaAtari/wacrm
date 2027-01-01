@@ -3053,5 +3053,37 @@
       "metaApiStatus": "Erro da API da Meta: {status}",
       "syncFailed": "Falha ao sincronizar os modelos"
     }
+  },
+  "AccountState": {
+    "banner": {
+      "suspendedTitle": "Sua conta está suspensa",
+      "suspendedBody": "Você pode ver seus dados, mas não pode alterá-los nem enviar mensagens. Fale com seu provedor do serviço para recuperar o acesso.",
+      "pastDueTitle": "Pagamento em atraso",
+      "pastDueBody": "Por enquanto tudo continua funcionando. Pague o valor pendente para manter sua conta ativa.",
+      "errorTitle": "Não foi possível verificar o status da sua conta",
+      "errorBody": "Algumas ações podem ser recusadas. Tente novamente em instantes."
+    },
+    "pending": {
+      "title": "Aguardando ativação",
+      "body": "Sua conta foi criada, mas ainda não está ativa. Você poderá usá-la quando seu provedor do serviço ativá-la.",
+      "invite": "Você foi convidado para uma equipe? Abra o link de convite que recebeu."
+    },
+    "cancelled": {
+      "title": "Esta conta está encerrada",
+      "body": "Os dados dela não podem mais ser vistos nem alterados aqui. Fale com seu provedor do serviço para reativá-la ou pedir uma cópia dos seus dados."
+    },
+    "open": {
+      "title": "Sua conta está disponível",
+      "body": "Você pode voltar ao aplicativo.",
+      "action": "Abrir o painel"
+    },
+    "error": {
+      "title": "Não foi possível verificar o status da sua conta",
+      "body": "Verifique sua conexão e tente novamente."
+    },
+    "loading": "Verificando sua conta...",
+    "checkAgain": "Verificar novamente",
+    "checking": "Verificando...",
+    "signOut": "Sair"
   }
 }

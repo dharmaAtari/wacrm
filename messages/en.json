@@ -3053,5 +3053,37 @@
       "metaApiStatus": "Meta API error: {status}",
       "syncFailed": "Failed to sync templates"
     }
+  },
+  "AccountState": {
+    "banner": {
+      "suspendedTitle": "Your account is suspended",
+      "suspendedBody": "You can view your data, but you cannot change it or send messages. Contact your service provider to restore access.",
+      "pastDueTitle": "Payment is past due",
+      "pastDueBody": "Everything still works for now. Pay the outstanding amount to keep your account active.",
+      "errorTitle": "Could not check your account status",
+      "errorBody": "Some actions may be refused. Try again in a moment."
+    },
+    "pending": {
+      "title": "Waiting for activation",
+      "body": "Your account has been created but is not active yet. You can use it once your service provider activates it.",
+      "invite": "Were you invited to a team? Open the invitation link you received."
+    },
+    "cancelled": {
+      "title": "This account is closed",
+      "body": "Its data can no longer be viewed or changed here. Contact your service provider to reactivate it or to request a copy of your data."
+    },
+    "open": {
+      "title": "Your account is available",
+      "body": "You can go back to the app.",
+      "action": "Open dashboard"
+    },
+    "error": {
+      "title": "Could not check your account status",
+      "body": "Check your connection and try again."
+    },
+    "loading": "Checking your account...",
+    "checkAgain": "Check again",
+    "checking": "Checking...",
+    "signOut": "Sign out"
   }
 }

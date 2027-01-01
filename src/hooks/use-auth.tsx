@@ -11,6 +11,10 @@ import {
   type ReactNode,
 } from "react";
 import { createClient } from "@/lib/supabase/client";
+import {
+  fetchAccountState,
+  type AccountStateLoad,
+} from "@/lib/account-state/view";
 import type { User } from "@supabase/supabase-js";
 import { DEFAULT_CURRENCY } from "@/lib/currency";
 import {
@@ -104,6 +108,15 @@ interface AuthContextValue {
    * rather than letting the user discover it one failed save at a time.
    */
   accountStatus: AccountStatus;
+  /**
+   * The account's lifecycle status, plan and limits, from
+   * `/api/account/state`. `loading` only until the first answer for this
+   * user: a reload keeps the previous value, so pages are not remounted.
+   */
+  accountState: AccountStateLoad;
+  /** True while `refreshAccountState` is asking again. */
+  accountStateRefreshing: boolean;
+  refreshAccountState: () => Promise<void>;
   /** Underlying message when `accountStatus` is 'error' / 'unlinked'. */
   accountStatusDetail: string | null;
   /** Account id the current user belongs to. Null while loading. */
@@ -172,6 +185,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // settles later. Callers that gate on `profile.*` need to know which
   // window they're in — see the type doc above.
   const [profileLoading, setProfileLoading] = useState(true);
+
+  // Kept with the user it was loaded for, so that another user's answer is
+  // never acted on.
+  const [stateResult, setStateResult] = useState<{
+    userId: string;
+    load: AccountStateLoad;
+  } | null>(null);
+  const [accountStateRefreshing, setAccountStateRefreshing] = useState(false);
 
   // Tracks the user ID we've successfully initiated/completed fetching
   // a profile for. This prevents redundant re-fetches and toggling
@@ -394,6 +415,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await fetchProfile(user.id);
   }, [user?.id, fetchProfile]);
 
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    fetchAccountState().then((load) => {
+      if (!cancelled) setStateResult({ userId, load });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const refreshAccountState = useCallback(async () => {
+    if (!userId) return;
+    setAccountStateRefreshing(true);
+    const load = await fetchAccountState();
+    setStateResult({ userId, load });
+    setAccountStateRefreshing(false);
+  }, [userId]);
+
+  const accountState: AccountStateLoad =
+    stateResult && stateResult.userId === userId
+      ? stateResult.load
+      : { kind: "loading" };
+
   // Derive the role booleans once per profile change rather than on
   // every consumer render. Cheap regardless, but the memo also gives
   // each derived value a stable identity for React.memo / useEffect
@@ -438,6 +485,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         defaultCurrency: account?.default_currency ?? DEFAULT_CURRENCY,
         accountStatus,
         accountStatusDetail: statusDetail,
+        accountState,
+        accountStateRefreshing,
+        refreshAccountState,
         ...derived,
       }}
     >
@@ -472,6 +522,9 @@ export function useAuth(): AuthContextValue {
       // keeps the access alert from firing on, say, the login page.
       accountStatus: "loading",
       accountStatusDetail: null,
+      accountState: { kind: "loading" },
+      accountStateRefreshing: false,
+      refreshAccountState: async () => {},
       accountId: null,
       accountRole: null,
       isOwner: false,

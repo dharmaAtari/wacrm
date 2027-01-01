@@ -327,3 +327,33 @@ describe('message placeholder parity', () => {
     },
   );
 });
+
+describe('account status screens', () => {
+  it.each([SOURCE_LOCALE, ...TRANSLATED_LOCALES])('%s.json has every string', (locale) => {
+    const keys = loadKeys(locale);
+    const needed = [
+      'banner.suspendedTitle',
+      'banner.suspendedBody',
+      'banner.pastDueTitle',
+      'banner.pastDueBody',
+      'banner.errorTitle',
+      'banner.errorBody',
+      'pending.title',
+      'pending.body',
+      'pending.invite',
+      'cancelled.title',
+      'cancelled.body',
+      'open.title',
+      'open.body',
+      'open.action',
+      'error.title',
+      'error.body',
+      'loading',
+      'checkAgain',
+      'checking',
+      'signOut',
+    ].map((key) => `AccountState.${key}`);
+
+    expect(needed.filter((key) => !keys.has(key))).toEqual([]);
+  });
+});

@@ -769,6 +769,8 @@ const NOT_LISTS: Record<string, string> = {
   'whatsapp/webhook': "Never called: Meta's subscription check.",
   'flows/templates': 'Built-in templates, the same for everyone.',
   health: 'Status and version only.',
+  'account/state':
+    "The caller's own account status, plan and limits; no record ids.",
   'v1/me': "The key's own account; checked with the other lists.",
   'whatsapp/config': 'Calls Meta.',
   'whatsapp/config/verify-registration': 'Calls Meta.',

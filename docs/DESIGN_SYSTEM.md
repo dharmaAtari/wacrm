@@ -108,6 +108,8 @@ Fluent System Icons, **regular**, 20px (MIT). Import them from `@/components/ico
 | Tabs | Underline style, 3px brand bar | `ui/tabs.tsx` |
 | Empty state | 48px icon, title, one sentence, one action | |
 | "At a glance" panel | Collapsible two-column key and value list | |
+| Status banner | Above the page content, one per page: tinted (Warning or Bad), icon, title that names the state in words, one sentence, one small secondary button. Not dismissable while the state lasts. The button wraps under the text | `layout/account-state-banner.tsx` |
+| Status page | Full page with no top bar or sidebar, for an account that cannot use the app: centred card like sign-in, 48px tinted icon box, 20px title, one sentence or two, primary button above a secondary one, full width. Loading and error states use the same card | `account/account-status-screen.tsx` |
 
 ## Behaviour and writing
 

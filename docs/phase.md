@@ -91,7 +91,7 @@ Ticked items pass locally (1 January 2027). The CI workflows have not run, becau
 
 ## Phase 3: Admin dashboard and organization creation (L)
 
-- [ ] **3.1** Write `081_platform_admin.sql`.
+- [ ] **3.1** Write `081_platform_admin.sql` (with its review fixes, `082_platform_admin_fixes.sql`).
 - [ ] **3.2** Create `src/lib/auth/platform-admin.ts` with required two-factor login.
 - [ ] **3.3** Protect `/admin`, `/api/admin` and `/api/internal` in `src/proxy.ts`. *Done when:* a non-admin gets 404 on each.
 - [ ] **3.4** Add your own login to `platform_admins` and enrol two-factor.
@@ -105,7 +105,7 @@ Ticked items pass locally (1 January 2027). The CI workflows have not run, becau
 
 ## Phase 4: Plan limits (M)
 
-- [ ] **4.1** Write `082_plan_limits.sql` and `plan-limits-checks.sql`, including the two-session races.
+- [ ] **4.1** Write `083_plan_limits.sql` and `plan-limits-checks.sql`, including the two-session races.
 - [ ] **4.2** Turn each limit refusal into its own message in `src/lib/account-state/`.
 - [ ] **4.3** Contacts: form, CSV import, `api/v1/contacts`, `lib/api/v1/contacts.ts` (`created_via`), and the webhook's insert marked `inbound` (never refused).
 - [ ] **4.4** Users: invitation create and redeem routes.
@@ -116,7 +116,7 @@ Ticked items pass locally (1 January 2027). The CI workflows have not run, becau
 
 ## Phase 5: Send gate and opt-out (M)
 
-- [ ] **5.1** Write `083_send_gate.sql` and `send-gate-checks.sql`.
+- [ ] **5.1** Write `084_send_gate.sql` and `send-gate-checks.sql`.
 - [ ] **5.2** Create `src/lib/sending/gate.ts` and `opt-out.ts` with unit tests.
 - [ ] **5.3** Move every send path through the gate: `send-message.ts`, `broadcast-core.ts`, automations and flows `meta-send.ts`, the `react` and `broadcast` routes.
 - [ ] **5.4** Handle STOP and START in the webhook, with one fixed confirmation line (decision 9).
@@ -127,7 +127,7 @@ Ticked items pass locally (1 January 2027). The CI workflows have not run, becau
 
 ## Phase 6: Queue, worker and broadcasts (L)
 
-- [ ] **6.1** Write `084_jobs_and_inbox.sql` and `jobs-checks.sql`. **Do not apply it yet** (see 6.9).
+- [ ] **6.1** Write `085_jobs_and_inbox.sql` and `jobs-checks.sql`. **Do not apply it yet** (see 6.9).
 - [ ] **6.2** Build `src/lib/jobs/` (claim, heartbeat, retry, time budget) with unit tests.
 - [ ] **6.3** Add `api/internal/tick/route.ts` and `scripts/ticker.mjs`; add the worker to `Dockerfile` and `docker-compose.yml`.
 - [ ] **6.4** Durable inbox: the webhook saves first, processing moves to `src/lib/inbound/`, and the platform verify token is used.
@@ -135,7 +135,7 @@ Ticked items pass locally (1 January 2027). The CI workflows have not run, becau
 - [ ] **6.6** Add broadcast create, resume and cancel routes; update `api/v1/broadcasts`, `broadcast-core.ts`, `broadcast-resume.ts`.
 - [ ] **6.7** Rewrite `src/hooks/use-broadcast-sending.ts` to use them, behind `features.queue_broadcasts`.
 - [ ] **6.8** Add the `/admin/system` page and the health route.
-- [ ] **6.9** Release in this order: deploy with the flag off, apply 084 **only when the new hook is live**, switch the flag on for your organization, then for others, then delete `api/whatsapp/broadcast/route.ts`.
+- [ ] **6.9** Release in this order: deploy with the flag off, apply 085 **only when the new hook is live**, switch the flag on for your organization, then for others, then delete `api/whatsapp/broadcast/route.ts`.
 - [ ] **6.10** Add the durability, broadcast, fairness and worker-crash tests (§17.4).
 
 **Exit check:** a 200-recipient broadcast finishes with every browser closed and survives a restart without a double send; no incoming message is lost when the web container is killed.
@@ -155,7 +155,7 @@ Ticked items pass locally (1 January 2027). The CI workflows have not run, becau
 
 ## Phase 8: Lifecycle, email and manual payment (L)
 
-- [ ] **8.1** Write `085_billing.sql` and `billing-checks.sql`.
+- [ ] **8.1** Write `086_billing.sql` and `billing-checks.sql`.
 - [ ] **8.2** Build `src/lib/email/` and the email job handler.
 - [ ] **8.3** Lifecycle, usage-reconcile and prune jobs: reminders, trial end, `past_due`, suspension after 7 days.
 - [ ] **8.4** `lib/billing/invoice.ts` with tax split and financial-year tests. *Needs:* 0.3.
@@ -169,7 +169,7 @@ Ticked items pass locally (1 January 2027). The CI workflows have not run, becau
 
 ## Phase 9: Export and delete (M)
 
-- [ ] **9.1** Write `086_account_deletion.sql` and create the private `exports` bucket.
+- [ ] **9.1** Write `087_account_deletion.sql` and create the private `exports` bucket.
 - [ ] **9.2** Export job, admin route and button; works for suspended and cancelled organizations.
 - [ ] **9.3** Delete job, admin route and button.
 - [ ] **9.4** Test both. *Done when:* an export holds only that organization; after deletion no row, file or login remains, but invoices, payments and audit records do.
@@ -185,7 +185,7 @@ Ticked items pass locally (1 January 2027). The CI workflows have not run, becau
 
 ## Phase 11: Embedded Signup, after Meta approves (L)
 
-- [ ] **11.1** Write `087_whatsapp_embedded_signup.sql`.
+- [ ] **11.1** Write `088_whatsapp_embedded_signup.sql`.
 - [ ] **11.2** `api/whatsapp/embedded-signup/complete/route.ts`, sharing a helper with the existing config route.
 - [ ] **11.3** "Connect WhatsApp" button; allow Meta's script in `next.config.ts`.
 - [ ] **11.4** Token-check job that records `token_status`.

@@ -77,3 +77,11 @@ These are not solved by the SaaS phases.
 | A slow account state endpoint delays the app by up to 10 seconds | Later |
 | The proxy matcher skips paths ending in image extensions (older than phase 2) | Later |
 | A rate-limited load of the WhatsApp settings shows "not connected" | With the next settings change |
+
+## Open follow-ups from phase 3 (1 January 2027)
+
+| Finding | When |
+| --- | --- |
+| A send to Meta has no timeout, and the broadcast delivery lease is renewed by count of sends, not by time, so a send that hangs for 30 minutes can still be sent twice | Before a second business |
+| Default grants still give `service_role` `TRUNCATE`, `REFERENCES`, `TRIGGER` and `MAINTAIN` on tables, and new tables start with privileges for `authenticated` | Before a second business |
+| The launcher in `docker-compose.supabase.yml` likely cannot mount the recovery email template (found by reading, not run); `README.md`, `docs/docker.md` and the `local-stack` skill still show the launcher | Before the local stack is next restarted |

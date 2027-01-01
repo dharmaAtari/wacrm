@@ -14,12 +14,12 @@ This file turns [SAAS_ARCHITECTURE.md](SAAS_ARCHITECTURE.md) section 18 into tas
 
 | Phase | What you get | Size | Needs | Milestone | Status (2 Jan 2027) | Claude build time (rough) |
 | --- | --- | --- | --- | --- | --- | --- |
-| R | Fix the review findings | M | – | | Not started | 2–3 h |
+| R | Fix the review findings | M | – | | Building | 2–3 h |
 | 0 | Domain, Meta verification, legal and tax answers | runs alongside | – | | Not started (yours) | – |
 | 1 | Safety baseline and CI | M | – | | Done, except 1.3 and first CI run | under 1 h |
 | 2 | Account states and the write gate | L | 1 | | Done, except your account review | – |
 | 3 | Your admin dashboard, creating organizations | L | 2 | You can create a customer | Screens built; 3.9 tests left | about 1 h |
-| 4 | Plan limits | M | 3 | | Building | 2–3 h |
+| 4 | Plan limits | M | 3 | | Built; database checks not run (needs CI) | – |
 | 5 | Send gate and opt-out | M | 2 | | Not started | 2–3 h |
 | 6 | Queue, worker, server-side broadcasts | L | 4, 5 | | Not started | 5–7 h |
 | 7 | Production server, backups, releases | M | 6 | | Not started | 2–3 h |

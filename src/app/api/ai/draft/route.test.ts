@@ -9,7 +9,7 @@ vi.mock('next/server', async (importOriginal) => ({
 }))
 
 vi.mock('@/lib/auth/account', () => ({
-  requireRole: async () => ({
+  requireWritable: async () => ({
     accountId: 'acc-1',
     userId: 'user-1',
     supabase: {

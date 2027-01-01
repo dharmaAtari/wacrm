@@ -6,7 +6,7 @@
 //
 // Why both verbs share a route file
 //   They speak about the same singular resource (the caller's
-//   account) and reuse the same `requireRole` plumbing. Splitting
+//   account) and reuse the same role-check plumbing. Splitting
 //   them across files would duplicate the `account_id` lookup
 //   without buying anything.
 // ============================================================
@@ -14,8 +14,8 @@
 import { NextResponse } from "next/server";
 
 import {
-  requireRole,
   getCurrentAccount,
+  requireRoleAnyState,
   toErrorResponse,
 } from "@/lib/auth/account";
 import {
@@ -43,7 +43,7 @@ const MAX_NAME_LEN = 80;
 
 export async function PATCH(request: Request) {
   try {
-    const ctx = await requireRole("admin");
+    const ctx = await requireRoleAnyState("admin");
 
     // Per-user limit on admin-class mutations. Bounds accidental
     // abuse (script run in a loop) and a compromised admin session
@@ -82,7 +82,7 @@ export async function PATCH(request: Request) {
     }
 
     // RLS allows this UPDATE because accounts_update requires
-    // `is_account_member(id, 'admin')`, and requireRole already
+    // `is_account_member(id, 'admin')`, and the route already
     // guaranteed the caller is admin+.
     const { data, error } = await ctx.supabase
       .from("accounts")

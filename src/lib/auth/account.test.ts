@@ -70,6 +70,7 @@ const {
   getCurrentAccount,
   getCurrentAccountAnyState,
   requireRole,
+  requireRoleAnyState,
   requireWritable,
   toErrorResponse,
   UnauthorizedError,
@@ -113,6 +114,8 @@ describe("getCurrentAccount", () => {
     expect(calls[0].eqArgs).toEqual([["user_id", "user-1"]]);
     expect(calls[1].columns).not.toMatch(/accounts!/);
     expect(calls[1].eqArgs).toEqual([["id", "acct-1"]]);
+    // Without this column every status check reads "unknown" and refuses.
+    expect(calls[1].columns?.split(",").map((c) => c.trim())).toContain("status");
   });
 
   it("throws UnauthorizedError when there is no session", async () => {
@@ -301,5 +304,39 @@ describe("account status", () => {
       accountId: "acct-1",
       lifecycleStatus: "cancelled",
     });
+  });
+});
+
+describe("requireRoleAnyState", () => {
+  function signedIn(role: string) {
+    const { client } = makeClient({
+      user: { id: "user-1" },
+      byTable: {
+        profiles: {
+          data: { account_id: "acct-1", account_role: role },
+          error: null,
+        },
+        accounts: {
+          data: { id: "acct-1", name: "Acme", status: "cancelled" },
+          error: null,
+        },
+      },
+    });
+    createClient.mockReturnValue(client);
+  }
+
+  it("answers for a cancelled account when the role is enough", async () => {
+    signedIn("admin");
+    await expect(requireRoleAnyState("admin")).resolves.toMatchObject({
+      accountId: "acct-1",
+      lifecycleStatus: "cancelled",
+    });
+  });
+
+  it("still refuses a role below the minimum", async () => {
+    signedIn("agent");
+    await expect(requireRoleAnyState("admin")).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
   });
 });

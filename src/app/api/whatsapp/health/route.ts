@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
-import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
+import {
+  getCurrentAccount,
+  requireWritable,
+  toErrorResponse,
+} from '@/lib/auth/account'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { getPhoneNumberHealth } from '@/lib/whatsapp/meta-api'
 import {
@@ -39,6 +43,9 @@ export async function GET() {
     if (!config || config.status !== 'connected' || !config.phone_number_id) {
       return reply({ state: 'disconnected', ...EMPTY })
     }
+
+    // Calling Meta is acting: refused when the account is not writable.
+    await requireWritable()
 
     try {
       const info = await getPhoneNumberHealth({

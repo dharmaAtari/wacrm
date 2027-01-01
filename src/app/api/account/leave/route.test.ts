@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/auth/account', () => ({
-  getCurrentAccount: vi.fn(async () => ({
+  getCurrentAccountAnyState: vi.fn(async () => ({
     userId: 'user-1',
     accountId: 'acc-shared',
     role: h.role,

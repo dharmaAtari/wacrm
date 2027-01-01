@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/auth/account', () => ({
-  requireRole: async () => ({ accountId: 'acct-1', userId: 'user-1' }),
+  requireWritable: async () => ({ accountId: 'acct-1', userId: 'user-1' }),
   toErrorResponse: () => Response.json({ error: 'refused' }, { status: 403 }),
 }))
 

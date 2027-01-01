@@ -88,9 +88,14 @@ A key works only as far as its organization's status allows. While the
 organization is pending or suspended, a key can still read
 (`messages:read`, `contacts:read`, `conversations:read`, and
 `GET /api/v1/me`). Every other scope, and every request that is not a
-`GET`, answers `403` with `account_pending` or `account_suspended`. That
-includes `webhooks:manage`. A cancelled organization answers
-`403 account_cancelled` to everything.
+`GET`, answers `403` with `account_pending` or `account_suspended`.
+
+So that deliveries can be stopped, a pending or suspended organization can
+still use `webhooks:manage` to list and read endpoints, delete one, and
+switch one off with a `PATCH` whose body is exactly
+`{"is_active": false}`. Adding an endpoint and every other change are
+refused. A cancelled organization answers `403 account_cancelled` to
+everything.
 
 ## Rate limits
 

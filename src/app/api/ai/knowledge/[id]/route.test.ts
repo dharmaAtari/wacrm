@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth/account', () => ({
   getCurrentAccount: vi.fn(),
-  requireRole: async () => {
+  requireWritable: async () => {
     const query = {
       delete: () => query,
       eq: () => query,

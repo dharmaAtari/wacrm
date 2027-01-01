@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { requireWritable, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { isUuid } from '@/lib/api/v1/pagination'
 import {
@@ -26,7 +26,7 @@ export async function PATCH(
   const { id } = await params
   let ctx
   try {
-    ctx = await requireRole('agent')
+    ctx = await requireWritable('agent')
   } catch (err) {
     return toErrorResponse(err)
   }
@@ -75,7 +75,7 @@ export async function DELETE(
   const { id } = await params
   let ctx
   try {
-    ctx = await requireRole('agent')
+    ctx = await requireWritable('agent')
   } catch (err) {
     return toErrorResponse(err)
   }

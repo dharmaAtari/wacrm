@@ -254,6 +254,18 @@ export async function requireRole(min: AccountRole): Promise<AccountContext> {
 }
 
 /**
+ * `requireRole` whatever the account's status. Only for safety actions, which
+ * stay open when the account is suspended or cancelled.
+ */
+export async function requireRoleAnyState(
+  min: AccountRole,
+): Promise<AccountContext> {
+  const ctx = await getCurrentAccountAnyState();
+  assertRole(ctx, min);
+  return ctx;
+}
+
+/**
  * `requireRole` for anything that changes data or sends: also refuses
  * an account that is not writable, with an `AccountStateError`.
  */

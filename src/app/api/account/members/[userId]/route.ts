@@ -17,7 +17,7 @@
 import { NextResponse } from "next/server";
 import type { PostgrestError } from "@supabase/supabase-js";
 
-import { requireRole, toErrorResponse } from "@/lib/auth/account";
+import { requireWritable, requireRoleAnyState, toErrorResponse } from "@/lib/auth/account";
 import { isAccountRole } from "@/lib/auth/roles";
 import {
   checkRateLimit,
@@ -50,7 +50,7 @@ export async function PATCH(
   { params }: { params: Promise<{ userId: string }> },
 ) {
   try {
-    const ctx = await requireRole("admin");
+    const ctx = await requireWritable("admin");
 
     const limit = checkRateLimit(
       `admin:memberRole:${ctx.userId}`,
@@ -102,7 +102,7 @@ export async function DELETE(
   { params }: { params: Promise<{ userId: string }> },
 ) {
   try {
-    const ctx = await requireRole("admin");
+    const ctx = await requireRoleAnyState("admin");
 
     const limit = checkRateLimit(
       `admin:memberRemove:${ctx.userId}`,

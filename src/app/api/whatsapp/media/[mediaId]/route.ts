@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
-import { getSessionUser, resolveProfileAccountId } from '@/lib/auth/session-user'
+import {
+  ForbiddenError,
+  UnauthorizedError,
+  getCurrentAccount,
+  toErrorResponse,
+} from '@/lib/auth/account'
 import { getMediaUrl, openMediaStream } from '@/lib/whatsapp/meta-api'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
@@ -25,21 +30,11 @@ export async function GET(
       )
     }
 
-    const session = await getSessionUser()
-    if (!session.ok) return session.response
-    const { supabase, user } = session
+    // Refuses a cancelled account: the reads below skip row-level security.
+    const { supabase, userId, accountId } = await getCurrentAccount()
 
-    const limit = checkRateLimit(`whatsapp-media:${user.id}`, RATE_LIMITS.whatsappMedia)
+    const limit = checkRateLimit(`whatsapp-media:${userId}`, RATE_LIMITS.whatsappMedia)
     if (!limit.success) return rateLimitResponse(limit)
-
-    // whatsapp_config is per account, not per user.
-    const accountId = await resolveProfileAccountId(supabase, user.id)
-    if (!accountId) {
-      return NextResponse.json(
-        { error: t('common.profileNotLinked') },
-        { status: 403 },
-      )
-    }
 
     // Meta's media ids are not ours, so a token that happens to reach another
     // business's file would fetch it. Only a message a customer sent to this
@@ -94,6 +89,9 @@ export async function GET(
 
     return new Response(stream, { status: 200, headers })
   } catch (error) {
+    if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
+      return toErrorResponse(error)
+    }
     console.error('Error in WhatsApp media GET:', errorForLog(error))
     return NextResponse.json(
       { error: t('media.fetchFailed') },

@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // so tenancy is theirs to enforce. They used to match the row on
 // `automations.user_id` (the immutable author), which a user removed
 // from the account still satisfies — `remove_account_member` reseats
-// them as `owner` of a fresh personal account, so `requireRole('agent')`
+// them as `owner` of a fresh personal account, so `requireWritable('agent')`
 // passes and the account is never compared.
 //
 // The scenario below is exactly that: caller is an owner of `acc-new`,
@@ -28,7 +28,7 @@ const h = vi.hoisted(() => ({
       trigger_type: 'keyword_match',
       trigger_config: { keywords: ['hi'] },
     } as Record<string, unknown>,
-    /** Account the mocked `requireRole` / `getCurrentAccount` resolve. */
+    /** Account the mocked `requireWritable` / `getCurrentAccount` resolve. */
     callerAccountId: 'acc-new',
     callerUserId: 'user-removed',
     /** Whether the request names another automation's step id. */
@@ -68,7 +68,7 @@ vi.mock('@/lib/auth/account', () => ({
     userId: h.state.callerUserId,
     role: 'owner',
   }),
-  requireRole: async () => ({
+  requireWritable: async () => ({
     accountId: h.state.callerAccountId,
     userId: h.state.callerUserId,
     role: 'owner',

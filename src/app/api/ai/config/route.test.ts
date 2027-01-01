@@ -19,7 +19,7 @@ vi.mock('@/lib/auth/account', () => ({
   getCurrentAccount: async () => {
     throw new Error('not used')
   },
-  requireRole: async () => ({
+  requireWritable: async () => ({
     accountId: 'acc-1',
     userId: 'user-1',
     role: 'admin',

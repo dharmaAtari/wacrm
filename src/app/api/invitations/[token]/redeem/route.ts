@@ -7,6 +7,7 @@
 // `redeem_invitation` RPC from migration 019.
 //
 // Refusal contract (from the RPC)
+//   - account_not_writable → 403 account_suspended (the inviting account)
 //   - SQLSTATE 42501 → 401 (caller not authenticated)
 //   - SQLSTATE 22023 → 400 (invitation not_found / used / expired)
 //   - SQLSTATE 23505 → 409 (caller's account already has data /
@@ -20,6 +21,7 @@
 import { NextResponse } from "next/server";
 import type { PostgrestError } from "@supabase/supabase-js";
 
+import { AccountStateError, toErrorResponse } from "@/lib/auth/account";
 import { hashInviteToken } from "@/lib/auth/invitations";
 import {
   checkRateLimit,
@@ -33,6 +35,10 @@ import { getT } from "@/lib/i18n/translate";
 const t = getT("Api");
 
 function rpcErrorToResponse(err: PostgrestError): NextResponse {
+  // The inviting account may not write. Raised with 42501, so read first.
+  if (err.message === "account_not_writable") {
+    return toErrorResponse(new AccountStateError("account_suspended"));
+  }
   if (err.code === "42501") {
     return NextResponse.json({ error: err.message }, { status: 401 });
   }

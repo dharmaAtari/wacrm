@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
-import { getSessionUser, resolveProfileAccountId } from '@/lib/auth/session-user'
+import { requireWritable, toErrorResponse } from '@/lib/auth/account'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import {
   getSubscribedApps,
@@ -35,23 +35,19 @@ const t = getT('Api')
  * what the UI badges on.
  */
 export async function GET() {
-  const session = await getSessionUser()
-  if (!session.ok) return session.response
-  const { supabase, user } = session
+  // It asks Meta about the number, so it needs a writable account.
+  let ctx
+  try {
+    ctx = await requireWritable()
+  } catch (err) {
+    return toErrorResponse(err)
+  }
+  const { userId, accountId } = ctx
 
-  const limit = checkRateLimit(`whatsapp-admin:${user.id}`, RATE_LIMITS.whatsappAdmin)
+  const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
   if (!limit.success) return rateLimitResponse(limit)
 
   // whatsapp_config is per account (017), so teammates see the same state.
-  const accountId = await resolveProfileAccountId(supabase, user.id)
-  if (!accountId) {
-    return NextResponse.json({
-      live: false,
-      checks: { config_exists: false },
-      message: t('common.profileNotLinked'),
-    })
-  }
-
   const { data: config } = await supabaseAdmin()
     .from('whatsapp_config')
     .select('*')

@@ -18,9 +18,13 @@ import {
   checkWebhookUrl,
 } from '@/lib/webhooks/endpoints';
 
+// Listing stays open while the account is not writable, so that an endpoint can
+// be found and stopped.
 export async function GET(request: Request) {
   try {
-    const ctx = await requireApiKey(request, 'webhooks:manage');
+    const ctx = await requireApiKey(request, 'webhooks:manage', {
+      allowNotWritable: true,
+    });
 
     const { data, error } = await ctx.supabase
       .from('webhook_endpoints')

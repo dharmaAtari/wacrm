@@ -14,7 +14,7 @@ vi.mock('next/server', () => ({
 }))
 
 vi.mock('@/lib/auth/account', () => ({
-  requireRole: async () => ({ accountId: 'acc-1', userId: 'user-1', role: 'agent' }),
+  requireWritable: async () => ({ accountId: 'acc-1', userId: 'user-1', role: 'agent' }),
   toErrorResponse: (err: unknown) => ({
     body: { error: err instanceof Error ? err.message : 'error' },
     status: 403,

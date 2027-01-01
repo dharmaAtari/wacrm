@@ -7,6 +7,7 @@ vi.mock('@/lib/auth/account', async () => {
   const actual = await vi.importActual<typeof import('@/lib/auth/account')>('@/lib/auth/account')
   return {
     ...actual,
+    requireWritable: vi.fn(async () => ({})),
     getCurrentAccount: vi.fn(async () => ({
       userId: 'user-1',
       accountId: 'acct-1',
@@ -42,6 +43,7 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
   getPhoneNumberHealth: (args: unknown) => getPhoneNumberHealth(args),
 }))
 
+import { requireWritable, AccountStateError } from '@/lib/auth/account'
 import { GET } from './route'
 
 beforeEach(() => {
@@ -73,6 +75,15 @@ describe('GET /api/whatsapp/health', () => {
       quality: 'GREEN',
       limit: { kind: 'tier', perDay: 2000 },
     })
+  })
+
+  it('refuses an account that may not act before calling Meta', async () => {
+    storedConfig = { phone_number_id: 'pn-1', access_token: 'enc', status: 'connected' }
+    vi.mocked(requireWritable).mockRejectedValueOnce(new AccountStateError('account_suspended'))
+    const res = await GET()
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ code: 'account_suspended' })
+    expect(getPhoneNumberHealth).not.toHaveBeenCalled()
   })
 
   it('degrades to unavailable when Meta rejects the lookup', async () => {

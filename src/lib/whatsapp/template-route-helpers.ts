@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { requireRole, type AccountContext } from '@/lib/auth/account';
+import { requireWritable, type AccountContext } from '@/lib/auth/account';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import type { TemplatePayload } from '@/lib/whatsapp/template-validators';
 import {
@@ -13,7 +13,7 @@ import { getT } from '@/lib/i18n/translate';
 
 /**
  * Helpers for the /api/whatsapp/templates/* routes. Each returns its value
- * or a `response` the handler returns as-is; auth errors from `requireRole`
+ * or a `response` the handler returns as-is; auth errors from `requireWritable`
  * propagate to the handler's catch.
  */
 
@@ -29,11 +29,11 @@ export function isTemplatesDryRun(): boolean {
   );
 }
 
-/** Require an admin caller and apply the whatsapp-admin rate limit. */
+/** Require an admin of a writable account and apply the whatsapp-admin rate limit. */
 export async function requireTemplateAdmin(): Promise<
   { ok: true; ctx: AccountContext } | Failure
 > {
-  const ctx = await requireRole('admin');
+  const ctx = await requireWritable('admin');
 
   const limit = checkRateLimit(
     `whatsapp-admin:${ctx.userId}`,

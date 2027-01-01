@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getCurrentAccount, toErrorResponse } from "@/lib/auth/account";
+import { getCurrentAccountAnyState, toErrorResponse } from "@/lib/auth/account";
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -12,7 +12,7 @@ const t = getT("Api");
 
 export async function POST() {
   try {
-    const ctx = await getCurrentAccount();
+    const ctx = await getCurrentAccountAnyState();
 
     const limit = checkRateLimit(
       `account:leave:${ctx.userId}`,

@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import {
   ForbiddenError,
   UnauthorizedError,
-  requireRole,
+  getCurrentAccount,
+  requireWritable,
   toErrorResponse,
 } from '@/lib/auth/account'
 import {
@@ -94,6 +95,9 @@ export async function GET() {
         { status: 200 },
       )
     }
+
+    // The read below skips row-level security: a cancelled account stops here.
+    await getCurrentAccount()
 
     const { data: config, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')
@@ -205,6 +209,9 @@ export async function GET() {
       has_verify_token,
     })
   } catch (error) {
+    if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
+      return toErrorResponse(error)
+    }
     console.error('Error in WhatsApp config GET:', errorForLog(error))
     return NextResponse.json(
       { connected: false, reason: 'unknown', message: t('common.internalServerError') },
@@ -226,7 +233,7 @@ export async function GET() {
  */
 export async function POST(request: Request) {
   try {
-    const { accountId, userId } = await requireRole('admin')
+    const { accountId, userId } = await requireWritable('admin')
 
     const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
     if (!limit.success) return rateLimitResponse(limit)
@@ -568,7 +575,7 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
-    const { supabase, accountId } = await requireRole('admin')
+    const { supabase, accountId } = await requireWritable('admin')
 
     const { error: deleteError } = await supabase
       .from('whatsapp_config')

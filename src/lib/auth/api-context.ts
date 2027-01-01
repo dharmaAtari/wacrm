@@ -69,6 +69,21 @@ export interface ApiKeyContext {
   scopes: string[];
   /** Who minted the key (null if that user was later removed). */
   createdBy: string | null;
+  /** The account's status; null when it could not be told, which refuses. */
+  lifecycleStatus: string | null;
+}
+
+function refuse(status: string | null): never {
+  const code = writeRefusalCode(status) ?? 'account_suspended';
+  throw new ApiError(code, t(STATE_MESSAGES[code]), 403);
+}
+
+/**
+ * For a route that took `allowNotWritable`: refuse what is left of it when the
+ * account is not writable.
+ */
+export function assertApiKeyWritable({ lifecycleStatus }: ApiKeyContext): void {
+  if (!isWritable(lifecycleStatus)) refuse(lifecycleStatus);
 }
 
 /**
@@ -94,12 +109,17 @@ function extractKey(request: Request): string | null {
  *                      the scope or the request method writes
  *   429 rate_limited — per-key budget exhausted
  *
+ * `allowNotWritable` is only for safety actions (stopping a webhook): the
+ * route then serves a readable account that is not writable, and must refuse
+ * with `assertApiKeyWritable` whatever is not a safety action.
+ *
  * On success, bumps `last_used_at` (fire-and-forget) and returns the
  * account context.
  */
 export async function requireApiKey(
   request: Request,
-  scope?: ApiScope
+  scope?: ApiScope,
+  { allowNotWritable = false }: { allowNotWritable?: boolean } = {}
 ): Promise<ApiKeyContext> {
   const presented = extractKey(request);
   if (!presented || !looksLikeApiKey(presented)) {
@@ -130,9 +150,8 @@ export async function requireApiKey(
     (scope !== undefined && isWriteScope(scope)) ||
     !['GET', 'HEAD'].includes(request.method);
   const status = row.account_status;
-  if (!isReadable(status) || (writes && !isWritable(status))) {
-    const code = writeRefusalCode(status) ?? 'account_suspended';
-    throw new ApiError(code, t(STATE_MESSAGES[code]), 403);
+  if (!isReadable(status) || (writes && !allowNotWritable && !isWritable(status))) {
+    refuse(status);
   }
 
   touchLastUsed(row.id, row.account_id);
@@ -144,5 +163,6 @@ export async function requireApiKey(
     keyId: row.id,
     scopes: row.scopes,
     createdBy: row.created_by,
+    lifecycleStatus: status,
   };
 }

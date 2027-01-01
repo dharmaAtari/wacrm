@@ -432,6 +432,12 @@ export function WhatsAppConfig() {
       const res = await fetch('/api/whatsapp/config/verify-registration', {
         method: 'GET',
       });
+      if (!res.ok) {
+        // A refusal carries only `error`; it is not a probe to draw.
+        const { error } = (await res.json()) as { error?: string };
+        toast.error(error ?? t('verifyEndpointUnreachable'));
+        return;
+      }
       const data = (await res.json()) as RegistrationProbe;
       setRegistrationProbe(data);
       if (data.live) {

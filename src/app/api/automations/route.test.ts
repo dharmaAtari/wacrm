@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({ inserts: 0 }))
 
 vi.mock('@/lib/auth/account', () => ({
-  requireRole: async () => ({ accountId: 'acc-1', userId: 'user-1' }),
+  requireWritable: async () => ({ accountId: 'acc-1', userId: 'user-1' }),
   toErrorResponse: vi.fn(),
 }))
 

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { requireWritable, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { copySteps } from '@/lib/automations/steps-tree'
 import { getT } from '@/lib/i18n/translate'
@@ -19,7 +19,7 @@ export async function POST(
   let accountId: string
   let userId: string
   try {
-    const ctx = await requireRole('agent')
+    const ctx = await requireWritable('agent')
     accountId = ctx.accountId
     userId = ctx.userId
   } catch (err) {

@@ -5,9 +5,12 @@
 //
 // All account-scoped: a foreign id → 404 (never 403). The signing
 // secret is never returned here — it's shown once at creation only.
+//
+// While the account is not writable (and not cancelled), an endpoint can still
+// be read, deleted and switched off; any other change is refused.
 // ============================================================
 
-import { requireApiKey } from '@/lib/auth/api-context';
+import { assertApiKeyWritable, requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { isUuid } from '@/lib/api/v1/pagination';
 import { normalizeEvents } from '@/lib/webhooks/events';
@@ -22,7 +25,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const ctx = await requireApiKey(request, 'webhooks:manage');
+    const ctx = await requireApiKey(request, 'webhooks:manage', {
+      allowNotWritable: true,
+    });
     const { id } = await params;
     if (!isUuid(id)) return fail('not_found', 'Webhook not found', 404);
 
@@ -45,12 +50,19 @@ export async function GET(
   }
 }
 
+/** Whether the change does nothing but switch the endpoint off. */
+function onlySwitchesOff(body: Record<string, unknown> | null): boolean {
+  return body?.is_active === false && Object.keys(body).length === 1;
+}
+
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const ctx = await requireApiKey(request, 'webhooks:manage');
+    const ctx = await requireApiKey(request, 'webhooks:manage', {
+      allowNotWritable: true,
+    });
     const { id } = await params;
     if (!isUuid(id)) return fail('not_found', 'Webhook not found', 404);
 
@@ -58,6 +70,7 @@ export async function PATCH(
       string,
       unknown
     > | null;
+    if (!onlySwitchesOff(body)) assertApiKeyWritable(ctx);
     if (!body || typeof body !== 'object') {
       return fail('bad_request', 'Request body must be a JSON object', 400);
     }
@@ -125,7 +138,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const ctx = await requireApiKey(request, 'webhooks:manage');
+    const ctx = await requireApiKey(request, 'webhooks:manage', {
+      allowNotWritable: true,
+    });
     const { id } = await params;
     if (!isUuid(id)) return fail('not_found', 'Webhook not found', 404);
 

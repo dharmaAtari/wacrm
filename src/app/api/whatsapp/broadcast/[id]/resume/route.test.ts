@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/auth/account', () => ({
-  requireRole: async () => {
+  requireWritable: async () => {
     const query = {
       select: () => query,
       eq: (column: string, value: unknown) => (h.filters.push([column, value]), query),

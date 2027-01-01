@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
-import { contactLimitMessage } from '@/lib/account-state/usage';
+import { contactSaveFailure } from '@/lib/account-state/usage';
 import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag } from '@/types';
 import {
@@ -158,8 +158,14 @@ export function ContactForm({
         data: { session },
       } = await supabase.auth.getSession();
       const user = session?.user;
-      if (!user) throw new Error(t('notAuthenticated'));
-      if (!accountId) throw new Error(t('notLinkedToAccount'));
+      if (!user) {
+        toast.error(t('notAuthenticated'));
+        return;
+      }
+      if (!accountId) {
+        toast.error(t('notLinkedToAccount'));
+        return;
+      }
 
       let contactId = contact?.id;
 
@@ -227,9 +233,7 @@ export function ContactForm({
         }
         return;
       }
-      const limitMessage = await contactLimitMessage(err);
-      const message = err instanceof Error ? err.message : t('toastError');
-      toast.error(limitMessage ?? message);
+      toast.error(await contactSaveFailure(err, t('toastError')));
     } finally {
       setSaving(false);
     }

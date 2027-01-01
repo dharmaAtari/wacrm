@@ -34,7 +34,8 @@ export interface ImportOutcome {
 export async function insertImportedContacts(
   db: SupabaseClient,
   rows: ImportRow[],
-  unknownReason: string,
+  /** Shown for a row that fails; the database's own text is never shown. */
+  failureReason: string,
 ): Promise<ImportOutcome> {
   const outcome: ImportOutcome = {
     imported: 0,
@@ -86,10 +87,17 @@ export async function insertImportedContacts(
         outcome.failedDetails.push({
           phone: row.values.phone,
           name: row.values.name ?? undefined,
-          reason: single.error?.message || unknownReason,
+          reason: failureReason,
         })
       }
     }
   }
   return outcome
+}
+
+/** The heading of the result: an import the limit stopped is not complete. */
+export function importResultTitleKey(
+  limitMessage: string | null,
+): 'importStopped' | 'importComplete' {
+  return limitMessage ? 'importStopped' : 'importComplete'
 }

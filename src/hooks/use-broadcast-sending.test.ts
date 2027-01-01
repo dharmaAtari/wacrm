@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   requests: [] as string[],
   usage: null as unknown,
   sendStatus: [] as number[],
+  existing: [] as { id: string; phone: string }[],
+  excluded: new Set<string>(),
 }))
 
 vi.mock('react', async (importOriginal) => ({
@@ -22,7 +24,13 @@ vi.mock('@/lib/broadcast-audience', () => ({
     _db: unknown,
     audience: { type: string; csvContacts?: unknown[] },
     resolveCsv: (rows: unknown[]) => Promise<unknown>,
-  ) => (audience.type === 'csv' ? resolveCsv(audience.csvContacts ?? []) : h.contacts),
+  ) =>
+    audience.type === 'csv'
+      ? ((await resolveCsv(audience.csvContacts ?? [])) as { id: string }[]).filter(
+          (contact) => !h.excluded.has(contact.id),
+        )
+      : h.contacts,
+  fetchTaggedContactIds: async () => h.excluded,
 }))
 vi.mock('@/lib/whatsapp/broadcast-delivery-lease', () => ({
   acquireWizardDeliveryLease: async () => ({ status: 'held', lease: 'lease-1' }),
@@ -46,8 +54,12 @@ vi.mock('@/lib/supabase/client', () => ({
           return chain
         }
       }
+      const pages: Record<string, () => unknown[]> = {
+        broadcast_recipients: rows,
+        contacts: () => h.existing,
+      }
       chain.range = async (from: number) => ({
-        data: table === 'broadcast_recipients' && from === 0 ? rows() : [],
+        data: from === 0 ? (pages[table]?.() ?? []) : [],
         error: null,
       })
       chain.single = async () => ({ data: { id: 'b-1' }, error: null })
@@ -79,6 +91,8 @@ beforeEach(() => {
   h.requests = []
   h.usage = usageBody()
   h.sendStatus = []
+  h.existing = []
+  h.excluded = new Set()
   vi.useFakeTimers()
   let sends = 0
   vi.stubGlobal('fetch', async (url: string, init?: { body?: string }) => {
@@ -119,7 +133,7 @@ describe('the broadcast wizard and the plan quota', () => {
   it('creates nothing when the audience is over the remaining quota', async () => {
     h.usage = usageBody({ broadcast_recipients: { used: 480, limit: 500, period: 'month' } })
 
-    await expect(run()).rejects.toThrow(refusal)
+    await expect(run()).rejects.toThrow(`${refusal} 20 recipients are left.`)
 
     expect(h.writes).toEqual([])
     expect(sendCalls()).toBe(0)
@@ -139,8 +153,56 @@ describe('the broadcast wizard and the plan quota', () => {
       variables: {},
     })
 
-    await expect(outcome).rejects.toThrow(refusal)
+    await expect(outcome).rejects.toThrow(`${refusal} 1 recipient is left.`)
     expect(h.writes).toEqual([])
+  })
+
+  // Three CSV rows: two are contacts already, one of them in an excluded tag.
+  const sendCsvWithExclusion = async (remaining: number) => {
+    h.existing = [
+      { id: 'a', phone: '+15550001' },
+      { id: 'b', phone: '+15550002' },
+    ]
+    h.excluded = new Set(['a'])
+    h.usage = usageBody({
+      broadcast_recipients: { used: 500 - remaining, limit: 500, period: 'month' },
+    })
+    const outcome = broadcastSending().createAndSendBroadcast({
+      name: 'Launch',
+      template: { name: 'hello', language: 'en_US' } as never,
+      audience: {
+        type: 'csv',
+        csvContacts: ['+15550001', '+15550002', '+15550003'].map((phone) => ({ phone })),
+        excludeTagIds: ['tag-1'],
+      },
+      variables: {},
+    })
+    outcome.catch(() => {})
+    await vi.runAllTimersAsync()
+    return outcome
+  }
+  const contactInserts = () => h.writes.filter((w) => w.table === 'contacts')
+
+  it('does not count CSV contacts that an excluded tag drops', async () => {
+    await expect(sendCsvWithExclusion(2)).resolves.toMatchObject({ refusalMessage: null })
+    expect(contactInserts()).toHaveLength(1)
+  })
+
+  it('still refuses a CSV audience that is over after the exclusion', async () => {
+    await expect(sendCsvWithExclusion(1)).rejects.toThrow(refusal)
+    expect(h.writes).toEqual([])
+  })
+
+  it('stops at a 402 on the first batch with everyone left pending', async () => {
+    h.sendStatus = [402]
+
+    const outcome = await run()
+
+    expect(outcome.refusalMessage).toBe(refusal)
+    expect(sendCalls()).toBe(1)
+    expect(recipientUpdates()).toEqual([])
+    const last = h.writes.filter((w) => w.table === 'broadcasts' && w.op === 'update').at(-1)
+    expect(last?.values).toEqual({ delivery_lease_until: null })
   })
 
   it('sends when the audience fits exactly', async () => {

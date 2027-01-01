@@ -769,7 +769,8 @@
       "notAuthenticated": "인증되지 않았습니다",
       "notLinkedToAccount": "프로필이 계정에 연결되어 있지 않습니다.",
       "toastTagsSkippedMore": " (외 {count}개)",
-      "resultNotImported": "연락처 {count}개를 가져오지 못했습니다."
+      "resultNotImported": "연락처 {count}개를 가져오지 못했습니다.",
+      "importStopped": "가져오기 중단됨"
     },
     "customFields": {
       "title": "커스텀 필드",
@@ -2322,8 +2323,8 @@
       "plan": "요금제: {name}",
       "users": "사용자",
       "contacts": "연락처",
-      "automations": "활성 자동화 및 플로",
-      "broadcasts": "단체 발송 수신자",
+      "automations": "활성 자동화 및 플로우",
+      "broadcasts": "브로드캐스트 수신자",
       "storage": "파일 저장 공간",
       "apiAccess": "API 액세스",
       "included": "포함",
@@ -2645,11 +2646,14 @@
       "automationsUnknown": "요금제의 활성 자동화 및 플로우 한도에 도달했습니다.",
       "broadcasts": "이 발송은 요금제의 브로드캐스트 수신자 한도 {limit, plural, other {#명}}을 초과합니다.",
       "broadcastsUnknown": "이 발송은 요금제의 브로드캐스트 수신자 한도를 초과합니다.",
-      "storage": "요금제의 저장 공간 한도 {limit, number}MB에 도달했습니다."
+      "storage": "요금제의 저장 공간 한도 {limit, number}MB에 도달했습니다.",
+      "broadcastsRemaining": "{remaining, plural, =0 {남은 수신자가 없습니다.} other {남은 수신자는 #명입니다.}}"
     },
     "upload": {
       "notSignedIn": "로그인되어 있지 않습니다.",
-      "accountUnresolved": "계정을 확인할 수 없습니다."
+      "accountUnresolved": "계정을 확인할 수 없습니다.",
+      "refused": "업로드가 거부되었습니다.",
+      "failed": "파일을 업로드하지 못했습니다."
     },
     "media": {
       "noAttachment": "이 메시지에는 첨부 파일이 없습니다.",

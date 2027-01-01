@@ -769,7 +769,8 @@
       "notAuthenticated": "Not authenticated",
       "notLinkedToAccount": "Your profile is not linked to an account.",
       "toastTagsSkippedMore": " (+{count} more)",
-      "resultNotImported": "{count, plural, one {# contact was not imported.} other {# contacts were not imported.}}"
+      "resultNotImported": "{count, plural, one {# contact was not imported.} other {# contacts were not imported.}}",
+      "importStopped": "Import stopped"
     },
     "customFields": {
       "title": "Custom fields",
@@ -2645,11 +2646,14 @@
       "automationsUnknown": "The plan's limit of active automations and flows is reached.",
       "broadcasts": "This send does not fit in the plan's limit of {limit, plural, one {# broadcast recipient} other {# broadcast recipients}}.",
       "broadcastsUnknown": "This send does not fit in the plan's broadcast recipient limit.",
-      "storage": "The plan's storage limit of {limit, number} MB is reached."
+      "storage": "The plan's storage limit of {limit, number} MB is reached.",
+      "broadcastsRemaining": "{remaining, plural, =0 {No recipients are left.} one {# recipient is left.} other {# recipients are left.}}"
     },
     "upload": {
       "notSignedIn": "Not signed in.",
-      "accountUnresolved": "Could not resolve your account."
+      "accountUnresolved": "Could not resolve your account.",
+      "refused": "The upload was refused.",
+      "failed": "The file could not be uploaded."
     },
     "media": {
       "noAttachment": "This message has no attachment.",

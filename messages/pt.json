@@ -769,7 +769,8 @@
       "notAuthenticated": "Não autenticado",
       "notLinkedToAccount": "Seu perfil não está vinculado a uma conta.",
       "toastTagsSkippedMore": " (+{count} outros)",
-      "resultNotImported": "{count, plural, one {# contato não foi importado.} other {# contatos não foram importados.}}"
+      "resultNotImported": "{count, plural, one {# contato não foi importado.} other {# contatos não foram importados.}}",
+      "importStopped": "Importação interrompida"
     },
     "customFields": {
       "title": "Campos personalizados",
@@ -2645,11 +2646,14 @@
       "automationsUnknown": "O limite de automações e fluxos ativos do plano foi atingido.",
       "broadcasts": "Este envio não cabe no limite do plano de {limit, plural, one {# destinatário de transmissão} other {# destinatários de transmissão}}.",
       "broadcastsUnknown": "Este envio não cabe no limite de destinatários de transmissão do plano.",
-      "storage": "O limite de armazenamento do plano, {limit, number} MB, foi atingido."
+      "storage": "O limite de armazenamento do plano, {limit, number} MB, foi atingido.",
+      "broadcastsRemaining": "{remaining, plural, =0 {Não restam destinatários.} one {Resta # destinatário.} other {Restam # destinatários.}}"
     },
     "upload": {
       "notSignedIn": "Você não está conectado.",
-      "accountUnresolved": "Não foi possível identificar sua conta."
+      "accountUnresolved": "Não foi possível identificar sua conta.",
+      "refused": "O envio do arquivo foi recusado.",
+      "failed": "Não foi possível enviar o arquivo."
     },
     "media": {
       "noAttachment": "Esta mensagem não tem anexo.",

@@ -101,15 +101,28 @@ describe("uploadAccountMedia on a refused upload", () => {
     );
   });
 
-  it("keeps the original error when there is room", async () => {
+  it("says the upload was refused when there is room, without the policy text", async () => {
     refuse(rls, 5);
 
-    await expect(uploadAccountMedia("chat-media", file)).rejects.toThrow(rls);
+    await expect(uploadAccountMedia("chat-media", file)).rejects.toThrow(
+      /^The upload was refused\.$/,
+    );
   });
 
-  it("keeps any other error", async () => {
-    refuse("Payload too large", 1024 * 1048576);
+  it.each([500, 429])("says the same when usage answers %i", async (status) => {
+    h.uploadError = { message: rls };
+    vi.stubGlobal("fetch", async () => new Response("{}", { status }));
 
-    await expect(uploadAccountMedia("chat-media", file)).rejects.toThrow("Payload too large");
+    await expect(uploadAccountMedia("chat-media", file)).rejects.toThrow(
+      /^The upload was refused\.$/,
+    );
+  });
+
+  it("does not show the text of any other storage error", async () => {
+    refuse("duplicate key value violates constraint objects_pkey", 5);
+
+    await expect(uploadAccountMedia("chat-media", file)).rejects.toThrow(
+      /^The file could not be uploaded\.$/,
+    );
   });
 });

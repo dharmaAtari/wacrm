@@ -7,7 +7,10 @@ import {
   dedupeByPhone,
   normalizeKey,
 } from '@/lib/contacts/dedupe';
-import { insertImportedContacts } from '@/lib/contacts/import-insert';
+import {
+  importResultTitleKey,
+  insertImportedContacts,
+} from '@/lib/contacts/import-insert';
 import { contactLimitMessage } from '@/lib/account-state/usage';
 import {
   parseContactCsv,
@@ -545,7 +548,7 @@ export function ImportModal({
 
           {result && (
             <div className="rounded-xl border border-border bg-background/50 p-4">
-              <p className="text-sm font-medium text-popover-foreground">{t('importComplete')}</p>
+              <p className="text-sm font-medium text-popover-foreground">{t(importResultTitleKey(result.limitMessage))}</p>
               {result.limitMessage && (
                 <div
                   role="alert"

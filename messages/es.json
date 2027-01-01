@@ -769,7 +769,8 @@
       "notAuthenticated": "No autenticado",
       "notLinkedToAccount": "Tu perfil no está vinculado a una cuenta.",
       "toastTagsSkippedMore": " (+{count} más)",
-      "resultNotImported": "{count, plural, one {No se importó # contacto.} other {No se importaron # contactos.}}"
+      "resultNotImported": "{count, plural, one {No se importó # contacto.} other {No se importaron # contactos.}}",
+      "importStopped": "Importación detenida"
     },
     "customFields": {
       "title": "Campos personalizados",
@@ -1669,7 +1670,7 @@
       "quickRepliesDesc": "Respuestas guardadas para la bandeja",
       "inboxDesc": "Cómo se comportan las conversaciones",
       "apiDesc": "Claves para conectar otros sistemas",
-      "usageDesc": "Lo que incluye su plan y cuánto se ha usado"
+      "usageDesc": "Lo que incluye tu plan y cuánto se ha usado"
     },
     "members": {
       "title": "Miembros del equipo",
@@ -2318,7 +2319,7 @@
     "back": "Volver a ajustes",
     "usage": {
       "title": "Uso y límites",
-      "description": "Lo que incluye su plan y cuánto se ha usado.",
+      "description": "Lo que incluye tu plan y cuánto se ha usado.",
       "plan": "Plan: {name}",
       "users": "Usuarios",
       "contacts": "Contactos",
@@ -2337,7 +2338,7 @@
       "full": "Límite alcanzado",
       "empty": "Todavía no se ha usado nada. El uso aparece al agregar contactos y enviar mensajes.",
       "loading": "Cargando el uso",
-      "loadFailed": "No se pudo cargar su uso.",
+      "loadFailed": "No se pudo cargar tu uso.",
       "retry": "Reintentar"
     }
   },
@@ -2645,11 +2646,14 @@
       "automationsUnknown": "Se alcanzó el límite de automatizaciones y flujos activos del plan.",
       "broadcasts": "Este envío no cabe en el límite del plan de {limit, plural, one {# destinatario de difusión} other {# destinatarios de difusión}}.",
       "broadcastsUnknown": "Este envío no cabe en el límite de destinatarios de difusión del plan.",
-      "storage": "Se alcanzó el límite de almacenamiento del plan: {limit, number} MB."
+      "storage": "Se alcanzó el límite de almacenamiento del plan: {limit, number} MB.",
+      "broadcastsRemaining": "{remaining, plural, =0 {No quedan destinatarios.} one {Queda # destinatario.} other {Quedan # destinatarios.}}"
     },
     "upload": {
       "notSignedIn": "No has iniciado sesión.",
-      "accountUnresolved": "No se pudo identificar tu cuenta."
+      "accountUnresolved": "No se pudo identificar tu cuenta.",
+      "refused": "Se rechazó la subida.",
+      "failed": "No se pudo subir el archivo."
     },
     "media": {
       "noAttachment": "Este mensaje no tiene archivo adjunto.",

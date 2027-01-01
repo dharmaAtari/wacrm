@@ -12,7 +12,11 @@ import {
   resolveAudienceContacts,
   type AudienceConfig,
 } from '@/lib/broadcast-audience';
-import { planLimitCode, planLimitMessage } from '@/lib/account-state/limit-messages';
+import {
+  broadcastQuotaMessage,
+  planLimitCode,
+  planLimitMessage,
+} from '@/lib/account-state/limit-messages';
 import {
   contactLimitMessage,
   fetchAccountUsage,
@@ -125,10 +129,7 @@ function quotaCheck() {
     const remaining = remainingBroadcastQuota(current);
     if (remaining === null || recipients <= remaining) return;
     throw new Error(
-      planLimitMessage({
-        code: 'plan_limit_broadcast_recipients',
-        limit: current.broadcast_recipients.limit,
-      }),
+      broadcastQuotaMessage(current.broadcast_recipients.limit, remaining),
     );
   };
 }

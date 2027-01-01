@@ -42,3 +42,9 @@ export function planLimitMessage({
 export function storageLimitMessage(limitBytes: number): string {
   return getT('LibErrors.planLimit')('storage', { limit: limitBytes / 1048576 })
 }
+
+/** The refusal before a campaign is written, with what would still fit. */
+export function broadcastQuotaMessage(limit: number | null, remaining: number): string {
+  const refusal = planLimitMessage({ code: 'plan_limit_broadcast_recipients', limit })
+  return `${refusal} ${getT('LibErrors.planLimit')('broadcastsRemaining', { remaining })}`
+}

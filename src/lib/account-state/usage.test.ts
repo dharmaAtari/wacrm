@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   contactLimitMessage,
+  contactSaveFailure,
   fetchAccountUsage,
   remainingBroadcastQuota,
   usageLevel,
@@ -70,5 +71,28 @@ describe('contactLimitMessage', () => {
 
     expect(await contactLimitMessage({ code: '23514', message: 'x' }, request)).toBeNull()
     expect(request).not.toHaveBeenCalled()
+  })
+})
+
+describe('contactSaveFailure', () => {
+  it('names the limit when that is what refused', async () => {
+    const refusal = { message: 'plan_limit_contacts' }
+
+    expect(await contactSaveFailure(refusal, 'Failed', answer(usageBody()))).toBe(
+      "The plan's limit of 100 contacts is reached.",
+    )
+  })
+
+  it.each([
+    ['a database error object', { code: '23514', message: 'violates check constraint "x"' }],
+    ['a thrown error', new Error('relation "contacts" does not exist')],
+  ])('gives the translated fallback, never the text of %s', async (_name, error) => {
+    expect(await contactSaveFailure(error, 'Failed', answer(usageBody()))).toBe('Failed')
+  })
+})
+
+describe('fetchAccountUsage over the rate limit', () => {
+  it('returns null, which the panel shows as its error state', async () => {
+    expect(await fetchAccountUsage(answer({ error: 'slow down' }, 429))).toBeNull()
   })
 })

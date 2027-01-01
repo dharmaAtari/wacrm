@@ -77,3 +77,15 @@ export async function contactLimitMessage(
   const usage = await fetchAccountUsage(request)
   return planLimitMessage({ code, limit: usage?.contacts.limit ?? null })
 }
+
+/**
+ * What to tell a person whose contact could not be saved: the limit when that
+ * is why, else the caller's translated message. Never the error's own text.
+ */
+export async function contactSaveFailure(
+  error: unknown,
+  fallback: string,
+  request: typeof fetch = fetch,
+): Promise<string> {
+  return (await contactLimitMessage(error, request)) ?? fallback
+}

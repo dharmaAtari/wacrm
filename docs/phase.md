@@ -117,7 +117,7 @@ Ticked items pass locally (1 January 2027). The CI workflows have not run, becau
 - [ ] **4.8** Broadcast quota: reserve before every server send, give back what never left, and check it in the broadcast wizard.
 - [ ] **4.9** API access: on a plan without it, refuse new and existing API keys and stop outgoing webhooks, including the automation webhook step.
 
-Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only after the exit check. Not run or not seen yet: the two-session race script (its first run is CI), and the screens in a browser (light, dark, phone width).
+Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only after the exit check. Not run or not seen yet: the two-session race script (its first run is CI), the screens in a browser (light, dark, phone width), and the storage limit message against real Supabase Storage (its unit test assumes the text Storage answers with).
 
 **Exit check:** every limit in the plan is refused by the server at the limit, and the usage panel is correct.
 

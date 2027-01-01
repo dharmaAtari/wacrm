@@ -134,15 +134,16 @@ export async function uploadAccountMedia(
 }
 
 /**
- * The upload policies refuse a full account with the same words as any other
- * policy, so ask which it was.
+ * What to show for a refused upload: never Storage's own text. The upload
+ * policies refuse a full account with the same words as any other policy, so
+ * ask which it was.
  */
 async function uploadRefusal(message: string): Promise<string> {
-  if (!/row-level security/i.test(message)) return message;
+  if (!/row-level security/i.test(message)) return t("upload.failed");
   const storage = (await fetchAccountUsage())?.storage_bytes;
   return storage && storage.limit !== null && storage.used >= storage.limit
     ? storageLimitMessage(storage.limit)
-    : message;
+    : t("upload.refused");
 }
 
 /**

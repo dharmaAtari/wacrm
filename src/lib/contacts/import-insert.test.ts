@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-import { insertImportedContacts, type ImportRow } from './import-insert'
+import {
+  importResultTitleKey,
+  insertImportedContacts,
+  type ImportRow,
+} from './import-insert'
 
 const refusal = { code: '23514', message: 'plan_limit_contacts', hint: 'plan_limit_contacts' }
 
@@ -69,9 +73,16 @@ describe('insertImportedContacts', () => {
       imported: 1,
       skipped: 1,
       failed: 1,
-      failedDetails: [{ phone: '+15550001', name: 'c1', reason: 'bad row' }],
+      failedDetails: [{ phone: '+15550001', name: 'c1', reason: 'unknown' }],
       limitError: null,
       notImported: 0,
     })
+  })
+})
+
+describe('importResultTitleKey', () => {
+  it('does not call an import complete when the limit stopped it', () => {
+    expect(importResultTitleKey("The plan's contact limit is reached.")).toBe('importStopped')
+    expect(importResultTitleKey(null)).toBe('importComplete')
   })
 })

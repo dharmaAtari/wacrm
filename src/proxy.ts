@@ -1,7 +1,23 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+// The path itself or anything below it: /admin, never /administrator.
+const isUnder = (pathname: string, root: string) =>
+  pathname === root || pathname.startsWith(`${root}/`)
+
+// The app router never serves a folder that starts with `_`, so this is
+// answered with the framework's own 404.
+const notFound = (request: NextRequest) =>
+  NextResponse.rewrite(new URL('/_no-such-page', request.url))
+
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl
+
+  // Internal routes answer on the worker only.
+  if (isUnder(pathname, '/api/internal') && process.env.APP_ROLE !== 'worker') {
+    return notFound(request)
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
@@ -40,6 +56,17 @@ export async function proxy(request: NextRequest) {
       response.cookies.set(cookie)
     })
     return response
+  }
+
+  // Platform admin surface: anyone else is told it does not exist. The pages
+  // and routes check again; this is not the only gate.
+  if (isUnder(pathname, '/admin') || isUnder(pathname, '/api/admin')) {
+    const { data, error } = user
+      ? await supabase.rpc('is_platform_admin')
+      : { data: false, error: null }
+    if (error || data !== true) {
+      return withRefreshedCookies(notFound(request))
+    }
   }
 
   // Auth pages - redirect to dashboard if already logged in.
@@ -94,5 +121,8 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // Listed again so that an image-like suffix cannot skip the checks above.
+    '/admin/:path*',
+    '/api/:path*',
   ],
 }

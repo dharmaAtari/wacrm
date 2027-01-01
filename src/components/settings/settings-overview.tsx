@@ -223,6 +223,7 @@ export function SettingsOverview({
     ['quick-replies', 'quickRepliesDesc'],
     ['inbox', 'inboxDesc'],
     ['api', 'apiDesc'],
+    ['usage', 'usageDesc'],
   ] as const) {
     tiles.push({ section, loading: false, subtitle: t(key) });
   }

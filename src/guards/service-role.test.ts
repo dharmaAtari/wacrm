@@ -43,6 +43,8 @@ const APPROVED: Record<string, string> = {
     'Reads the seat limit and counts members and open invitations of the session account, after requireWritable(\'admin\').',
   'app/api/account/api-keys/route.ts':
     'Only inserts a key, with account and creator from the session, after requireWritable(\'admin\').',
+  'app/api/account/usage/route.ts':
+    'Reads limits and usage counts of the session account only, after requireRole(\'viewer\'); takes nothing from the request.',
   'app/api/ai/config/route.ts': SESSION,
   'app/api/ai/draft/route.ts': 'Session route: only writes a usage row for the caller\'s account.',
   'app/api/ai/test/route.ts': SESSION,

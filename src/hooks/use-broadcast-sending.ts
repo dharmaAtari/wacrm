@@ -8,9 +8,16 @@ import {
   batchRetryDelayMs,
 } from '@/lib/broadcast-retry';
 import {
+  fetchTaggedContactIds,
   resolveAudienceContacts,
   type AudienceConfig,
 } from '@/lib/broadcast-audience';
+import { planLimitCode, planLimitMessage } from '@/lib/account-state/limit-messages';
+import {
+  contactLimitMessage,
+  fetchAccountUsage,
+  remainingBroadcastQuota,
+} from '@/lib/account-state/usage';
 import { normalizeKey } from '@/lib/contacts/dedupe';
 import { contactVariableValue } from '@/lib/broadcast-variables';
 import {
@@ -59,6 +66,8 @@ export type BroadcastSendInterruption = 'lease_lost' | 'lease_error';
 export interface BroadcastSendOutcome {
   broadcastId: string;
   interruption: BroadcastSendInterruption | null;
+  /** The plan's refusal that stopped the send part way; the rest stay pending. */
+  refusalMessage: string | null;
 }
 
 interface UseBroadcastSendingReturn {
@@ -101,6 +110,27 @@ function heldLeaseOrThrow(result: DeliveryLeaseResult): string {
   throw new DeliveryLeaseInterrupted(
     result.status === 'lost' ? 'lease_lost' : 'lease_error',
   );
+}
+
+/**
+ * Refuses, before anything is written, an audience that does not fit in what
+ * is left of the quota. When usage cannot be read the send goes on: the
+ * server refuses on its own.
+ */
+function quotaCheck() {
+  const usage = fetchAccountUsage();
+  return async (recipients: number) => {
+    const current = await usage;
+    if (!current) return;
+    const remaining = remainingBroadcastQuota(current);
+    if (remaining === null || recipients <= remaining) return;
+    throw new Error(
+      planLimitMessage({
+        code: 'plan_limit_broadcast_recipients',
+        limit: current.broadcast_recipients.limit,
+      }),
+    );
+  };
 }
 
 interface BroadcastApiResult {
@@ -178,10 +208,13 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
 
-  async function resolveAudience(audience: AudienceConfig): Promise<Contact[]> {
+  async function resolveAudience(
+    audience: AudienceConfig,
+    checkQuota: (recipients: number) => Promise<void>,
+  ): Promise<Contact[]> {
     const supabase = createClient();
     return resolveAudienceContacts(supabase, audience, (rows) =>
-      upsertCsvContacts(supabase, rows),
+      upsertCsvContacts(supabase, rows, audience.excludeTagIds, checkQuota),
     );
   }
 
@@ -202,6 +235,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
   async function upsertCsvContacts(
     supabase: ReturnType<typeof createClient>,
     csvRows: { phone: string; name?: string }[],
+    excludeTagIds: string[] | undefined,
+    checkQuota: (recipients: number) => Promise<void>,
   ): Promise<Contact[]> {
     if (csvRows.length === 0) return [];
 
@@ -268,6 +303,14 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         name: row.name ?? null,
       }));
 
+    // Checked here too, so that a refused campaign leaves no new contacts.
+    // A new contact has no tags, so only a known one can be excluded.
+    const excluded = excludeTagIds?.length
+      ? await fetchTaggedContactIds(supabase, excludeTagIds)
+      : new Set<string>();
+    const known = [...byKey.values()].filter((c) => !excluded.has(c.id));
+    await checkQuota(known.length + missing.length);
+
     const INSERT_CHUNK = 200;
     for (let i = 0; i < missing.length; i += INSERT_CHUNK) {
       const chunk = missing.slice(i, i + INSERT_CHUNK);
@@ -276,6 +319,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         .insert(chunk)
         .select();
       if (insertErr) {
+        const limitMessage = await contactLimitMessage(insertErr);
+        if (limitMessage) throw new Error(limitMessage);
         throw new Error(t('createCsvContactsFailed', { error: insertErr.message }));
       }
       for (const c of (inserted ?? []) as Contact[]) {
@@ -315,11 +360,14 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
 
       // ── Step 1: Resolve audience contacts ─────────────────────────
       setProgress(5);
-      const contacts = await resolveAudience(payload.audience);
+      const checkQuota = quotaCheck();
+      const contacts = await resolveAudience(payload.audience, checkQuota);
 
       if (contacts.length === 0) {
         throw new Error(t('noContactsForAudience'));
       }
+
+      await checkQuota(contacts.length);
 
       // ── Step 2: Create broadcast row ──────────────────────────────
       setProgress(10);
@@ -458,6 +506,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         );
       };
       let interruption: BroadcastSendInterruption | null = null;
+      let refusalMessage: string | null = null;
 
       for (let i = 0; i < recipients.length; i += SEND_BATCH_SIZE) {
         const batch = recipients.slice(i, i + SEND_BATCH_SIZE);
@@ -486,7 +535,11 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           // Send the batch, waiting out a 429 rather than writing the
           // whole batch off as failed. Only 429 is replayed — see
           // batchRetryDelayMs for why nothing else can be.
-          let data: { error?: string; results?: BroadcastApiResult[] } = {};
+          let data: {
+            error?: string;
+            code?: string;
+            results?: BroadcastApiResult[];
+          } = {};
           for (let attempt = 1; ; attempt++) {
             const res = await fetch('/api/whatsapp/broadcast', {
               method: 'POST',
@@ -501,6 +554,19 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             data = await res.json();
             if (res.ok) break;
 
+            // Over the plan's quota: no later batch will fit either. Nothing
+            // of this one reached Meta, so it stays pending for Resume.
+            if (res.status === 402) {
+              refusalMessage =
+                data.error ??
+                planLimitMessage({
+                  code: planLimitCode({ message: data.code }) ??
+                    'plan_limit_broadcast_recipients',
+                  limit: null,
+                });
+              break;
+            }
+
             const retryIn =
               attempt < BATCH_SEND_ATTEMPTS
                 ? batchRetryDelayMs(res.status, res.headers.get('Retry-After'))
@@ -511,6 +577,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             await sleep(retryIn);
             await keepDeliveryLease();
           }
+
+          if (refusalMessage) break;
 
           const resultsByPhone = new Map<string, BroadcastApiResult>();
           for (const r of (data.results ?? []) as BroadcastApiResult[]) {
@@ -585,10 +653,16 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       // 003); we only flip the final status here.
       setProgress(95);
       if (!interruption) {
+        // A refused campaign stays 'sending' with pending recipients, which
+        // the detail page offers to resume; only the lease is given back.
         const finalStatus = failedCount === totalRecipients ? 'failed' : 'sent';
         const finalize = supabase
           .from('broadcasts')
-          .update({ status: finalStatus, delivery_lease_until: null })
+          .update(
+            refusalMessage
+              ? { delivery_lease_until: null }
+              : { status: finalStatus, delivery_lease_until: null },
+          )
           .eq('id', broadcast.id);
         await (heldLease === null
           ? finalize.is('delivery_lease_until', null)
@@ -596,7 +670,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       }
 
       setProgress(100);
-      return { broadcastId: broadcast.id, interruption };
+      return { broadcastId: broadcast.id, interruption, refusalMessage };
     } finally {
       setIsProcessing(false);
     }

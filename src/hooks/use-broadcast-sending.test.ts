@@ -1,0 +1,179 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { usageBody } from '@/lib/account-state/usage.test-helper'
+
+// There is no DOM here: React's state and the auth context are stubbed so the
+// hook can be called as a plain function.
+const h = vi.hoisted(() => ({
+  contacts: [] as { id: string; phone: string }[],
+  writes: [] as { table: string; op: string; values: unknown }[],
+  requests: [] as string[],
+  usage: null as unknown,
+  sendStatus: [] as number[],
+}))
+
+vi.mock('react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react')>()),
+  useState: (initial: unknown) => [initial, () => {}],
+}))
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountId: 'acc-1' }) }))
+vi.mock('@/lib/broadcast-audience', () => ({
+  resolveAudienceContacts: async (
+    _db: unknown,
+    audience: { type: string; csvContacts?: unknown[] },
+    resolveCsv: (rows: unknown[]) => Promise<unknown>,
+  ) => (audience.type === 'csv' ? resolveCsv(audience.csvContacts ?? []) : h.contacts),
+}))
+vi.mock('@/lib/whatsapp/broadcast-delivery-lease', () => ({
+  acquireWizardDeliveryLease: async () => ({ status: 'held', lease: 'lease-1' }),
+  renewWizardDeliveryLease: async () => ({ status: 'held', lease: 'lease-1' }),
+}))
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'user-1' } } } }) },
+    from: (table: string) => {
+      const rows = () =>
+        h.contacts.map((contact) => ({
+          id: `r-${contact.id}`,
+          template_params: [],
+          contact,
+        }))
+      const chain: Record<string, unknown> = {}
+      for (const name of ['select', 'eq', 'is', 'in', 'order']) chain[name] = () => chain
+      for (const op of ['insert', 'update']) {
+        chain[op] = (values: unknown) => {
+          h.writes.push({ table, op, values })
+          return chain
+        }
+      }
+      chain.range = async (from: number) => ({
+        data: table === 'broadcast_recipients' && from === 0 ? rows() : [],
+        error: null,
+      })
+      chain.single = async () => ({ data: { id: 'b-1' }, error: null })
+      chain.then = (resolve: (r: unknown) => unknown) => resolve({ data: null, error: null })
+      return chain
+    },
+  }),
+}))
+
+// Not named `use…`: it runs outside a component here.
+import { useBroadcastSending as broadcastSending } from './use-broadcast-sending'
+
+const send = () =>
+  broadcastSending().createAndSendBroadcast({
+    name: 'Launch',
+    template: { name: 'hello', language: 'en_US' } as never,
+    audience: { type: 'all' },
+    variables: {},
+  })
+
+const recipientUpdates = () =>
+  h.writes.filter((w) => w.table === 'broadcast_recipients' && w.op === 'update')
+
+const refusal = "This send does not fit in the plan's limit of 500 broadcast recipients."
+
+beforeEach(() => {
+  h.contacts = Array.from({ length: 30 }, (_, i) => ({ id: `c${i}`, phone: `+1555${i}` }))
+  h.writes = []
+  h.requests = []
+  h.usage = usageBody()
+  h.sendStatus = []
+  vi.useFakeTimers()
+  let sends = 0
+  vi.stubGlobal('fetch', async (url: string, init?: { body?: string }) => {
+    h.requests.push(url)
+    if (url === '/api/account/usage') {
+      return h.usage
+        ? new Response(JSON.stringify(h.usage))
+        : new Response('{}', { status: 500 })
+    }
+    const status = h.sendStatus[sends++] ?? 200
+    const recipients = JSON.parse(init!.body!).recipients as { phone: string }[]
+    return new Response(
+      JSON.stringify(
+        status === 200
+          ? { results: recipients.map((r) => ({ phone: r.phone, status: 'sent' })) }
+          : { error: refusal, code: 'plan_limit_broadcast_recipients' },
+      ),
+      { status },
+    )
+  })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+async function run() {
+  const outcome = send()
+  outcome.catch(() => {})
+  await vi.runAllTimersAsync()
+  return outcome
+}
+
+const sendCalls = () => h.requests.filter((u) => u === '/api/whatsapp/broadcast').length
+
+describe('the broadcast wizard and the plan quota', () => {
+  it('creates nothing when the audience is over the remaining quota', async () => {
+    h.usage = usageBody({ broadcast_recipients: { used: 480, limit: 500, period: 'month' } })
+
+    await expect(run()).rejects.toThrow(refusal)
+
+    expect(h.writes).toEqual([])
+    expect(sendCalls()).toBe(0)
+  })
+
+  it('adds no contacts for a CSV audience that is over the quota', async () => {
+    h.contacts = []
+    h.usage = usageBody({ broadcast_recipients: { used: 499, limit: 500, period: 'month' } })
+
+    const outcome = broadcastSending().createAndSendBroadcast({
+      name: 'Launch',
+      template: { name: 'hello', language: 'en_US' } as never,
+      audience: {
+        type: 'csv',
+        csvContacts: [{ phone: '+15550001' }, { phone: '+15550002' }],
+      },
+      variables: {},
+    })
+
+    await expect(outcome).rejects.toThrow(refusal)
+    expect(h.writes).toEqual([])
+  })
+
+  it('sends when the audience fits exactly', async () => {
+    h.usage = usageBody({ broadcast_recipients: { used: 470, limit: 500, period: 'month' } })
+
+    const outcome = await run()
+
+    expect(outcome.refusalMessage).toBeNull()
+    expect(sendCalls()).toBe(3)
+  })
+
+  it('carries on when usage cannot be read, leaving the server to refuse', async () => {
+    h.usage = null
+
+    await run()
+
+    expect(sendCalls()).toBe(3)
+  })
+
+  it('stops after a 402 batch, without a retry, and leaves the rest pending', async () => {
+    h.sendStatus = [200, 402]
+
+    const outcome = await run()
+
+    expect(outcome.refusalMessage).toBe(refusal)
+    expect(sendCalls()).toBe(2)
+    // Only the ten that were sent are stamped; twenty stay pending.
+    expect(recipientUpdates()).toHaveLength(10)
+    expect(
+      recipientUpdates().every((w) => (w.values as { status: string }).status === 'sent'),
+    ).toBe(true)
+    // The lease is given back so Resume is offered, and the campaign is not closed.
+    const last = h.writes.filter((w) => w.table === 'broadcasts' && w.op === 'update').at(-1)
+    expect(last?.values).toEqual({ delivery_lease_until: null })
+  })
+})

@@ -1,5 +1,27 @@
-import { describe, expect, it } from "vitest";
-import { buildMediaPath, MEDIA_MAX_BYTES_BY_KIND } from "./upload-media";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { usageBody } from "@/lib/account-state/usage.test-helper";
+import {
+  buildMediaPath,
+  MEDIA_MAX_BYTES_BY_KIND,
+  uploadAccountMedia,
+} from "./upload-media";
+
+const h = vi.hoisted(() => ({ uploadError: null as { message: string } | null }));
+
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: () => ({
+    auth: { getUser: async () => ({ data: { user: { id: "u1" } }, error: null }) },
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: { account_id: "acc-1" }, error: null }),
+        }),
+      }),
+    }),
+    storage: { from: () => ({ upload: async () => ({ error: h.uploadError }) }) },
+  }),
+}));
 
 const ACCOUNT = "11111111-2222-3333-4444-555555555555";
 
@@ -53,5 +75,41 @@ describe("MEDIA_MAX_BYTES_BY_KIND", () => {
     expect(MEDIA_MAX_BYTES_BY_KIND.video).toBe(16 * 1024 * 1024);
     expect(MEDIA_MAX_BYTES_BY_KIND.audio).toBe(16 * 1024 * 1024);
     expect(MEDIA_MAX_BYTES_BY_KIND.document).toBe(16 * 1024 * 1024);
+  });
+});
+
+describe("uploadAccountMedia on a refused upload", () => {
+  const file = new File(["x"], "photo.png", { type: "image/png" });
+  const rls = "new row violates row-level security policy";
+
+  const refuse = (message: string, used: number) => {
+    h.uploadError = { message };
+    vi.stubGlobal("fetch", async () =>
+      new Response(
+        JSON.stringify(usageBody({ storage_bytes: { used, limit: 1024 * 1048576 } })),
+      ),
+    );
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("names the storage limit when the account is full", async () => {
+    refuse(rls, 1024 * 1048576);
+
+    await expect(uploadAccountMedia("chat-media", file)).rejects.toThrow(
+      "The plan's storage limit of 1,024 MB is reached.",
+    );
+  });
+
+  it("keeps the original error when there is room", async () => {
+    refuse(rls, 5);
+
+    await expect(uploadAccountMedia("chat-media", file)).rejects.toThrow(rls);
+  });
+
+  it("keeps any other error", async () => {
+    refuse("Payload too large", 1024 * 1048576);
+
+    await expect(uploadAccountMedia("chat-media", file)).rejects.toThrow("Payload too large");
   });
 });

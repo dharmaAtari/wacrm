@@ -768,7 +768,8 @@
       "toastError": "가져오기 실패",
       "notAuthenticated": "인증되지 않았습니다",
       "notLinkedToAccount": "프로필이 계정에 연결되어 있지 않습니다.",
-      "toastTagsSkippedMore": " (외 {count}개)"
+      "toastTagsSkippedMore": " (외 {count}개)",
+      "resultNotImported": "연락처 {count}개를 가져오지 못했습니다."
     },
     "customFields": {
       "title": "커스텀 필드",
@@ -1667,7 +1668,8 @@
       "securityDesc": "비밀번호 및 로그인 세션",
       "quickRepliesDesc": "받은편지함용 저장된 답변",
       "inboxDesc": "대화 동작 방식",
-      "apiDesc": "다른 시스템 연결용 키"
+      "apiDesc": "다른 시스템 연결용 키",
+      "usageDesc": "요금제에 포함된 항목과 사용량"
     },
     "members": {
       "title": "팀원",
@@ -2027,7 +2029,8 @@
       "deals": "딜 & 통화",
       "inbox": "인박스",
       "members": "팀원",
-      "api": "API 키"
+      "api": "API 키",
+      "usage": "사용량 및 한도"
     },
     "groups": {
       "account": "계정",
@@ -2312,7 +2315,31 @@
       "cancel": "취소",
       "save": "저장"
     },
-    "back": "설정으로 돌아가기"
+    "back": "설정으로 돌아가기",
+    "usage": {
+      "title": "사용량 및 한도",
+      "description": "요금제에 포함된 항목과 사용한 양입니다.",
+      "plan": "요금제: {name}",
+      "users": "사용자",
+      "contacts": "연락처",
+      "automations": "활성 자동화 및 플로",
+      "broadcasts": "단체 발송 수신자",
+      "storage": "파일 저장 공간",
+      "apiAccess": "API 액세스",
+      "included": "포함",
+      "notIncluded": "미포함",
+      "ofLimit": "{limit} 중 {used}",
+      "usedOnly": "{used} 사용",
+      "unlimited": "무제한",
+      "thisMonth": "이번 달",
+      "inTotal": "전체 기간",
+      "warning": "거의 가득 참",
+      "full": "한도 도달",
+      "empty": "아직 사용한 내역이 없습니다. 연락처를 추가하고 메시지를 보내면 사용량이 표시됩니다.",
+      "loading": "사용량을 불러오는 중",
+      "loadFailed": "사용량을 불러오지 못했습니다.",
+      "retry": "다시 시도"
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "비밀번호가 일치하지 않습니다",
@@ -2617,7 +2644,8 @@
       "automations": "요금제의 활성 자동화 및 플로우 한도({limit, plural, other {#개}})에 도달했습니다.",
       "automationsUnknown": "요금제의 활성 자동화 및 플로우 한도에 도달했습니다.",
       "broadcasts": "이 발송은 요금제의 브로드캐스트 수신자 한도 {limit, plural, other {#명}}을 초과합니다.",
-      "broadcastsUnknown": "이 발송은 요금제의 브로드캐스트 수신자 한도를 초과합니다."
+      "broadcastsUnknown": "이 발송은 요금제의 브로드캐스트 수신자 한도를 초과합니다.",
+      "storage": "요금제의 저장 공간 한도 {limit, number}MB에 도달했습니다."
     },
     "upload": {
       "notSignedIn": "로그인되어 있지 않습니다.",

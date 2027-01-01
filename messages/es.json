@@ -768,7 +768,8 @@
       "toastError": "Error en la importación",
       "notAuthenticated": "No autenticado",
       "notLinkedToAccount": "Tu perfil no está vinculado a una cuenta.",
-      "toastTagsSkippedMore": " (+{count} más)"
+      "toastTagsSkippedMore": " (+{count} más)",
+      "resultNotImported": "{count, plural, one {No se importó # contacto.} other {No se importaron # contactos.}}"
     },
     "customFields": {
       "title": "Campos personalizados",
@@ -1667,7 +1668,8 @@
       "securityDesc": "Contraseña y sesiones activas",
       "quickRepliesDesc": "Respuestas guardadas para la bandeja",
       "inboxDesc": "Cómo se comportan las conversaciones",
-      "apiDesc": "Claves para conectar otros sistemas"
+      "apiDesc": "Claves para conectar otros sistemas",
+      "usageDesc": "Lo que incluye su plan y cuánto se ha usado"
     },
     "members": {
       "title": "Miembros del equipo",
@@ -2027,7 +2029,8 @@
       "deals": "Negocios y moneda",
       "inbox": "Bandeja de entrada",
       "members": "Miembros del equipo",
-      "api": "Claves de API"
+      "api": "Claves de API",
+      "usage": "Uso y límites"
     },
     "groups": {
       "account": "Cuenta",
@@ -2312,7 +2315,31 @@
       "cancel": "Cancelar",
       "save": "Guardar"
     },
-    "back": "Volver a ajustes"
+    "back": "Volver a ajustes",
+    "usage": {
+      "title": "Uso y límites",
+      "description": "Lo que incluye su plan y cuánto se ha usado.",
+      "plan": "Plan: {name}",
+      "users": "Usuarios",
+      "contacts": "Contactos",
+      "automations": "Automatizaciones y flujos activos",
+      "broadcasts": "Destinatarios de difusión",
+      "storage": "Almacenamiento de archivos",
+      "apiAccess": "Acceso a la API",
+      "included": "Incluido",
+      "notIncluded": "No incluido",
+      "ofLimit": "{used} de {limit}",
+      "usedOnly": "{used} en uso",
+      "unlimited": "Ilimitado",
+      "thisMonth": "Este mes",
+      "inTotal": "En total",
+      "warning": "Casi lleno",
+      "full": "Límite alcanzado",
+      "empty": "Todavía no se ha usado nada. El uso aparece al agregar contactos y enviar mensajes.",
+      "loading": "Cargando el uso",
+      "loadFailed": "No se pudo cargar su uso.",
+      "retry": "Reintentar"
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Las contraseñas no coinciden",
@@ -2617,7 +2644,8 @@
       "automations": "Se alcanzó el límite del plan de {limit, plural, one {# automatización o flujo activo} other {# automatizaciones y flujos activos}}.",
       "automationsUnknown": "Se alcanzó el límite de automatizaciones y flujos activos del plan.",
       "broadcasts": "Este envío no cabe en el límite del plan de {limit, plural, one {# destinatario de difusión} other {# destinatarios de difusión}}.",
-      "broadcastsUnknown": "Este envío no cabe en el límite de destinatarios de difusión del plan."
+      "broadcastsUnknown": "Este envío no cabe en el límite de destinatarios de difusión del plan.",
+      "storage": "Se alcanzó el límite de almacenamiento del plan: {limit, number} MB."
     },
     "upload": {
       "notSignedIn": "No has iniciado sesión.",

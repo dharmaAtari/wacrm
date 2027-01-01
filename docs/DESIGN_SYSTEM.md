@@ -106,6 +106,7 @@ Fluent System Icons, **regular**, 20px (MIT). Import them from `@/components/ico
 | Destructive confirm | Modal that names what will be deleted | `ui/alert-dialog.tsx` |
 | Details modal | 800px. Sections with a 16px title: a label and value list (one column on a phone), counts in bordered tiles (two per row on a phone). Actions at the bottom right, wrapping, the one primary first, destructive ones last. A refusal or a success line sits above them. Forms and confirms open as a modal on top | `admin/organization-dialog.tsx` |
 | Badge | 20px, 4px, 12px semibold | `ui/badge.tsx` |
+| Usage bar | A label and "used of limit" on one line, a 4px bar with 2px radius under it on Sunken. Brand fill; Warning from 80% with "Almost full", Bad at 100% with "Limit reached". No limit: the word "Unlimited" and no bar | `settings/usage-panel.tsx` |
 | Tabs | Underline style, 3px brand bar | `ui/tabs.tsx` |
 | Empty state | 48px icon, title, one sentence, one action | |
 | "At a glance" panel | Collapsible two-column key and value list | |

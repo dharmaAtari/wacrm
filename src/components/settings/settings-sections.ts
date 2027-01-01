@@ -2,6 +2,7 @@ import {
   Coins,
   FileText,
   Inbox,
+  BarChart3,
   KeyRound,
   LayoutGrid,
   Palette,
@@ -34,6 +35,7 @@ export const SETTINGS_SECTIONS = [
   'deals',
   'members',
   'api',
+  'usage',
 ] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
@@ -60,6 +62,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   deals: { id: 'deals', label: 'Deals & currency', icon: Coins, group: 'workspace' },
   members: { id: 'members', label: 'Team members', icon: UsersRound, group: 'workspace' },
   api: { id: 'api', label: 'API keys', icon: KeyRound, group: 'workspace' },
+  usage: { id: 'usage', label: 'Usage and limits', icon: BarChart3, group: 'workspace' },
 };
 
 function isSection(value: string | null): value is SettingsSection {

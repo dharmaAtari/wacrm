@@ -1,3 +1,5 @@
+import { storageLimitMessage } from "@/lib/account-state/limit-messages";
+import { fetchAccountUsage } from "@/lib/account-state/usage";
 import { createClient } from "@/lib/supabase/client";
 import { getT } from "@/lib/i18n/translate";
 import { mediaProxyUrl, type MediaBucket } from "./media-ref";
@@ -126,9 +128,21 @@ export async function uploadAccountMedia(
     upsert: false,
     contentType: file.type,
   });
-  if (upErr) throw new Error(upErr.message);
+  if (upErr) throw new Error(await uploadRefusal(upErr.message));
 
   return { mediaUrl: mediaProxyUrl(bucket, path), path };
+}
+
+/**
+ * The upload policies refuse a full account with the same words as any other
+ * policy, so ask which it was.
+ */
+async function uploadRefusal(message: string): Promise<string> {
+  if (!/row-level security/i.test(message)) return message;
+  const storage = (await fetchAccountUsage())?.storage_bytes;
+  return storage && storage.limit !== null && storage.used >= storage.limit
+    ? storageLimitMessage(storage.limit)
+    : message;
 }
 
 /**

@@ -42,7 +42,8 @@ export default function NewBroadcastPage() {
     if (!template) return;
 
     try {
-      const { broadcastId, interruption } = await createAndSendBroadcast({
+      const { broadcastId, interruption, refusalMessage } =
+        await createAndSendBroadcast({
         name,
         template,
         audience: {
@@ -56,6 +57,7 @@ export default function NewBroadcastPage() {
         variables,
         headerMediaUrl,
       });
+      if (refusalMessage) toast.error(refusalMessage);
       if (interruption === 'lease_lost') toast.warning(t('toastSendTakenOver'));
       if (interruption === 'lease_error') toast.error(t('toastSendInterrupted'));
       router.push(`/broadcasts/${broadcastId}`);

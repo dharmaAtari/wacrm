@@ -14,33 +14,23 @@ import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 import { errorForLog } from '@/lib/errors'
-import { getT } from '@/lib/i18n/translate'
 
-const LIMITS = {
-  plan_limit_contacts: { key: 'max_contacts', message: 'contacts' },
-  plan_limit_users: { key: 'max_users', message: 'users' },
-  plan_limit_automations: { key: 'max_active_automations', message: 'automations' },
-  plan_limit_broadcast_recipients: { key: 'max_broadcast_recipients', message: 'broadcasts' },
-} as const
+import { planLimitCode, planLimitMessage, type PlanLimitCode } from './limit-messages'
 
-export type PlanLimitCode = keyof typeof LIMITS
+export { planLimitCode, planLimitMessage, type PlanLimitCode }
+
+const LIMIT_KEYS: Record<PlanLimitCode, string> = {
+  plan_limit_contacts: 'max_contacts',
+  plan_limit_users: 'max_users',
+  plan_limit_automations: 'max_active_automations',
+  plan_limit_broadcast_recipients: 'max_broadcast_recipients',
+}
 
 export interface PlanLimitRefusal {
   code: PlanLimitCode
   /** null when it could not be read; the refusal stands. */
   limit: number | null
   used: number | null
-}
-
-/** The limit a database error refused on, or null for any other error. */
-export function planLimitCode(error: unknown): PlanLimitCode | null {
-  if (!error || typeof error !== 'object') return null
-  const { message, hint } = error as { message?: unknown; hint?: unknown }
-  return (
-    (Object.keys(LIMITS) as PlanLimitCode[]).find(
-      (code) => message === code || hint === code,
-    ) ?? null
-  )
 }
 
 async function countRows(
@@ -51,7 +41,8 @@ async function countRows(
   return count
 }
 
-async function loadUsed(
+/** How much of the limit `code` the account uses. Throws when it cannot be told. */
+export async function loadUsed(
   db: SupabaseClient,
   accountId: string,
   code: PlanLimitCode,
@@ -115,7 +106,7 @@ export async function loadPlanLimit(
   try {
     const { data, error } = await db.rpc('account_limit', {
       p_account_id: accountId,
-      p_key: LIMITS[code].key,
+      p_key: LIMIT_KEYS[code],
     })
     if (error || typeof data !== 'number') throw new Error('limit load failed')
     return { code, limit: data, used: await loadUsed(db, accountId, code) }
@@ -153,12 +144,6 @@ export async function countOpenInvitations(
     console.error('[plan-limit] invitation count failed:', errorForLog(err))
     return null
   }
-}
-
-export function planLimitMessage({ code, limit }: PlanLimitRefusal): string {
-  const t = getT('LibErrors.planLimit')
-  const key = LIMITS[code].message
-  return limit === null ? t(`${key}Unknown`) : t(key, { limit })
 }
 
 /** The dashboard routes' answer. The public API uses its own envelope. */

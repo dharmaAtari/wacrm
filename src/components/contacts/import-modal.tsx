@@ -5,9 +5,10 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import {
   dedupeByPhone,
-  isUniqueViolation,
   normalizeKey,
 } from '@/lib/contacts/dedupe';
+import { insertImportedContacts } from '@/lib/contacts/import-insert';
+import { contactLimitMessage } from '@/lib/account-state/usage';
 import {
   parseContactCsv,
   type ParsedContactRow,
@@ -15,7 +16,6 @@ import {
 import {
   assignImportedContactTags,
   resolveImportTagIds,
-  type ContactTagAssignment,
 } from '@/lib/contacts/resolve-import-tags';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -146,6 +146,8 @@ export function ImportModal({
     failed: number;
     failedDetails: { phone: string; name?: string; reason: string }[];
     tagsAssigned: number;
+    limitMessage: string | null;
+    notImported: number;
   } | null>(null);
 
   function reset() {
@@ -220,11 +222,7 @@ export function ImportModal({
       if (!accountId)
         throw new Error(t('notLinkedToAccount'));
 
-      let imported = 0;
       let skipped = 0;
-      let failed = 0;
-      const failedDetails: { phone: string; name?: string; reason: string }[] =
-        [];
 
       // 1) De-dupe within the file by normalized phone (keep first).
       //    Rows with no usable phone at all are counted separately —
@@ -273,87 +271,28 @@ export function ImportModal({
         }));
       }
 
-      const tagAssignments: ContactTagAssignment[] = [];
-
-      // 4) Batch insert the genuinely-new rows in chunks of 50. The DB
-      //    unique index is the backstop: a 23505 (race, or a format
-      //    that normalizes equal) counts as skipped, not failed.
-      const chunkSize = 50;
-
-      for (let i = 0; i < toInsert.length; i += chunkSize) {
-        const chunk = toInsert.slice(i, i + chunkSize);
-        const rows = chunk.map((row) => ({
-          user_id: user.id,
-          account_id: accountId,
-          phone: row.phone,
-          name: row.name || null,
-          email: row.email || null,
-          company: row.company || null,
-        }));
-
-        const { data, error } = await supabase
-          .from('contacts')
-          .insert(rows)
-          .select('id');
-
-        if (error) {
-          // Retry individually so one bad/duplicate row doesn't sink
-          // the whole chunk.
-          for (let j = 0; j < rows.length; j++) {
-            const row = rows[j];
-            const source = chunk[j];
-            const { data: singleData, error: singleErr } = await supabase
-              .from('contacts')
-              .insert(row)
-              .select('id')
-              .single();
-
-            if (!singleErr && singleData) {
-              imported++;
-              if (source.tagNames.length > 0) {
-                tagAssignments.push({
-                  contactId: singleData.id,
-                  tagNames: source.tagNames,
-                });
-              }
-            } else if (isUniqueViolation(singleErr)) {
-              skipped++;
-            } else {
-              failed++;
-              // Keep the actual DB error instead of discarding it —
-              // "N contacts failed" with no reason attached left no
-              // way to tell an RLS/constraint failure from a fluke,
-              // let alone which contact it was.
-              console.error(
-                '[contacts import] insert failed for',
-                row.phone,
-                singleErr
-              );
-              failedDetails.push({
-                phone: row.phone,
-                name: row.name ?? undefined,
-                reason:
-                  (singleErr as { message?: string } | null)?.message ||
-                  t('unknownReason'),
-              });
-            }
-          }
-        } else {
-          const inserted = data ?? [];
-          imported += inserted.length;
-          // inserted[j] ↔ chunk[j] only holds because a single INSERT
-          // preserves RETURNING order. If this path is ever split into
-          // parallel inserts, zip by phone or returned id instead.
-          for (let j = 0; j < inserted.length; j++) {
-            const source = chunk[j];
-            if (!source || source.tagNames.length === 0) continue;
-            tagAssignments.push({
-              contactId: inserted[j].id,
-              tagNames: source.tagNames,
-            });
-          }
-        }
-      }
+      // 4) Insert the genuinely-new rows in batches. The DB unique index is
+      //    the backstop: a 23505 (race, or a format that normalizes equal)
+      //    counts as skipped, not failed. The plan's contact limit stops it.
+      const outcome = await insertImportedContacts(
+        supabase,
+        toInsert.map((row) => ({
+          values: {
+            user_id: user.id,
+            account_id: accountId,
+            phone: row.phone,
+            name: row.name || null,
+            email: row.email || null,
+            company: row.company || null,
+          },
+          tagNames: row.tagNames,
+        })),
+        t('unknownReason')
+      );
+      const { imported, failed, failedDetails, tagAssignments, notImported } =
+        outcome;
+      skipped += outcome.skipped;
+      const limitMessage = await contactLimitMessage(outcome.limitError);
 
       // 5) Wire tags onto the contacts we just created. Failure here must
       //    not mask a successful contact import.
@@ -375,7 +314,10 @@ export function ImportModal({
         failed,
         failedDetails,
         tagsAssigned,
+        limitMessage,
+        notImported,
       });
+      if (limitMessage) toast.error(limitMessage);
       if (imported > 0) {
         toast.success(t('toastImported', { count: imported }));
         onImported();
@@ -604,6 +546,18 @@ export function ImportModal({
           {result && (
             <div className="rounded-xl border border-border bg-background/50 p-4">
               <p className="text-sm font-medium text-popover-foreground">{t('importComplete')}</p>
+              {result.limitMessage && (
+                <div
+                  role="alert"
+                  className="mt-3 flex items-start gap-1.5 text-sm text-destructive"
+                >
+                  <XCircle className="mt-0.5 size-4 shrink-0" />
+                  <p>
+                    {result.limitMessage}{' '}
+                    {t('resultNotImported', { count: result.notImported })}
+                  </p>
+                </div>
+              )}
               <div className="mt-3 flex flex-wrap gap-3">
                 {result.imported > 0 && (
                   <div className="text-primary flex items-center gap-1.5 text-sm">

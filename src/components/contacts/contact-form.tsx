@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
+import { contactLimitMessage } from '@/lib/account-state/usage';
 import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag } from '@/types';
 import {
@@ -226,8 +227,9 @@ export function ContactForm({
         }
         return;
       }
+      const limitMessage = await contactLimitMessage(err);
       const message = err instanceof Error ? err.message : t('toastError');
-      toast.error(message);
+      toast.error(limitMessage ?? message);
     } finally {
       setSaving(false);
     }

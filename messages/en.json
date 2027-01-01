@@ -768,7 +768,8 @@
       "toastError": "Import failed",
       "notAuthenticated": "Not authenticated",
       "notLinkedToAccount": "Your profile is not linked to an account.",
-      "toastTagsSkippedMore": " (+{count} more)"
+      "toastTagsSkippedMore": " (+{count} more)",
+      "resultNotImported": "{count, plural, one {# contact was not imported.} other {# contacts were not imported.}}"
     },
     "customFields": {
       "title": "Custom fields",
@@ -1667,7 +1668,8 @@
       "securityDesc": "Password and signed-in sessions",
       "quickRepliesDesc": "Saved answers for the inbox",
       "inboxDesc": "How conversations behave",
-      "apiDesc": "Keys for connecting other systems"
+      "apiDesc": "Keys for connecting other systems",
+      "usageDesc": "What your plan includes and how much is used"
     },
     "members": {
       "title": "Team members",
@@ -2027,7 +2029,8 @@
       "deals": "Deals & currency",
       "inbox": "Inbox",
       "members": "Team members",
-      "api": "API keys"
+      "api": "API keys",
+      "usage": "Usage and limits"
     },
     "groups": {
       "account": "Account",
@@ -2312,7 +2315,31 @@
       "cancel": "Cancel",
       "save": "Save"
     },
-    "back": "Back to settings"
+    "back": "Back to settings",
+    "usage": {
+      "title": "Usage and limits",
+      "description": "What your plan includes and how much of it is used.",
+      "plan": "Plan: {name}",
+      "users": "Users",
+      "contacts": "Contacts",
+      "automations": "Active automations and flows",
+      "broadcasts": "Broadcast recipients",
+      "storage": "File storage",
+      "apiAccess": "API access",
+      "included": "Included",
+      "notIncluded": "Not included",
+      "ofLimit": "{used} of {limit}",
+      "usedOnly": "{used} used",
+      "unlimited": "Unlimited",
+      "thisMonth": "This month",
+      "inTotal": "In total",
+      "warning": "Almost full",
+      "full": "Limit reached",
+      "empty": "Nothing used yet. Usage appears as you add contacts and send messages.",
+      "loading": "Loading usage",
+      "loadFailed": "Could not load your usage.",
+      "retry": "Try again"
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Passwords do not match",
@@ -2617,7 +2644,8 @@
       "automations": "The plan's limit of {limit, plural, one {# active automation or flow} other {# active automations and flows}} is reached.",
       "automationsUnknown": "The plan's limit of active automations and flows is reached.",
       "broadcasts": "This send does not fit in the plan's limit of {limit, plural, one {# broadcast recipient} other {# broadcast recipients}}.",
-      "broadcastsUnknown": "This send does not fit in the plan's broadcast recipient limit."
+      "broadcastsUnknown": "This send does not fit in the plan's broadcast recipient limit.",
+      "storage": "The plan's storage limit of {limit, number} MB is reached."
     },
     "upload": {
       "notSignedIn": "Not signed in.",

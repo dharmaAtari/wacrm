@@ -3539,7 +3539,7 @@ Keep these written down in `docs/runbook.md`, because a restore does not bring t
 
 | Where | Setting |
 | --- | --- |
-| Supabase Auth | Site URL and redirect list (`https://app.yourdomain.com/**`); SMTP service; email templates in token-hash form (`docs/auth-emails.md`); "Email OTP expiration" 86,400 seconds; two-factor (TOTP) enabled; CAPTCHA if needed |
+| Supabase Auth | Site URL and redirect list (`https://app.yourdomain.com/**`); SMTP service; email templates in token-hash form (`docs/auth-emails.md`); "Email OTP expiration" 86,400 seconds; "Email OTP length" 10; two-factor (TOTP) enabled; CAPTCHA if needed |
 | Supabase project | Region Mumbai; Postgres version matching `supabase/config.toml`; database password |
 | Meta | App webhook address and verify token; subscribed fields; app secrets |
 | DNS | `app.yourdomain.com` → server; sender records (SPF, DKIM, DMARC) for the email service |

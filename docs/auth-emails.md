@@ -78,7 +78,10 @@ nothing to add:
 
 - Site URL `http://localhost:5600`, and redirect URLs for `localhost:5600`
   and `127.0.0.1:5600`. Run the app on that port (`npm run dev -- -p 5600`).
-- Emailed links stay valid for 24 hours.
+- Emailed links stay valid for 24 hours, and the emailed code has 10 digits.
+  A hosted or self-hosted project needs the same: "Email OTP length" 10
+  (self-hosted: `GOTRUE_MAILER_OTP_LENGTH=10`). The link's token is derived
+  from that code, so a short one is easier to guess while the link is alive.
 - The password-reset email uses `supabase/templates/recovery.html`, which
   is in the token-hash form described below.
 - Sent mail is not delivered; read it at `http://127.0.0.1:45324`.

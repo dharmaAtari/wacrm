@@ -84,4 +84,5 @@ These are not solved by the SaaS phases.
 | --- | --- |
 | A send to Meta has no timeout, and the broadcast delivery lease is renewed by count of sends, not by time, so a send that hangs for 30 minutes can still be sent twice | Before a second business |
 | Default grants still give `service_role` `TRUNCATE`, `REFERENCES`, `TRIGGER` and `MAINTAIN` on tables, and new tables start with privileges for `authenticated` | Before a second business |
-| The launcher in `docker-compose.supabase.yml` likely cannot mount the recovery email template (found by reading, not run); `README.md`, `docs/docker.md` and the `local-stack` skill still show the launcher | Before the local stack is next restarted |
+| The launcher in `docker-compose.supabase.yml` likely cannot mount the recovery email template (found by reading, not run); `README.md`, `docs/docker.md` and the `local-stack` skill now say to use the CLI on the host, and the launcher itself is not fixed | Later |
+| `/reset-password` does not show which account's password is being changed; it should show the account's email | Phase 3 |

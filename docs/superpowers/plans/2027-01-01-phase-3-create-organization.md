@@ -130,6 +130,7 @@ Tasks 1 to 3 need no approval.
 **Decisions:** an admin shell outside `(dashboard)` with a visible "Platform admin" label and one menu item, Organizations; no `loading.tsx` above the checks. `/admin/mfa` three states: enrol (QR code and secret, then code), enter code, already verified (offers "add a second factor" and a link to `/admin`); unverified leftover factors are removed before enrolling; adding a second factor needs `aal2`. Organizations: table (name, slug, owner email, status, plan, created), "New organization" in the command bar opens a 600px modal with the six fields; the slug is suggested from the name and editable; the button is disabled while sending; result states for created, created but email failed, and each error code. Loading, empty and error states; light, dark, phone width. Customer text is rendered as text only.
 
 - [ ] Component-logic tests for the slug suggestion, error-code-to-message mapping and the enrolment state choice. Check screens headless. Open no browser window. Commit.
+- [ ] Test changing the password with two-factor on, as `docs/runbooks/platform-admin.md` section 5 describes: open the recovery link, enter a code at `/admin/mfa`, then open `/reset-password` and save. Expected: the new password works. Also: saving at `/reset-password` before entering a code is refused. If the screens behave differently, correct the runbook.
 
 ### Task 8: `created` starts the trial
 

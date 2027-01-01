@@ -30,6 +30,9 @@ additional_redirect_urls = ["http://localhost:5600/**", "http://127.0.0.1:5600/*
 # How long an emailed link stays valid: 24 hours, so a new owner has a day to
 # use the setup email.
 otp_expiry = 86400
+# The emailed token is derived from this code, and the link lives for a day, so
+# use the longest code allowed.
+otp_length = 10
 
 # Used for both "forgot password" and the setup email of a new organization.
 [auth.email.template.recovery]

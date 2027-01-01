@@ -29,8 +29,12 @@ npm install
 ### Step 3: Start the database
 
 ```bash
-docker compose -f docker-compose.supabase.yml run --rm --build supabase
+npx --yes supabase@2.113.0 start -x "vector,logflare"
 ```
+
+Run the Supabase CLI on your own machine like this, not through the Docker
+launcher (`docker-compose.supabase.yml`): the launcher likely cannot mount the
+password email template (found by reading the code, not by running it).
 
 This starts Supabase and applies all migrations. The first run can take 15
 minutes or more. If it ends with `container is not ready: unhealthy`, run the
@@ -45,7 +49,7 @@ cp .env.example .env.local
 ### Step 5: Get the database keys
 
 ```bash
-docker compose -f docker-compose.supabase.yml run --rm supabase status
+npx --yes supabase@2.113.0 status
 ```
 
 ### Step 6: Create an encryption key
@@ -84,22 +88,24 @@ empty database.
 Start:
 
 ```bash
-docker compose -f docker-compose.supabase.yml run --rm supabase
+npx --yes supabase@2.113.0 start -x "vector,logflare"
 npm run dev -- -p 5600
 ```
 
 Stop the database (data is kept). Press Ctrl+C to stop the app.
 
 ```bash
-docker compose -f docker-compose.supabase.yml run --rm supabase stop
+npx --yes supabase@2.113.0 stop
 ```
+
+Never add `--no-backup`: it erases your data.
 
 After pulling new code:
 
 ```bash
 git pull
 npm install
-docker compose -f docker-compose.supabase.yml run --rm supabase migration up
+npx --yes supabase@2.113.0 migration up
 ```
 
 Set `NEXT_PUBLIC_APP_LOCALE` to `en`, `ko`, `pt` or `es` to choose the UI language.

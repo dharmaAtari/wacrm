@@ -136,6 +136,19 @@ app reads it from a header your proxy sets. Choose that header with
 
 ## Local Supabase with Docker only
 
+> **Start and stop with the CLI on your machine for now.** The launcher below
+> likely cannot mount the password email template (found by reading the code,
+> not by running it), so the "forgot password" and setup emails would carry no
+> usable link. With Docker and Node.js:
+>
+> ```bash
+> npx --yes supabase@2.113.0 stop
+> npx --yes supabase@2.113.0 start -x "vector,logflare"
+> ```
+>
+> `status` and `migration up` work the same way. Never add `--no-backup` to
+> `stop`: it erases your data.
+
 For development. Needs Docker; no Node.js or Supabase CLI on your machine.
 
 ```bash

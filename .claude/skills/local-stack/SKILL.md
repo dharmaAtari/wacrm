@@ -8,12 +8,17 @@ description: How to run Fgito WACRM locally - Supabase in Docker, migrations, th
 Full first-time steps are in `README.md` ("Local setup") and `docs/docker.md`.
 
 ```bash
-docker compose -f docker-compose.supabase.yml run --rm supabase               # start
-docker compose -f docker-compose.supabase.yml run --rm supabase status        # addresses and keys
-docker compose -f docker-compose.supabase.yml run --rm supabase migration up  # apply new migrations
-docker compose -f docker-compose.supabase.yml run --rm supabase stop          # stop
+npx --yes supabase@2.113.0 start -x "vector,logflare"   # start
+npx --yes supabase@2.113.0 status                       # addresses and keys
+npx --yes supabase@2.113.0 migration up                 # apply new migrations
+npx --yes supabase@2.113.0 stop                         # stop
 npm run dev
 ```
+
+- Use the CLI on the host, as above (needs Docker and Node.js). The
+  `docker compose -f docker-compose.supabase.yml` launcher likely cannot mount the recovery email
+  template (found by reading the code, not by running it), which would break the password email.
+- Never add `--no-backup` to `stop`: it erases the data.
 
 - `status` prints secret keys. Do not copy them into a file, a log or a reply.
 - A dev server may already be running. Use it; do not stop one you did not start.

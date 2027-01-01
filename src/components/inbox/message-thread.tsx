@@ -63,6 +63,7 @@ import {
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { resolveAssignmentResult } from "@/lib/inbox/assignment";
 import { fetchOlderMessagePage } from "@/lib/inbox/message-history";
+import { settleIfStillOpen } from "@/lib/inbox/late-results";
 import {
   businessReactionOn,
   withBusinessReaction,
@@ -78,6 +79,7 @@ import {
 const MESSAGE_PAGE_SIZE = 200;
 
 interface ReplyDraft {
+  conversationId: string;
   id: string;
   authorLabel: string;
   preview: string;
@@ -202,8 +204,9 @@ export function MessageThread({
     conversationId: string;
     hasOlder: boolean;
   } | null>(null);
-  const [loadingOlder, setLoadingOlder] = useState(false);
-  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [loadingOlderFor, setLoadingOlderFor] = useState<string | null>(null);
+  // Which conversation the template picker was opened for.
+  const [templatesFor, setTemplatesFor] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [profilesVersion, setProfilesVersion] = useState(0);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
@@ -258,7 +261,7 @@ export function MessageThread({
       refreshTimerRef.current = null;
     }, 700);
   }, [isRefreshing, onRefresh]);
-  const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
+  const [replyDraft, setReplyTo] = useState<ReplyDraft | null>(null);
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
   // thread. Paired with the conversation it belongs to and read
@@ -332,6 +335,19 @@ export function MessageThread({
   });
 
   const conversationId = conversation?.id;
+  // Read back through the open conversation, so a quote taken from one
+  // customer is never handed to another's composer, not even for one render.
+  const replyTo =
+    replyDraft?.conversationId === conversationId ? replyDraft : null;
+  const templateModalOpen =
+    !!conversationId && templatesFor === conversationId;
+  const loadingOlder = !!conversationId && loadingOlderFor === conversationId;
+  // Replaced on every switch. Async work keeps the one it started under and
+  // drops its result if the agent has moved on since.
+  const visitRef = useRef<object>({});
+  useLayoutEffect(() => {
+    visitRef.current = {};
+  }, [conversationId]);
   const hasUnread = (conversation?.unread_count ?? 0) > 0;
   const hasOlderMessages =
     !!olderPages && olderPages.conversationId === conversationId && olderPages.hasOlder;
@@ -398,14 +414,20 @@ export function MessageThread({
   const loadOlderMessages = useCallback(async () => {
     const oldest = messages.find((m) => !isTempMessage(m));
     if (!conversationId || !oldest || loadingOlder) return;
-    setLoadingOlder(true);
+    const visit = visitRef.current;
+    setLoadingOlderFor(conversationId);
     try {
-      const { data, error } = await fetchOlderMessagePage(
-        createClient(),
-        conversationId,
-        oldest,
-        MESSAGE_PAGE_SIZE,
+      const page = await settleIfStillOpen(
+        fetchOlderMessagePage(
+          createClient(),
+          conversationId,
+          oldest,
+          MESSAGE_PAGE_SIZE,
+        ),
+        () => visitRef.current === visit,
       );
+      if (!page.stillOpen) return;
+      const { data, error } = page.value;
       if (error) {
         console.error("Failed to fetch older messages:", error);
         toast.error(t("loadOlderFailed"));
@@ -426,7 +448,9 @@ export function MessageThread({
       }
       onOlderMessagesLoaded?.(olderPage);
     } finally {
-      setLoadingOlder(false);
+      setLoadingOlderFor((current) =>
+        current === conversationId ? null : current,
+      );
     }
   }, [conversationId, loadingOlder, messages, onOlderMessagesLoaded, t]);
 
@@ -533,10 +557,11 @@ export function MessageThread({
     };
   }, [conversationId]);
 
-  // Clear any in-progress reply draft when the active conversation changes —
-  // a quote pulled from conversation A shouldn't bleed into conversation B.
+  // Drop the reply draft and close the template picker when the active
+  // conversation changes, so coming back does not bring them back.
   useEffect(() => {
     setReplyTo(null);
+    setTemplatesFor(null);
   }, [conversationId]);
 
   // Reset the server-side unread_count to 0 whenever an unread count
@@ -765,8 +790,8 @@ export function MessageThread({
   );
 
   const handleOpenTemplates = useCallback(() => {
-    setTemplateModalOpen(true);
-  }, []);
+    setTemplatesFor(conversationId ?? null);
+  }, [conversationId]);
 
   const handleSendTemplate = useCallback(
     async (
@@ -878,13 +903,15 @@ export function MessageThread({
 
   const handleStartReply = useCallback(
     (msg: Message) => {
+      if (!conversationId) return;
       setReplyTo({
+        conversationId,
         id: msg.id,
         authorLabel: authorLabelFor(msg),
         preview: buildReplyPreview(msg, tQuote),
       });
     },
-    [authorLabelFor],
+    [authorLabelFor, conversationId],
   );
 
   // Single reaction-set primitive. emoji === "" removes; otherwise adds/swaps.
@@ -904,6 +931,7 @@ export function MessageThread({
 
       const convId = conversation.id;
       const userId = user.id;
+      const visit = visitRef.current;
       let snapshot: MessageReaction[] = [];
 
       // Functional updater — captures the freshest reactions list, never a
@@ -932,7 +960,8 @@ export function MessageThread({
       } catch (err) {
         const reason = err instanceof Error ? err.message : t("networkError");
         toast.error(t("reactionFailed", { reason }));
-        setReactions(snapshot);
+        // After a switch the list is another customer's; leave it alone.
+        if (visitRef.current === visit) setReactions(snapshot);
       }
     },
     [conversation, user?.id, t],
@@ -1283,6 +1312,7 @@ export function MessageThread({
           after a handoff. Renders nothing unless the account has
           auto-reply configured. */}
       <AiThreadBanner
+        key={conversation.id}
         conversationId={conversation.id}
         disabled={conversation.ai_autoreply_disabled ?? false}
         handoffSummary={conversation.ai_handoff_summary}
@@ -1308,8 +1338,9 @@ export function MessageThread({
       />
 
       <TemplatePicker
+        key={`templates-${conversation.id}`}
         open={templateModalOpen}
-        onOpenChange={setTemplateModalOpen}
+        onOpenChange={(open) => setTemplatesFor(open ? conversation.id : null)}
         onSelect={handleSendTemplate}
       />
 

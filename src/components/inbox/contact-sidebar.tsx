@@ -40,7 +40,15 @@ interface ContactSidebarProps {
   contact: Contact | null;
 }
 
+/**
+ * Keyed by contact: the note draft does not survive a switch, and a response
+ * that arrives late for the previous contact is discarded with its panel.
+ */
 export function ContactSidebar({ contact }: ContactSidebarProps) {
+  return <ContactPanel key={contact?.id ?? "none"} contact={contact} />;
+}
+
+function ContactPanel({ contact }: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
   const dateLocale = getDateLocale(useLocale());
   const tThread = useTranslations("Inbox.messageThread");

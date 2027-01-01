@@ -55,6 +55,7 @@ import {
 import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import type { InteractiveMessagePayload, QuickReply } from "@/types";
 import { QuickReplyPicker } from "./quick-reply-picker";
+import { settleIfStillOpen } from "@/lib/inbox/late-results";
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = "image" | "video" | "document" | "audio";
@@ -131,7 +132,15 @@ function formatDuration(seconds: number): string {
  *  Meta-accepted format means no server ffmpeg / transcode step. */
 const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 
-export function MessageComposer({
+/**
+ * Keyed by conversation, so a switch discards the draft text, staged file,
+ * AI draft, interactive builder and quick-reply picker with it.
+ */
+export function MessageComposer(props: MessageComposerProps) {
+  return <ConversationComposer key={props.conversationId} {...props} />;
+}
+
+function ConversationComposer({
   conversationId,
   sessionExpired,
   onSend,
@@ -214,11 +223,18 @@ export function MessageComposer({
     }
   }, []);
 
+  // False once the agent has left this conversation. Uploads, AI drafts and
+  // the recorder check it before touching anything.
+  const openRef = useRef(true);
+  const isOpen = useCallback(() => openRef.current, []);
+
   // Tear down any live recording + timer on unmount so a mid-record
   // navigation doesn't leak the mic, and GC a staged-but-unsent
   // attachment so it doesn't orphan in the bucket.
   useEffect(() => {
+    openRef.current = true;
     return () => {
+      openRef.current = false;
       clearTimer();
       cancelledRef.current = true;
       // stop() releases the mic stream + audio context inside opus-recorder.
@@ -276,12 +292,19 @@ export function MessageComposer({
     if (drafting) return;
     setDrafting(true);
     try {
-      const res = await fetch("/api/ai/draft", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversation_id: conversationId }),
-      });
-      const data = await res.json().catch(() => ({}));
+      const settled = await settleIfStillOpen(
+        (async () => {
+          const res = await fetch("/api/ai/draft", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ conversation_id: conversationId }),
+          });
+          return { res, data: await res.json().catch(() => ({})) };
+        })(),
+        isOpen,
+      );
+      if (!settled.stillOpen) return;
+      const { res, data } = settled.value;
       if (!res.ok) {
         if (data.code === "ai_not_configured") {
           toast.error(t("aiNotConfigured"));
@@ -311,7 +334,7 @@ export function MessageComposer({
     } finally {
       setDrafting(false);
     }
-  }, [drafting, conversationId, adjustHeight, t]);
+  }, [drafting, conversationId, isOpen, adjustHeight, t]);
 
   // ---- Interactive message + quick replies --------------------------
 
@@ -415,7 +438,13 @@ export function MessageComposer({
       }
       setBusy(true);
       try {
-        const { mediaUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, file);
+        const upload = await settleIfStillOpen(
+          uploadAccountMedia(CHAT_MEDIA_BUCKET, file),
+          isOpen,
+          ({ path }) => removeStaged(path),
+        );
+        if (!upload.stillOpen) return;
+        const { mediaUrl, path } = upload.value;
         // Replacing an existing draft? GC the previous object first.
         removeStaged(draftRef.current?.path);
         setDraft({ kind, mediaUrl, path, filename: file.name, caption: "" });
@@ -425,7 +454,7 @@ export function MessageComposer({
         setBusy(false);
       }
     },
-    [removeStaged, t],
+    [isOpen, removeStaged, t],
   );
 
   const handlePicked = useCallback(
@@ -453,7 +482,13 @@ export function MessageComposer({
       }
       setBusy(true);
       try {
-        const { mediaUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, file);
+        const upload = await settleIfStillOpen(
+          uploadAccountMedia(CHAT_MEDIA_BUCKET, file),
+          isOpen,
+          ({ path }) => removeStaged(path),
+        );
+        if (!upload.stillOpen) return;
+        const { mediaUrl, path } = upload.value;
         removeStaged(draftRef.current?.path);
         setDraft({ kind: "audio", mediaUrl, path, filename: file.name, caption: "" });
       } catch (err) {
@@ -462,7 +497,7 @@ export function MessageComposer({
         setBusy(false);
       }
     },
-    [removeStaged, t],
+    [isOpen, removeStaged, t],
   );
 
   const startRecording = useCallback(async () => {
@@ -475,6 +510,7 @@ export function MessageComposer({
       // Lazy-load the encoder (≈400 KB worker) only when the user records,
       // keeping it out of the main bundle.
       const { default: Recorder } = await import("opus-recorder");
+      if (!isOpen()) return;
       const recorder = new Recorder({
         encoderPath: OPUS_ENCODER_PATH,
         numberOfChannels: 1,
@@ -489,15 +525,22 @@ export function MessageComposer({
       };
       recorderRef.current = recorder;
       await recorder.start();
+      // Left while the microphone was opening: release it.
+      if (!isOpen()) {
+        cancelledRef.current = true;
+        void recorder.stop().catch(() => {});
+        return;
+      }
       setRecording(true);
       setRecordSeconds(0);
       timerRef.current = setInterval(() => setRecordSeconds((s) => s + 1), 1000);
     } catch {
       void recorderRef.current?.stop().catch(() => {});
       recorderRef.current = null;
+      if (!isOpen()) return;
       toast.error(t("microphoneDenied"));
     }
-  }, [inputsDisabled, busy, recording, finalizeRecording, t]);
+  }, [inputsDisabled, busy, recording, isOpen, finalizeRecording, t]);
 
   const stopRecording = useCallback(() => {
     clearTimer();
@@ -535,7 +578,9 @@ export function MessageComposer({
       filename: draft.kind === "document" ? draft.filename : undefined,
       replyToId: replyTo?.id,
     });
-    // The object is now owned by the sent message — clear without GC.
+    // The object is now owned by the sent message — clear without GC. The ref
+    // too, so a switch before the next render cannot delete sent media.
+    draftRef.current = null;
     setDraft(null);
     onClearReply?.();
   }, [draft, busy, onSendMedia, replyTo?.id, onClearReply]);
@@ -543,6 +588,7 @@ export function MessageComposer({
   // Discard GCs the staged object — it was uploaded but never sent.
   const discardDraft = useCallback(() => {
     removeStaged(draft?.path);
+    draftRef.current = null;
     setDraft(null);
   }, [draft?.path, removeStaged]);
 

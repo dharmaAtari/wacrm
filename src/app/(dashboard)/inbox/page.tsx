@@ -1,6 +1,13 @@
 "use client";
 
-import { Suspense, useState, useCallback, useEffect, useRef } from "react";
+import {
+  Suspense,
+  useState,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
@@ -24,6 +31,7 @@ import {
   mergeFetchedPage,
   prependOlderMessages,
 } from "@/lib/inbox/optimistic-messages";
+import { patchOpenConversation } from "@/lib/inbox/late-results";
 
 // Remembers the agent's show/hide choice for the desktop contact panel
 // across reloads and sessions (device-scoped, like the theme prefs).
@@ -61,6 +69,11 @@ function InboxPageInner() {
     useState<Conversation | null>(null);
   const [activeContact, setActiveContact] = useState<Contact | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  // The conversation on screen now, for callbacks that may run late.
+  const openConversationIdRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    openConversationIdRef.current = activeConversation?.id ?? null;
+  }, [activeConversation?.id]);
   const [whatsappConnected, setWhatsappConnected] = useState<boolean | null>(
     null
   );
@@ -349,11 +362,9 @@ function InboxPageInner() {
         }
 
         // Update active conversation if it changed
-        if (activeConversation && conv.id === activeConversation.id) {
-          setActiveConversation((prev) =>
-            prev ? { ...prev, ...conv } : prev
-          );
-        }
+        setActiveConversation((prev) =>
+          patchOpenConversation(prev, conv.id, conv),
+        );
       }
     },
     [activeConversation, hydrateConversation]
@@ -563,7 +574,9 @@ function InboxPageInner() {
   );
 
   const handleOlderMessagesLoaded = useCallback((older: Message[]) => {
-    setMessages((prev) => prependOlderMessages(prev, older));
+    setMessages((prev) =>
+      prependOlderMessages(prev, older, openConversationIdRef.current),
+    );
   }, []);
 
   const handleNewMessage = useCallback((msg: Message) => {
@@ -585,11 +598,11 @@ function InboxPageInner() {
       setConversations((prev) =>
         prev.map((c) => (c.id === conversationId ? { ...c, status } : c))
       );
-      if (activeConversation?.id === conversationId) {
-        setActiveConversation((prev) => (prev ? { ...prev, status } : prev));
-      }
+      setActiveConversation((prev) =>
+        patchOpenConversation(prev, conversationId, { status }),
+      );
     },
-    [activeConversation]
+    []
   );
 
   const handleAssignChange = useCallback(
@@ -601,15 +614,13 @@ function InboxPageInner() {
             : c
         )
       );
-      if (activeConversation?.id === conversationId) {
-        setActiveConversation((prev) =>
-          prev
-            ? { ...prev, assigned_agent_id: assignedAgentId ?? undefined }
-            : prev
-        );
-      }
+      setActiveConversation((prev) =>
+        patchOpenConversation(prev, conversationId, {
+          assigned_agent_id: assignedAgentId ?? undefined,
+        }),
+      );
     },
-    [activeConversation]
+    []
   );
 
   // On mobile (<lg) we show a SINGLE pane — either the list or the

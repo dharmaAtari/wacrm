@@ -170,11 +170,25 @@ describe("mergeFetchedPage", () => {
 describe("prependOlderMessages", () => {
   it("prepends unseen older rows and skips boundary duplicates", () => {
     const prev = [msg("b"), msg("c")];
-    expect(ids(prependOlderMessages(prev, [msg("a"), msg("b")]))).toEqual(["a", "b", "c"]);
+    expect(ids(prependOlderMessages(prev, [msg("a"), msg("b")], "conv-1"))).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 
   it("returns the same list when nothing is new", () => {
     const prev = [msg("a")];
-    expect(prependOlderMessages(prev, [msg("a")])).toBe(prev);
+    expect(prependOlderMessages(prev, [msg("a")], "conv-1")).toBe(prev);
+  });
+
+  it("adds nothing from a late page for another conversation", () => {
+    const prev = [msg("b", { conversation_id: "conv-2" })];
+    expect(prependOlderMessages(prev, [msg("a")], "conv-2")).toBe(prev);
+  });
+
+  it("adds nothing while the open thread is still empty or closed", () => {
+    expect(prependOlderMessages([], [msg("a")], "conv-2")).toEqual([]);
+    expect(prependOlderMessages([], [msg("a")], null)).toEqual([]);
   });
 });

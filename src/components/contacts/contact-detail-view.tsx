@@ -54,7 +54,15 @@ interface ContactDetailViewProps {
   onUpdated: () => void;
 }
 
-export function ContactDetailView({
+/**
+ * Keyed by contact: drafts and unsaved fields do not survive a switch, and a
+ * response that arrives late for the previous contact is discarded with it.
+ */
+export function ContactDetailView(props: ContactDetailViewProps) {
+  return <ContactDetail key={props.contactId ?? 'none'} {...props} />;
+}
+
+function ContactDetail({
   open,
   onOpenChange,
   contactId,

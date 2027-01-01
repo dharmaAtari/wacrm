@@ -105,8 +105,14 @@ export function mergeFetchedPage(
   return [...olderKept, ...fetched, ...newerKept, ...unmatchedTemps(temps, fetched)];
 }
 
-export function prependOlderMessages(prev: Message[], older: Message[]): Message[] {
+export function prependOlderMessages(
+  prev: Message[],
+  older: Message[],
+  openConversationId: string | null,
+): Message[] {
   const known = new Set(prev.map((m) => m.id));
-  const fresh = older.filter((m) => !known.has(m.id));
+  const fresh = older.filter(
+    (m) => m.conversation_id === openConversationId && !known.has(m.id),
+  );
   return fresh.length === 0 ? prev : [...fresh, ...prev];
 }

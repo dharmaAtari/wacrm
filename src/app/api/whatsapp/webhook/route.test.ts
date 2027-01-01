@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
     // Result the message upsert's .select() resolves to. A genuine insert
     // returns the row; a replayed delivery conflicts and returns [].
     messageUpsertResult: [{ id: 'msg-1' }] as { id: string }[],
+    accountStatus: 'active',
+    accountLoadFails: false,
     firstInboundUnclaimed: true,
     firstInboundClaims: 0,
     /** Row `lookupInternalIdByMetaId` resolves for a `context.id`. */
@@ -66,6 +68,19 @@ vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from(table: string) {
       switch (table) {
+        case 'accounts':
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: () =>
+                  Promise.resolve(
+                    h.state.accountLoadFails
+                      ? { data: null, error: { code: 'XX000' } }
+                      : { data: { status: h.state.accountStatus }, error: null },
+                  ),
+              }),
+            }),
+          }
         case 'whatsapp_config':
           return {
             select: (columns: string) => ({
@@ -390,6 +405,8 @@ async function runStatusWebhook(status: Record<string, unknown>) {
 beforeEach(() => {
   vi.clearAllMocks()
   h.state.messageUpsertResult = [{ id: 'msg-1' }]
+  h.state.accountStatus = 'active'
+  h.state.accountLoadFails = false
   h.state.firstInboundUnclaimed = true
   h.state.firstInboundClaims = 0
   h.state.replyContextParent = null
@@ -1385,5 +1402,60 @@ describe('inbound webhook: first_inbound_message fires once', () => {
     h.state.messageUpsertResult = []
     await runWebhook()
     expect(h.state.firstInboundClaims).toBe(0)
+  })
+})
+
+describe('inbound webhook: account status', () => {
+  function expectNoActions() {
+    expect(h.dispatchInboundToFlows).not.toHaveBeenCalled()
+    expect(h.resumeAwaitingReply).not.toHaveBeenCalled()
+    expect(h.runAutomationsForTrigger).not.toHaveBeenCalled()
+    expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
+    expect(h.dispatchWebhookEvent).not.toHaveBeenCalled()
+  }
+
+  it.each(['suspended', 'pending'])(
+    'stores the message of a %s account and runs nothing',
+    async (status) => {
+      h.state.accountStatus = status
+
+      await runWebhook()
+
+      expect(h.state.upsertCalls).toHaveLength(1)
+      expect(h.state.rpcCalls.map((c) => c.name)).toEqual(['bump_conversation_on_inbound'])
+      expectNoActions()
+    },
+  )
+
+  it('stores nothing for a cancelled account', async () => {
+    h.state.accountStatus = 'cancelled'
+    h.state.configRegisteredAt = null
+
+    await runWebhook()
+
+    expect(h.state.upsertCalls).toHaveLength(0)
+    expect(h.state.contactInserts).toHaveLength(0)
+    expect(h.state.contactUpdates).toHaveLength(0)
+    expect(h.state.configUpdates).toHaveLength(0)
+    expect(h.state.rpcCalls).toHaveLength(0)
+    expectNoActions()
+  })
+
+  it('applies no message status for a cancelled account', async () => {
+    h.state.accountStatus = 'cancelled'
+
+    await runStatusWebhook({ id: 'wamid.out', status: 'read', timestamp: '1700000000' })
+
+    expect(h.applyMessageStatus).not.toHaveBeenCalled()
+  })
+
+  it('stores the message and runs nothing when the status cannot be loaded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.state.accountLoadFails = true
+
+    await runWebhook()
+
+    expect(h.state.upsertCalls).toHaveLength(1)
+    expectNoActions()
   })
 })

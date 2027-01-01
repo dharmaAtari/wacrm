@@ -20,6 +20,7 @@ function makeSupabaseStub(
     configError?: { message: string };
     insertError?: { message: string; code?: string } | null;
     retrySelectResult?: SelectResult;
+    accountStatus?: Record<string, string>;
   } = {},
 ) {
   const calls: {
@@ -34,6 +35,21 @@ function makeSupabaseStub(
 
   const stub = {
     from(table: string) {
+      // Read for the status gate; kept out of `calls`, which records writes
+      // and the WABA lookup.
+      if (table === 'accounts') {
+        let id = '';
+        const chain = {
+          select: () => chain,
+          eq: (_column: string, value: string) => ((id = value), chain),
+          maybeSingle: () =>
+            Promise.resolve({
+              data: { status: opts.accountStatus?.[id] ?? 'active' },
+              error: null,
+            }),
+        };
+        return chain;
+      }
       const entry: (typeof calls)[number] = { table };
       calls.push(entry);
       if (table === 'whatsapp_config') {
@@ -631,5 +647,26 @@ describe('handleTemplateWebhookChange — unknown field', () => {
       stub,
     );
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('handleTemplateWebhookChange — cancelled account', () => {
+  it('stores nothing for it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { stub, calls } = makeSupabaseStub(undefined, {
+      accountStatus: { 'acc-1': 'cancelled' },
+    });
+
+    await handleTemplateWebhookChange(
+      {
+        field: 'message_template_status_update',
+        value: { event: 'APPROVED', message_template_id: '12345' },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
+      },
+      stub,
+    );
+
+    expect(calls.map((c) => c.table)).toEqual(['whatsapp_config']);
   });
 });

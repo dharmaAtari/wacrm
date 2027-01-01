@@ -19,6 +19,7 @@ import type {
   AssignConversationStepConfig,
 } from '@/types'
 import { supabaseAdmin } from './admin-client'
+import { loadAccountState, writableAccountIds } from '@/lib/account-state/load'
 import { addContactTagIfAbsent } from '@/lib/contacts/tag-write'
 import { MAX_TAG_CHAIN_DEPTH, getTagChainDepth } from '@/lib/contacts/tag-chain'
 import { engineSendText, engineSendTemplate, engineSendInteractive } from './meta-send'
@@ -75,6 +76,8 @@ export interface DispatchInput {
 export async function runAutomationsForTrigger(input: DispatchInput): Promise<void> {
   try {
     const db = supabaseAdmin()
+
+    if (!(await loadAccountState(db, input.accountId)).writable) return
 
     // Tenant isolation. `contactId` can be caller-supplied (the manual
     // POST /api/automations/engine entrypoint reads it straight from the
@@ -174,6 +177,16 @@ export async function resumePendingExecution(pending: {
   context: AutomationContext
 }): Promise<void> {
   const db = supabaseAdmin()
+
+  const account = await loadAccountState(db, pending.account_id)
+  if (!account.writable) {
+    // A status that cannot be loaded may be fine next run, so the wait
+    // goes back in the queue. A known one ends it: it must not fire late.
+    if (account.status === null) await releasePending(pending.id)
+    else await markPending(pending.id, 'expired')
+    return
+  }
+
   const { data: automation, error } = await db
     .from('automations')
     .select('*')
@@ -240,6 +253,7 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
   let claimedId: string | null = null
   try {
     const db = supabaseAdmin()
+    if (!(await loadAccountState(db, input.accountId)).writable) return false
     // Newest first; a park supersedes older waits, so normally there is
     // at most one. The deadline is checked here rather than trusted to
     // the cron sweep, so an expired wait is never resumed even when the
@@ -330,11 +344,24 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
  */
 export async function expireAwaitingReplies(now: Date = new Date()): Promise<number> {
   const db = supabaseAdmin()
+  const { data: due, error: dueError } = await db
+    .from('automation_pending_executions')
+    .select('account_id')
+    .eq('status', 'awaiting_reply')
+    .lte('run_at', now.toISOString())
+  if (dueError) {
+    console.error('[automations] expire awaiting replies failed:', dueError.code)
+    return 0
+  }
+  const accountIds = await writableAmong(due)
+  if (accountIds.length === 0) return 0
+
   const { data, error } = await db
     .from('automation_pending_executions')
     .update({ status: 'expired' })
     .eq('status', 'awaiting_reply')
     .lte('run_at', now.toISOString())
+    .in('account_id', accountIds)
     .select('id, log_id')
   if (error) {
     console.error('[automations] expire awaiting replies failed:', error?.code)
@@ -403,17 +430,40 @@ export async function claimPendingExecution(id: string, now: Date = new Date()):
 }
 
 export async function requeueStalledExecutions(now: Date = new Date()): Promise<number> {
-  const { data, error } = await supabaseAdmin()
+  const db = supabaseAdmin()
+  const stalledBefore = new Date(now.getTime() - STALLED_CLAIM_MS).toISOString()
+  const { data: stalled, error: stalledError } = await db
+    .from('automation_pending_executions')
+    .select('account_id')
+    .eq('status', 'running')
+    .lt('claimed_at', stalledBefore)
+  if (stalledError) {
+    console.error('[automations] requeue stalled executions failed:', stalledError.code)
+    return 0
+  }
+  const accountIds = await writableAmong(stalled)
+  if (accountIds.length === 0) return 0
+
+  const { data, error } = await db
     .from('automation_pending_executions')
     .update({ status: 'pending', claimed_at: null })
     .eq('status', 'running')
-    .lt('claimed_at', new Date(now.getTime() - STALLED_CLAIM_MS).toISOString())
+    .lt('claimed_at', stalledBefore)
+    .in('account_id', accountIds)
     .select('id')
   if (error) {
     console.error('[automations] requeue stalled executions failed:', error?.code)
     return 0
   }
   return (data ?? []).length
+}
+
+/** The accounts of these parked rows that may still act. */
+function writableAmong(rows: unknown): Promise<string[]> {
+  return writableAccountIds(
+    supabaseAdmin(),
+    ((rows ?? []) as { account_id: string }[]).map((row) => row.account_id),
+  )
 }
 
 // ------------------------------------------------------------
@@ -704,6 +754,10 @@ async function parkForWait(
   runAt: Date,
 ): Promise<{ message: string; code?: string } | null> {
   const db = supabaseAdmin()
+  // Suspended while the run was going: park nothing that could fire later.
+  if (!(await loadAccountState(db, args.automation.account_id)).writable) {
+    return { message: 'account is not writable' }
+  }
   for (let attempt = 0; attempt < 2; attempt++) {
     if (args.contactId) {
       const { data: retired, error: supErr } = await db
@@ -755,6 +809,9 @@ function waitsForReply(step: AutomationStep): boolean {
 async function parkForReply(step: AutomationStep, args: ExecuteArgs): Promise<void> {
   if (!args.contactId) throw new UserFacingError(tErr('needsContact', { step: step.step_type }))
   const db = supabaseAdmin()
+  if (!(await loadAccountState(db, args.automation.account_id)).writable) {
+    throw new UserFacingError(tErr('parkForReplyFailed'))
+  }
   const { error: supErr } = await db
     .from('automation_pending_executions')
     .update({ status: 'superseded' })
@@ -1297,9 +1354,20 @@ async function setLogError(logId: string | null, errorMessage: string) {
     .eq('id', logId)
 }
 
+/** Settles a run. One that account_transition expired meanwhile stays expired. */
 async function markPending(id: string, status: 'done' | 'failed' | 'expired') {
   await supabaseAdmin()
     .from('automation_pending_executions')
     .update({ status })
     .eq('id', id)
+    .in('status', ['pending', 'running'])
+}
+
+/** Puts a claimed run back in the queue. */
+async function releasePending(id: string) {
+  await supabaseAdmin()
+    .from('automation_pending_executions')
+    .update({ status: 'pending', claimed_at: null })
+    .eq('id', id)
+    .eq('status', 'running')
 }

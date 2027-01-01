@@ -10,6 +10,10 @@ vi.mock("@/lib/webhooks/pinned-fetch", () => ({
 const h = vi.hoisted(() => ({
   state: {
     owned: null as { id: string } | null,
+    /** Status of every account but those listed in statusByAccount. */
+    accountStatus: "active",
+    statusByAccount: {} as Record<string, string>,
+    accountLoadFails: false,
     ownedCustomField: null as { id: string } | null,
     /** Row the account-scoped `conversations` lookup resolves. */
     ownedConversation: null as { id: string } | null,
@@ -40,6 +44,7 @@ vi.mock("./admin-client", () => {
       const cell = row[k] ?? null;
       if (op === "eq") return cell === v;
       if (op === "is") return cell === v;
+      if (op === "in") return (v as unknown[]).includes(cell);
       if (op === "gte") return (cell as number | string) >= (v as number | string);
       if (op === "gt") return (cell as number | string) > (v as number | string);
       if (op === "lte") return (cell as number | string) <= (v as number | string);
@@ -57,6 +62,14 @@ vi.mock("./admin-client", () => {
   }) {
     const { table, type } = ops;
     const one = <T,>(rows: T[]) => (ops.single ? rows[0] ?? null : rows);
+    if (table === "accounts") {
+      if (state.accountLoadFails) return { data: null, error: { code: "XX000" } };
+      const ids = ops.filters.flatMap(([, , v]) => (Array.isArray(v) ? v : [v])) as string[];
+      return {
+        data: one(ids.map((id) => ({ id, status: state.statusByAccount[id] ?? state.accountStatus }))),
+        error: null,
+      };
+    }
     if (table === "automation_pending_executions") {
       if (type === "insert" && state.pendingInsertError) {
         return { data: null, error: state.pendingInsertError };
@@ -147,6 +160,7 @@ vi.mock("./admin-client", () => {
       upsert: (p: unknown) => ((ops.type = "upsert"), (ops.payload = p), b),
       eq: (k: string, v: unknown) => (ops.filters.push(["eq", k, v]), b),
       is: (k: string, v: unknown) => (ops.filters.push(["is", k, v]), b),
+      in: (k: string, v: unknown) => (ops.filters.push(["in", k, v]), b),
       gte: (k: string, v: unknown) => (ops.filters.push(["gte", k, v]), b),
       gt: (k: string, v: unknown) => (ops.filters.push(["gt", k, v]), b),
       lte: (k: string, v: unknown) => (ops.filters.push(["lte", k, v]), b),
@@ -197,6 +211,9 @@ const ACCOUNT = "acct-1";
 
 beforeEach(() => {
   h.state.owned = null;
+  h.state.accountStatus = "active";
+  h.state.statusByAccount = {};
+  h.state.accountLoadFails = false;
   h.state.ownedCustomField = null;
   h.state.ownedConversation = null;
   h.state.automations = [];
@@ -1406,5 +1423,159 @@ describe("automation_logs — what a failed step may say", () => {
     const stored = JSON.stringify(h.state.logUpdates);
     expect(stored).toContain('"status":"failed"');
     expect(stored).not.toContain("secret_table");
+  });
+});
+
+describe("account status", () => {
+  const LONG_AGO = "2026-01-01T00:00:00.000Z";
+
+  function parked(id: string, accountId: string, status: string) {
+    return { id, account_id: accountId, status, claimed_at: LONG_AGO, run_at: LONG_AGO, log_id: null };
+  }
+
+  function resume() {
+    return resumePendingExecution({
+      id: "p1",
+      automation_id: "a1",
+      account_id: ACCOUNT,
+      user_id: "u1",
+      contact_id: "c1",
+      log_id: null,
+      parent_step_id: null,
+      branch: null,
+      next_step_position: 0,
+      context: {},
+    });
+  }
+
+  beforeEach(() => {
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [updateStep()];
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("runs no automation for a suspended account", async () => {
+    h.state.accountStatus = "suspended";
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: {},
+    });
+
+    expect(h.state.logInserts).toHaveLength(0);
+    expect(h.state.updateCalls).toHaveLength(0);
+  });
+
+  it("runs no automation when the status cannot be loaded", async () => {
+    h.state.accountLoadFails = true;
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: {},
+    });
+
+    expect(h.state.logInserts).toHaveLength(0);
+  });
+
+  it("leaves a waiting reply alone for a suspended account", async () => {
+    h.state.accountStatus = "suspended";
+    h.state.pending.push({
+      ...parked("p1", ACCOUNT, "awaiting_reply"),
+      contact_id: "c1",
+      run_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+
+    const consumed = await resumeAwaitingReply({
+      accountId: ACCOUNT,
+      contactId: "c1",
+      context: { message_text: "hi" },
+    });
+
+    expect(consumed).toBe(false);
+    expect(h.state.pending[0].status).toBe("awaiting_reply");
+  });
+
+  it("does not requeue a stalled run of a suspended account", async () => {
+    h.state.statusByAccount = { "acct-2": "suspended" };
+    h.state.pending.push(parked("p1", ACCOUNT, "running"), parked("p2", "acct-2", "running"));
+
+    expect(await requeueStalledExecutions()).toBe(1);
+
+    expect(h.state.pending.map((r) => r.status)).toEqual(["pending", "running"]);
+  });
+
+  it("does not sweep the waits of a suspended account", async () => {
+    h.state.statusByAccount = { "acct-2": "suspended" };
+    h.state.pending.push(
+      parked("p1", ACCOUNT, "awaiting_reply"),
+      parked("p2", "acct-2", "awaiting_reply"),
+    );
+
+    expect(await expireAwaitingReplies()).toBe(1);
+
+    expect(h.state.pending.map((r) => r.status)).toEqual(["expired", "awaiting_reply"]);
+  });
+
+  it("expires a claimed run of a suspended account without running it", async () => {
+    h.state.accountStatus = "suspended";
+    h.state.pending.push(parked("p1", ACCOUNT, "running"));
+
+    await resume();
+
+    expect(h.state.updateCalls).toHaveLength(0);
+    expect(h.state.pending[0].status).toBe("expired");
+  });
+
+  it("releases a claimed run when the status cannot be loaded", async () => {
+    h.state.accountLoadFails = true;
+    h.state.pending.push(parked("p1", ACCOUNT, "running"));
+
+    await resume();
+
+    expect(h.state.updateCalls).toHaveLength(0);
+    expect(h.state.pending[0]).toMatchObject({ status: "pending", claimed_at: null });
+  });
+
+  it("does not overwrite a run that was expired while it ran", async () => {
+    // account_transition expired the row after the cron claimed it.
+    h.state.pending.push(parked("p1", ACCOUNT, "expired"));
+
+    await resume();
+
+    expect(h.state.pending[0].status).toBe("expired");
+  });
+
+  it("parks no new wait once the account stops being writable", async () => {
+    h.state.steps = [
+      { ...updateStep(), id: "w", step_type: "wait", step_config: { amount: 1, unit: "hours" } },
+    ];
+    // Suspended between the dispatch check and the wait step.
+    let reads = 0;
+    Object.defineProperty(h.state, "accountStatus", {
+      configurable: true,
+      get: () => (reads++ === 0 ? "active" : "suspended"),
+    });
+
+    try {
+      await runAutomationsForTrigger({
+        accountId: ACCOUNT,
+        triggerType: "new_message_received",
+        contactId: "c1",
+        context: {},
+      });
+    } finally {
+      Object.defineProperty(h.state, "accountStatus", {
+        configurable: true,
+        writable: true,
+        value: "active",
+      });
+    }
+
+    expect(h.state.pending).toHaveLength(0);
   });
 });

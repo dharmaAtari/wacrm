@@ -29,8 +29,17 @@ interface Calls {
   rpcs: { name: string; args: Record<string, unknown> }[];
 }
 
-function makeDb(rows: Row[], calls: Calls) {
-  const from = () => {
+function makeDb(rows: Row[], calls: Calls, accountStatus = 'active') {
+  const from = (table: string) => {
+    if (table === 'accounts') {
+      const account = {
+        select: () => account,
+        eq: () => account,
+        maybeSingle: () =>
+          Promise.resolve({ data: { status: accountStatus }, error: null }),
+      };
+      return account;
+    }
     let mode: 'select' | 'update' = 'select';
     let payload: Record<string, unknown> = {};
     let id: string | null = null;
@@ -126,6 +135,23 @@ describe('dispatchWebhookEvent', () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(calls.rpcs[0].name).toBe('record_webhook_failure');
+  });
+
+  it('delivers nothing for a suspended account', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const calls = emptyCalls();
+
+    await dispatchWebhookEvent(
+      makeDb([{ id: 'a', url: 'https://a.test/hook', secret: 's1' }], calls, 'suspended'),
+      'acct-1',
+      'message.received',
+      {}
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(calls.rpcs).toHaveLength(0);
+    expect(calls.updates).toHaveLength(0);
   });
 
   it('does nothing when no endpoints are subscribed', async () => {

@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   createBroadcast,
   finalizeBroadcastStatus,
+  deliverBroadcast,
   BroadcastError,
 } from './broadcast-core';
 
@@ -291,5 +292,47 @@ describe('finalizeBroadcastStatus', () => {
       'b-1',
     );
     expect(writes.update?.status).toBe('sent');
+  });
+});
+
+describe('deliverBroadcast — account status', () => {
+  it('sends nothing for a suspended account and stops the campaign', async () => {
+    const writes: { table: string; row: Record<string, unknown>; filters: unknown[][] }[] = [];
+    const db = {
+      from(table: string) {
+        const filters: unknown[][] = [];
+        const b: Record<string, unknown> = {
+          select: () => b,
+          eq: (column: string, value: unknown) => (filters.push([column, value]), b),
+          update: (row: Record<string, unknown>) => (writes.push({ table, row, filters }), b),
+          maybeSingle: () =>
+            Promise.resolve({ data: { status: 'suspended' }, error: null }),
+          then: (resolve: (r: { count: number; error: null }) => unknown) =>
+            resolve({ count: 0, error: null }),
+        };
+        return b;
+      },
+    } as unknown as SupabaseClient;
+
+    await deliverBroadcast(db, {
+      broadcastId: 'b-1',
+      accountId: 'acc-1',
+      templateName: 'promo',
+      templateLanguage: 'en_US',
+      phoneNumberId: 'pn-1',
+      accessToken: 'token',
+      templateRow: null,
+      // No recipient may reach Meta, even if the gate is missing.
+      planned: [],
+      rejected: 0,
+    });
+
+    expect(writes).toEqual([
+      {
+        table: 'broadcasts',
+        row: expect.objectContaining({ status: 'failed' }),
+        filters: [['id', 'b-1'], ['account_id', 'acc-1'], ['status', 'sending']],
+      },
+    ]);
   });
 });

@@ -28,6 +28,7 @@ import {
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
+import { loadAccountState } from '@/lib/account-state/load';
 import { UserFacingError, publicErrorText } from '@/lib/errors'
 import { getT } from '@/lib/i18n/translate'
 
@@ -271,6 +272,18 @@ export async function deliverBroadcast(
   db: SupabaseClient,
   plan: BroadcastPlan
 ): Promise<void> {
+  // Checked once, at the start: a pass already sending runs to its end.
+  // Stopping mirrors account_transition, so it can be resumed later.
+  if (!(await loadAccountState(db, plan.accountId)).writable) {
+    await db
+      .from('broadcasts')
+      .update({ status: 'failed', updated_at: new Date().toISOString() })
+      .eq('id', plan.broadcastId)
+      .eq('account_id', plan.accountId)
+      .eq('status', 'sending');
+    return;
+  }
+
   for (const recipient of plan.planned) {
     const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;

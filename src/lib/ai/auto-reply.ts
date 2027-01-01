@@ -14,6 +14,7 @@ import {
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { errorForLog } from '@/lib/errors'
+import { loadAccountState } from '@/lib/account-state/load'
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -61,6 +62,8 @@ export async function dispatchInboundToAiReply(
 
   try {
     const db = supabaseAdmin()
+
+    if (!(await loadAccountState(db, accountId)).writable) return
 
     const config = await loadAiConfig(accountId)
     if (!config || !config.autoReplyEnabled) return

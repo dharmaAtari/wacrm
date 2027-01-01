@@ -19,11 +19,13 @@ const h = vi.hoisted(() => ({
     /** Set by the flow_runs INSERT; what its .maybeSingle() returns. */
     insertedRun: null as Record<string, unknown> | null,
     rpcCalls: [] as string[],
+    accountStatus: "active",
   },
 }));
 
 vi.mock("./admin-client", () => {
   function rows(table: string): unknown[] {
+    if (table === "accounts") return [{ status: h.state.accountStatus }];
     if (table === "flow_runs") return h.state.activeRuns;
     if (table === "flows") return h.state.flows;
     if (table === "flow_nodes") return h.state.nodes;
@@ -157,6 +159,7 @@ beforeEach(() => {
   h.state.inserted = [];
   h.state.insertedRun = null;
   h.state.rpcCalls = [];
+  h.state.accountStatus = "active";
   engineSendText.mockClear();
 });
 
@@ -315,5 +318,22 @@ describe("dispatchInboundToFlows — entry triggers", () => {
     expect(result.consumed).toBe(true);
     expect(result.flow_run_id).toBe("run-1");
     expect(startedRuns()).toHaveLength(1);
+  });
+});
+
+describe("account status", () => {
+  it("starts no flow for a suspended account", async () => {
+    h.state.accountStatus = "suspended";
+    h.state.flows = [KEYWORD_FLOW];
+
+    const result = await dispatch({
+      kind: "text",
+      text: "order status",
+      meta_message_id: "m1",
+    });
+
+    expect(result).toEqual({ consumed: false, outcome: "no_match" });
+    expect(startedRuns()).toHaveLength(0);
+    expect(engineSendText).not.toHaveBeenCalled();
   });
 });

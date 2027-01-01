@@ -123,6 +123,7 @@ function run(id: string) {
 
 function setup(flowStatus: string, runOverrides: Record<string, unknown> = {}, onTimeoutHours = 24) {
   h.tables = {
+    accounts: [{ id: "acct-1", status: "active" }],
     flows: [menuFlow(flowStatus, onTimeoutHours), GREETING_FLOW],
     flow_nodes: structuredClone(NODES),
     flow_runs: [activeRun(runOverrides)],
@@ -298,6 +299,7 @@ describe("advance cap matches activation validation", () => {
     it(`runs a ${autoCount}-step chain to "${expectedStatus}" and validation agrees`, async () => {
       const nodes = chainNodes(autoCount);
       h.tables = {
+        accounts: [{ id: "acct-1", status: "active" }],
         flows: [{ ...GREETING_FLOW, entry_node_id: "n0" }],
         flow_nodes: nodes,
         flow_runs: [],

@@ -49,6 +49,14 @@ function makeQuery(table: string) {
       addFilter(column, (row) => (readColumn(row, column) ?? null) === value),
     in: (column: string, values: unknown[]) =>
       addFilter(column, (row) => values.includes(readColumn(row, column))),
+    maybeSingle: () => {
+      // Every account in these tests is active; the status gate has its own.
+      if (table === 'accounts') {
+        return Promise.resolve({ data: { status: 'active' }, error: null })
+      }
+      const matched = rows.filter((row) => filters.every((f) => f(row)))
+      return Promise.resolve({ data: matched[0] ?? null, error: null })
+    },
     then: (resolve: (result: { data: Row[]; error: null }) => unknown) => {
       const matched = rows.filter((row) => filters.every((f) => f(row)))
       if (patch) for (const row of matched) Object.assign(row, patch)

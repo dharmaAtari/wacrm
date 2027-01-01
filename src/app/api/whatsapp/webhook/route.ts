@@ -38,6 +38,7 @@ import {
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { errorForLog } from '@/lib/errors'
+import { loadAccountState } from '@/lib/account-state/load'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -307,6 +308,9 @@ async function resolveAccountForPhoneNumber(
   }
   const config = data[0]
   if (!(await isSignedByAccountApp(supabaseAdmin(), config, signer))) return null
+  // A cancelled account stores nothing.
+  const { status } = await loadAccountState(supabaseAdmin(), config.account_id)
+  if (status === 'cancelled') return null
   return config.account_id
 }
 
@@ -397,6 +401,12 @@ async function processWebhook(
       const config = configRows[0]
       if (!(await isSignedByAccountApp(supabaseAdmin(), config, signer))) continue
 
+      // A cancelled account stores nothing. Any other account that may
+      // not write, or whose status cannot be loaded, keeps its incoming
+      // messages but nothing acts on them.
+      const account = await loadAccountState(supabaseAdmin(), config.account_id)
+      if (account.status === 'cancelled') continue
+
       if (!config.registered_at) {
         await markRegisteredFromInbound(supabaseAdmin(), config.id)
       }
@@ -421,7 +431,8 @@ async function processWebhook(
           // Default ON: the column is NOT NULL DEFAULT TRUE, but a row
           // read before migration 039 lands would have it undefined,
           // and losing attachments is the failure mode worth avoiding.
-          config.mirror_inbound_media !== false
+          config.mirror_inbound_media !== false,
+          account.writable
         )
       }
     }
@@ -608,7 +619,9 @@ async function processMessage(
   accessToken: string,
   // Per-account opt-out for the inbound-media mirror (migration 039).
   // See parseMessageContent for what it turns off.
-  mirrorMedia: boolean
+  mirrorMedia: boolean,
+  // False: store only. No automation, flow, AI reply or customer webhook.
+  mayAct: boolean
 ) {
   // Phone number OR business-scoped user ID — Meta sends only the
   // latter for a sender who has adopted a WhatsApp username.
@@ -655,7 +668,7 @@ async function processMessage(
   // the reaction short-circuit below — so a conversation first opened by
   // a reaction still fires the event, and a subscriber always sees the
   // thread open before its first message.received.
-  if (convResult.created) {
+  if (convResult.created && mayAct) {
     await dispatchWebhookEvent(supabaseAdmin(), accountId, 'conversation.created', {
       conversation_id: conversation.id,
       contact_id: contactRecord.id,
@@ -821,6 +834,8 @@ async function processMessage(
   // so the broadcast's `replied_count` advances (via the aggregate
   // trigger installed in migration 003).
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
+
+  if (!mayAct) return
 
   // ============================================================
   // Flow runner dispatch.

@@ -40,6 +40,7 @@ import {
   templateStatusFromWebhookEvent,
 } from './template-status-normalize'
 import type { WebhookSigner } from './webhook-signature'
+import { loadAccountState } from '@/lib/account-state/load'
 
 const TEMPLATE_WEBHOOK_FIELDS = new Set([
   'message_template_status_update',
@@ -172,9 +173,10 @@ async function findConfigsForWaba(event: TemplateEvent): Promise<WabaConfig[]> {
 
   const signedConfigs: WabaConfig[] = []
   for (const config of data as WabaConfig[]) {
-    if (await isSignedByAccountApp(event.supabase, config, event.signer)) {
-      signedConfigs.push(config)
-    }
+    if (!(await isSignedByAccountApp(event.supabase, config, event.signer))) continue
+    // A cancelled account stores nothing.
+    const { status } = await loadAccountState(event.supabase, config.account_id)
+    if (status !== 'cancelled') signedConfigs.push(config)
   }
   return signedConfigs
 }

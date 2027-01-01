@@ -64,6 +64,7 @@ import {
 } from "./types";
 import { UserFacingError, errorForLog, publicErrorText } from "@/lib/errors";
 import { getT } from "@/lib/i18n/translate";
+import { loadAccountState } from "@/lib/account-state/load";
 
 // ============================================================
 // Pure helpers — extracted so engine.test.ts can exercise them
@@ -1003,6 +1004,9 @@ export async function dispatchInboundToFlows(
   const db = supabaseAdmin();
   let ownedRunId: string | null = null;
   try {
+    if (!(await loadAccountState(db, input.accountId)).writable) {
+      return { consumed: false, outcome: "no_match" };
+    }
     const activeRun = await loadActiveRunForContact(
       db,
       input.accountId,

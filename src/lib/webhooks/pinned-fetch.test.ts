@@ -171,6 +171,7 @@ describe('DNS rebinding after the up-front check (GHSA-4439-gv39-j8j4)', () => {
       select: () => builder,
       eq: () => builder,
       update: () => builder,
+      maybeSingle: () => Promise.resolve({ data: { status: 'active' }, error: null }),
       contains: () =>
         Promise.resolve({
           data: [{ id: 'ep1', url: `http://${REBIND_HOST}:${port}/hook`, secret: encrypt('s') }],

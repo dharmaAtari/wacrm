@@ -68,6 +68,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }))
 
+import { __resetRateLimitForTests, RATE_LIMITS } from '@/lib/rate-limit'
 import { GET } from './route'
 
 const get = (query = '') =>
@@ -85,6 +86,7 @@ const allLimits = (value: number | null) => ({
 })
 
 beforeEach(() => {
+  __resetRateLimitForTests()
   h.user = { id: 'user-1' }
   h.status = 'active'
   h.planId = 'growth'
@@ -118,6 +120,25 @@ describe('GET /api/account/usage', () => {
       storage_bytes: { used: 2097152, limit: 1024 * 1048576 },
       api_access: true,
     })
+  })
+
+  it('answers 429 over the limit and reads nothing with the service role', async () => {
+    for (let i = 0; i < RATE_LIMITS.accountUsage.limit; i++) {
+      expect((await get()).status).toBe(200)
+    }
+    h.filters = []
+    h.rpcCalls = []
+
+    const res = await get()
+
+    expect(res.status).toBe(429)
+    expect(res.headers.get('Retry-After')).toBeTruthy()
+    expect(h.filters).toEqual([])
+    expect(h.rpcCalls).toEqual([])
+
+    // One member's spending does not lock out another.
+    h.user = { id: 'user-2' }
+    expect((await get()).status).toBe(200)
   })
 
   it('reads only the session account, whatever the query string says', async () => {

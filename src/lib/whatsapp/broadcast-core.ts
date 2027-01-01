@@ -80,6 +80,8 @@ export interface BroadcastPlan {
   phoneNumberId: string;
   accessToken: string;
   templateRow: MessageTemplate | null;
+  /** The header media chosen for the campaign; else the template's is used. */
+  headerMediaUrl?: string;
   planned: PlannedRecipient[];
   /** Phones rejected up front (invalid E.164) — counted as failed. */
   rejected: number;
@@ -371,6 +373,9 @@ async function sendPlanned(
           language: plan.templateLanguage,
           template: plan.templateRow ?? undefined,
           params: recipient.params,
+          messageParams: plan.headerMediaUrl
+            ? { headerMediaUrl: plan.headerMediaUrl }
+            : undefined,
           onRequest,
         });
         sentMessageId = result.messageId;

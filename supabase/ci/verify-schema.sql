@@ -344,6 +344,12 @@ BEGIN
     RAISE EXCEPTION 'the override and feature checks are missing — migration 084 did not apply';
   END IF;
 
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_schema = 'public' AND table_name = 'broadcasts'
+                   AND column_name = 'header_media_url') THEN
+    RAISE EXCEPTION 'broadcasts.header_media_url is missing — migration 085 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

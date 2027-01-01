@@ -140,6 +140,11 @@ jobs:
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
           docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/plan-limits-checks.sql
 
+      - name: Check the saved header media of a broadcast
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/broadcast-header-checks.sql
+
       # Running 077 again must not set a suspended account back to active.
       - name: Check that the account state migration can run twice
         run: |
@@ -178,7 +183,9 @@ jobs:
               supabase/migrations/082_platform_admin_fixes.sql \
               supabase/migrations/083_start_trial_row_lock.sql \
               supabase/migrations/084_plan_limits.sql \
-              supabase/migrations/084_plan_limits.sql
+              supabase/migrations/084_plan_limits.sql \
+              supabase/migrations/085_broadcast_header_media.sql \
+              supabase/migrations/085_broadcast_header_media.sql
             cat <<'SQL'
           DO $$
           BEGIN

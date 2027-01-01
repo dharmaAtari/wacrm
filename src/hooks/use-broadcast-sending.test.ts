@@ -177,3 +177,33 @@ describe('the broadcast wizard and the plan quota', () => {
     expect(last?.values).toEqual({ delivery_lease_until: null })
   })
 })
+
+describe('the broadcast wizard and the chosen header media', () => {
+  const url = 'https://cdn.example.com/offer.jpg'
+
+  const saved = async (header_type: string | undefined, headerMediaUrl: string) => {
+    const outcome = broadcastSending().createAndSendBroadcast({
+      name: 'Launch',
+      template: { name: 'hello', language: 'en_US', header_type } as never,
+      audience: { type: 'all' },
+      variables: {},
+      headerMediaUrl,
+    })
+    await vi.runAllTimersAsync()
+    await outcome
+    const insert = h.writes.find((w) => w.table === 'broadcasts' && w.op === 'insert')
+    return (insert!.values as { header_media_url?: string }).header_media_url
+  }
+
+  it.each(['image', 'video', 'document'])('saves the chosen %s, trimmed', async (type) => {
+    expect(await saved(type, `  ${url}  `)).toBe(url)
+  })
+
+  it.each([
+    ['a text header', 'text', url],
+    ['no header', undefined, url],
+    ['nothing chosen', 'image', '   '],
+  ])('saves nothing for %s', async (_name, type, chosen) => {
+    expect(await saved(type, chosen)).toBeUndefined()
+  })
+})

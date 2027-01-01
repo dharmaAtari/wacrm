@@ -7,6 +7,7 @@ import { Loader2, Upload, Trash2, Mail, CircleAlert } from '@/components/icons';
 import { createClient } from '@/lib/supabase/client';
 import { mediaProxyUrl } from '@/lib/storage/media-ref';
 import { removeOldAvatars } from '@/lib/storage/remove-old-avatars';
+import { uploadAvatar } from '@/lib/storage/upload-avatar';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -122,18 +123,9 @@ export function ProfileForm() {
       // Upload a newly-staged image, if any.
       let uploadedPath: string | null = null;
       if (pendingAvatar) {
-        const ext =
-          pendingAvatar.name.split('.').pop()?.toLowerCase() || 'png';
-        const path = `${user.id}/avatar-${Date.now()}.${ext}`;
-        const { error: uploadError } = await supabase.storage
-          .from('avatars')
-          .upload(path, pendingAvatar, {
-            cacheControl: '3600',
-            upsert: true,
-            contentType: pendingAvatar.type,
-          });
-        if (uploadError) {
-          throw new Error(t('uploadFailed', { message: uploadError.message }));
+        const path = await uploadAvatar(supabase, user.id, pendingAvatar);
+        if (!path) {
+          throw new Error(t('uploadFailed'));
         }
         nextAvatarUrl = mediaProxyUrl('avatars', path);
         uploadedPath = path;

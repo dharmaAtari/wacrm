@@ -2061,7 +2061,7 @@
       "imageTooLargeDesc": "Maximum 2 MB.",
       "nameRequired": "Display name is required",
       "invalidEmail": "Enter a valid email address",
-      "uploadFailed": "Upload failed: {message}",
+      "uploadFailed": "The photo could not be uploaded.",
       "saveFailed": "Save failed: {message}",
       "profileSaved": "Profile saved",
       "emailChangeFailed": "Email change failed: {message}",

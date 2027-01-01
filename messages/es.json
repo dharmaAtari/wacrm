@@ -2061,7 +2061,7 @@
       "imageTooLargeDesc": "Máximo 2 MB.",
       "nameRequired": "El nombre para mostrar es obligatorio",
       "invalidEmail": "Ingresa una dirección de correo válida",
-      "uploadFailed": "Error al subir: {message}",
+      "uploadFailed": "No se pudo subir la foto.",
       "saveFailed": "Error al guardar: {message}",
       "profileSaved": "Perfil guardado",
       "emailChangeFailed": "Error al cambiar el correo: {message}",

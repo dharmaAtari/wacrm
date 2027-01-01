@@ -123,7 +123,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 
 ## Phase 5: Send gate and opt-out (M)
 
-- [ ] **5.1** Write `085_send_gate.sql` and `send-gate-checks.sql`.
+- [ ] **5.1** Write `086_send_gate.sql` and `send-gate-checks.sql`.
 - [ ] **5.2** Create `src/lib/sending/gate.ts` and `opt-out.ts` with unit tests.
 - [ ] **5.3** Move every send path through the gate: `send-message.ts`, `broadcast-core.ts`, automations and flows `meta-send.ts`, the `react` and `broadcast` routes.
 - [ ] **5.4** Handle STOP and START in the webhook, with one fixed confirmation line (decision 9).
@@ -134,7 +134,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 
 ## Phase 6: Queue, worker and broadcasts (L)
 
-- [ ] **6.1** Write `086_jobs_and_inbox.sql` and `jobs-checks.sql`. **Do not apply it yet** (see 6.9).
+- [ ] **6.1** Write `087_jobs_and_inbox.sql` and `jobs-checks.sql`. **Do not apply it yet** (see 6.9).
 - [ ] **6.2** Build `src/lib/jobs/` (claim, heartbeat, retry, time budget) with unit tests.
 - [ ] **6.3** Add `api/internal/tick/route.ts` and `scripts/ticker.mjs`; add the worker to `Dockerfile` and `docker-compose.yml`.
 - [ ] **6.4** Durable inbox: the webhook saves first, processing moves to `src/lib/inbound/`, and the platform verify token is used.
@@ -142,7 +142,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 - [ ] **6.6** Add broadcast create, resume and cancel routes; update `api/v1/broadcasts`, `broadcast-core.ts`, `broadcast-resume.ts`.
 - [ ] **6.7** Rewrite `src/hooks/use-broadcast-sending.ts` to use them, behind `features.queue_broadcasts`.
 - [ ] **6.8** Add the `/admin/system` page and the health route.
-- [ ] **6.9** Release in this order: deploy with the flag off, apply 086 **only when the new hook is live**, switch the flag on for your organization, then for others, then delete `api/whatsapp/broadcast/route.ts`.
+- [ ] **6.9** Release in this order: deploy with the flag off, apply 087 **only when the new hook is live**, switch the flag on for your organization, then for others, then delete `api/whatsapp/broadcast/route.ts`.
 - [ ] **6.10** Add the durability, broadcast, fairness and worker-crash tests (§17.4).
 
 **Exit check:** a 200-recipient broadcast finishes with every browser closed and survives a restart without a double send; no incoming message is lost when the web container is killed.
@@ -162,7 +162,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 
 ## Phase 8: Lifecycle, email and manual payment (L)
 
-- [ ] **8.1** Write `087_billing.sql` and `billing-checks.sql`.
+- [ ] **8.1** Write `088_billing.sql` and `billing-checks.sql`.
 - [ ] **8.2** Build `src/lib/email/` and the email job handler.
 - [ ] **8.3** Lifecycle, usage-reconcile and prune jobs: reminders, trial end, `past_due`, suspension after 7 days.
 - [ ] **8.4** `lib/billing/invoice.ts` with tax split and financial-year tests. *Needs:* 0.3.
@@ -176,7 +176,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 
 ## Phase 9: Export and delete (M)
 
-- [ ] **9.1** Write `088_account_deletion.sql` and create the private `exports` bucket.
+- [ ] **9.1** Write `089_account_deletion.sql` and create the private `exports` bucket.
 - [ ] **9.2** Export job, admin route and button; works for suspended and cancelled organizations.
 - [ ] **9.3** Delete job, admin route and button.
 - [ ] **9.4** Test both. *Done when:* an export holds only that organization; after deletion no row, file or login remains, but invoices, payments and audit records do.
@@ -192,7 +192,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 
 ## Phase 11: Embedded Signup, after Meta approves (L)
 
-- [ ] **11.1** Write `089_whatsapp_embedded_signup.sql`.
+- [ ] **11.1** Write `090_whatsapp_embedded_signup.sql`.
 - [ ] **11.2** `api/whatsapp/embedded-signup/complete/route.ts`, sharing a helper with the existing config route.
 - [ ] **11.3** "Connect WhatsApp" button; allow Meta's script in `next.config.ts`.
 - [ ] **11.4** Token-check job that records `token_status`.

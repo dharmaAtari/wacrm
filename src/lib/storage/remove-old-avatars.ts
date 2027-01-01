@@ -1,16 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
- * Remove a person's avatar files other than the one just uploaded. The
+ * Remove a person's avatar files other than `keepPath`, the one in use. The
  * database lets them keep ten (migration 084).
  *
- * Best-effort: the profile is already saved, so a failure here is not the
- * save's failure. What is left is removed after a later upload.
+ * Best-effort: a failure here is not the save's failure. What is left is
+ * removed at a later upload.
  */
 export async function removeOldAvatars(
   supabase: Pick<SupabaseClient, "storage">,
   userId: string,
-  keepPath: string,
+  keepPath: string | null,
 ): Promise<void> {
   try {
     const bucket = supabase.storage.from("avatars");

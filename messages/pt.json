@@ -2061,7 +2061,7 @@
       "imageTooLargeDesc": "Máximo de 2 MB.",
       "nameRequired": "O nome de exibição é obrigatório",
       "invalidEmail": "Informe um endereço de e-mail válido",
-      "uploadFailed": "Falha ao enviar a imagem: {message}",
+      "uploadFailed": "Não foi possível enviar a foto.",
       "saveFailed": "Falha ao salvar: {message}",
       "profileSaved": "Perfil salvo",
       "emailChangeFailed": "Falha ao alterar o e-mail: {message}",

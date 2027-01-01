@@ -275,11 +275,22 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
     const pending = rows?.[0] as PendingRow | undefined
     if (!pending) return false
 
+    // Always overwrite all three, so a typed reply can't inherit a
+    // stale tap id from the message that started the run.
+    const context: AutomationContext = {
+      ...(pending.context ?? {}),
+      message_text: input.context.message_text ?? '',
+      conversation_id: input.context.conversation_id,
+      interactive_reply_id: input.context.interactive_reply_id,
+    }
+
     // Claim it. Gated on the CURRENT status so two deliveries racing on
-    // the same parked run can't both resume it.
+    // the same parked run can't both resume it. If this process dies,
+    // the run is requeued: due at once, and still holding the reply.
+    const claimedAt = new Date().toISOString()
     const { data: claim } = await db
       .from('automation_pending_executions')
-      .update({ status: 'running' })
+      .update({ status: 'running', claimed_at: claimedAt, run_at: claimedAt, context })
       .eq('id', pending.id)
       .eq('status', 'awaiting_reply')
       .select('id')
@@ -311,14 +322,7 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
     await runResumed({
       automation: automation as Automation,
       contactId: pending.contact_id,
-      context: {
-        ...(pending.context ?? {}),
-        // Always overwrite all three, so a typed reply can't inherit a
-        // stale tap id from the message that started the run.
-        message_text: input.context.message_text ?? '',
-        conversation_id: input.context.conversation_id,
-        interactive_reply_id: input.context.interactive_reply_id,
-      },
+      context,
       ...resumePoint,
       logId: pending.log_id,
       triggerEvent: 'resumed_reply',
@@ -844,6 +848,14 @@ async function parkForReply(step: AutomationStep, args: ExecuteArgs): Promise<vo
   }
 }
 
+/**
+ * A failed query must fail the step, or it is logged as done. Only the
+ * code travels on: the database's message can quote the row.
+ */
+function assertStepQuery(error: { code?: string } | null): void {
+  if (error) throw Object.assign(new Error('step query failed'), { code: error.code })
+}
+
 async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string> {
   const db = supabaseAdmin()
 
@@ -961,11 +973,12 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       // ownership guard, since contact_tags carries no account_id.
       const cfg = step.step_config as TagStepConfig
       if (!args.contactId || !cfg.tag_id) throw new UserFacingError(tErr('needsContactAndTag', { step: 'remove_tag' }))
-      await db
+      const { error } = await db
         .from('contact_tags')
         .delete()
         .eq('contact_id', args.contactId)
         .eq('tag_id', cfg.tag_id)
+      assertStepQuery(error)
       return `tag ${cfg.tag_id} removed`
     }
 
@@ -977,19 +990,21 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         // Pick any member of the account. The existing implementation
         // only ever returned the automation's author; preserving that
         // shape until a real round-robin algorithm replaces it.
-        const { data: profiles } = await db
+        const { data: profiles, error } = await db
           .from('profiles')
           .select('user_id')
           .eq('account_id', args.automation.account_id)
           .limit(1)
+        assertStepQuery(error)
         agentId = profiles?.[0]?.user_id
       }
       if (!agentId) return 'no agent resolved'
-      await db
+      const { error } = await db
         .from('conversations')
         .update({ assigned_agent_id: agentId })
         .eq('account_id', args.automation.account_id)
         .eq('contact_id', args.contactId)
+      assertStepQuery(error)
       return `assigned to ${agentId}`
     }
 
@@ -1009,24 +1024,26 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         }
         // Defense in depth: the service-role client bypasses RLS, so confirm
         // the field definition belongs to this account before writing.
-        const { data: field } = await db
+        const { data: field, error: fieldErr } = await db
           .from('custom_fields')
           .select('id')
           .eq('id', customFieldId)
           .eq('account_id', args.automation.account_id)
           .maybeSingle()
+        assertStepQuery(fieldErr)
         if (!field) {
           return `field ${cfg.field} not writable from automations`
         }
         // Upsert on the table's UNIQUE(contact_id, custom_field_id) so repeated
         // runs overwrite rather than duplicate. Tenancy is enforced above and,
         // for the contact side, by the entry-point ownership guard.
-        await db
+        const { error } = await db
           .from('contact_custom_values')
           .upsert(
             { contact_id: args.contactId, custom_field_id: customFieldId, value },
             { onConflict: 'contact_id,custom_field_id' },
           )
+        assertStepQuery(error)
         return `custom field updated`
       }
 
@@ -1037,11 +1054,12 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       // Defense in depth: scope the service-role write to the account so
       // a future caller that skips the entry-point ownership guard still
       // cannot write across tenants.
-      await db
+      const { error } = await db
         .from('contacts')
         .update({ [cfg.field]: value, updated_at: new Date().toISOString() })
         .eq('id', args.contactId)
         .eq('account_id', args.automation.account_id)
+      assertStepQuery(error)
       return `${cfg.field} updated`
     }
 
@@ -1053,12 +1071,13 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       // created deals consistent with the one-currency-per-account
       // rule. Fall back to USD if the row is somehow
       // missing the value (pre-021 forks).
-      const { data: acct } = await db
+      const { data: acct, error: acctErr } = await db
         .from('accounts')
         .select('default_currency')
         .eq('id', args.automation.account_id)
         .maybeSingle()
-      await db.from('deals').insert({
+      assertStepQuery(acctErr)
+      const { error } = await db.from('deals').insert({
         // Tenancy + audit, same split as automation_logs above.
         account_id: args.automation.account_id,
         user_id: args.automation.user_id,
@@ -1070,6 +1089,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         currency: acct?.default_currency ?? 'USD',
         status: 'open',
       })
+      assertStepQuery(error)
       return 'deal created'
     }
 
@@ -1107,11 +1127,12 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
 
     case 'close_conversation': {
       if (!args.contactId) throw new UserFacingError(tErr('needsContact', { step: 'close_conversation' }))
-      await db
+      const { error } = await db
         .from('conversations')
         .update({ status: 'closed', updated_at: new Date().toISOString() })
         .eq('account_id', args.automation.account_id)
         .eq('contact_id', args.contactId)
+      assertStepQuery(error)
       return 'conversation closed'
     }
 

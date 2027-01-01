@@ -44,6 +44,8 @@ services:
   ticker:
     image: node:22-alpine
     user: node
+    # Node does not stop on SIGTERM as process 1.
+    init: true
     command: ['node', '/ticker.mjs']
     volumes:
       - ./scripts/ticker.mjs:/ticker.mjs:ro

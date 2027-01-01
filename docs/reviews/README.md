@@ -36,8 +36,8 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 
 | Verdict | Backend | Security | Screens | Total |
 | --- | --- | --- | --- | --- |
-| Fixed | 1 | 3 | 5 | 9 |
-| Fix now | 3 | 0 | 2 | 5 |
+| Fixed | 3 | 3 | 5 | 11 |
+| Fix now | 1 | 0 | 2 | 3 |
 | Later | 14 | 2 | 8 | 24 |
 | Accept | 0 | 0 | 0 | 0 |
 
@@ -45,13 +45,13 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 
 | ID | Finding | Verdict | Reason |
 | --- | --- | --- | --- |
-| M1 | A run resumed by a reply can stay "running" for good after a crash | Fix now | The claim still does not set `claimed_at`; a very small change |
+| M1 | A run resumed by a reply can stay "running" for good after a crash | Fixed (phase R, task 8) | The claim sets `claimed_at` and keeps the reply. Not tried against a database |
 | M2 | A crash part way through a resumed run sends its messages again | Later (phase 6) | Needs progress saved per step, which belongs with the worker |
 | M3 | A delivery status can be missed for bot, flow and AI messages | Later (phase 5) | Apply parked statuses when these senders move to the send gate |
 | M4 | A retried public API send can create a duplicate | Later (phase 6) | Needs an idempotency key and intent recorded before sending |
 | M5 | Public API broadcasts look up contacts one at a time inside the request | Later (phase 6) | The create route is rewritten there |
 | M6 | Broadcasts do not slow down for Meta's rate limit, and recipient writes are unchecked | Later (phase 6) | Server-side sending replaces both loops |
-| M7 | Some automation steps report success when the database write failed | Fix now | A deal or an update can be lost with no trace |
+| M7 | Some automation steps report success when the database write failed | Fixed (phase R, task 8) | The step and the run log show "failed" and later steps do not run |
 | M8 | "Round robin" always picks the same person | Later (no phase yet) | Wrong behaviour but nothing is lost; choose one person in the meantime |
 | M9 | Business hours can be evaluated in UTC | Later (no phase yet) | **Partly fixed** (8842308, 184700e): new template and builder conditions store a zone. A condition stored without one, or sent to the API without one, still runs in UTC. The owner decides |
 | M10 | One message automation turns AI reply off for the whole account | Later (phase 5) | Settle which automatic sender wins when the send paths are reworked |
@@ -109,7 +109,6 @@ Until phase 6, a broadcast can still stop part way or send a message twice.
 
 | Finding | When |
 | --- | --- |
-| Small points from the ticker review: Korean wording on the deal form, stricter checks on the ticker's address, `init` in Compose, a route test for the automations cron | Right after this triage |
 | A few screens and toasts can still show raw database error text (broadcast list and wizard, paged lookups) | Next change to those screens |
 | A stored media upload kept because its send may still arrive is never cleaned up | Later |
 | The send-failure toast does not name the customer | Later |

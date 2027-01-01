@@ -50,6 +50,14 @@ export function startTicker({
   }
 }
 
+// Hosts reached without leaving the machine or the Compose network.
+const LOCAL_HOSTS = ['app', 'localhost', '127.0.0.1']
+
+export function plainHttpWarning(url) {
+  if (url.protocol !== 'http:' || LOCAL_HOSTS.includes(url.hostname)) return null
+  return 'warning: CRON_BASE_URL is plain http, so the secret travels unencrypted'
+}
+
 function refuse(reason) {
   console.error(`ticker: ${reason}`)
   process.exit(1)
@@ -65,6 +73,11 @@ function main() {
   if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password) {
     refuse('CRON_BASE_URL must be an http or https address without a user name')
   }
+  // The route paths are added to the host, so a path here would be lost.
+  if (url.pathname !== '/') refuse('CRON_BASE_URL must not have a path')
+
+  const warning = plainHttpWarning(url)
+  if (warning) console.error(`ticker: ${warning}`)
 
   startTicker({ baseUrl, secret })
 }

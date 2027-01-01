@@ -146,6 +146,9 @@ Automation Wait steps and flow timeouts only move when
 - It calls `http://app:3000`. To call another address, set
   `CRON_BASE_URL`. Use `https` for anything outside the Compose network,
   because the secret travels in a header. Redirects are not followed.
+- `CRON_BASE_URL` is a host and port only; one with a path is refused.
+  The ticker warns at start about plain `http` to any host other than
+  `app`, `localhost` or `127.0.0.1`.
 - Run one ticker per deployment.
 
 Without Compose, run `node scripts/ticker.mjs` with those two variables,

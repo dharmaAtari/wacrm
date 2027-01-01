@@ -34,6 +34,8 @@ const h = vi.hoisted(() => ({
     pendingUpdateError: null as { message: string } | null,
     pendingInsertError: null as { message: string } | null,
     pendingInsertErrorsOnce: [] as { message: string; code?: string }[],
+    /** Fails every query of one kind: "<table>:<type>" or "<table>:<columns>". */
+    failOn: null as string | null,
   },
 }));
 
@@ -64,8 +66,12 @@ vi.mock("./admin-client", () => {
     payload?: unknown;
     filters: Filter[];
     single: boolean;
+    columns?: string;
   }) {
     const { table, type } = ops;
+    if (state.failOn === `${table}:${type}` || state.failOn === `${table}:${ops.columns}`) {
+      return { data: null, error: { code: "XX001", message: "secret row text" } };
+    }
     const one = <T,>(rows: T[]) => (ops.single ? rows[0] ?? null : rows);
     if (table === "accounts") {
       if (state.accountLoadFails) return { data: null, error: { code: "XX000" } };
@@ -156,9 +162,10 @@ vi.mock("./admin-client", () => {
       payload: undefined as unknown,
       filters: [] as [string, string, unknown][],
       single: false,
+      columns: undefined as string | undefined,
     };
     const b: Record<string, unknown> = {
-      select: () => b,
+      select: (c?: string) => ((ops.columns = c), b),
       insert: (p: unknown) => ((ops.type = "insert"), (ops.payload = p), b),
       update: (p: unknown) => ((ops.type = "update"), (ops.payload = p), b),
       delete: () => ((ops.type = "delete"), b),
@@ -242,6 +249,7 @@ beforeEach(() => {
   h.state.pendingUpdateError = null;
   h.state.pendingInsertError = null;
   h.state.pendingInsertErrorsOnce = [];
+  h.state.failOn = null;
   vi.clearAllMocks();
 });
 
@@ -1342,11 +1350,36 @@ describe("wait_for_reply", () => {
       expect(h.state.pending[0]).toMatchObject({ status: "pending", claimed_at: null });
     });
 
-    it("never requeues a reply run claimed by the webhook", async () => {
+    it("never requeues a running run with no claim time", async () => {
       h.state.pending.push({ id: "r1", status: "running", claimed_at: null });
 
       expect(await requeueStalledExecutions(new Date(Date.now() + 2 * STALLED_CLAIM_MS))).toBe(0);
       expect(h.state.pending[0].status).toBe("running");
+    });
+
+    it("stores claimed_at and the reply when a reply claims a run, so a crash requeues it", async () => {
+      h.state.steps = userMenu();
+      await trigger("Hii");
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(Date.now() + 60_000));
+      try {
+        const now = new Date().toISOString();
+
+        await reply("Website", "web");
+
+        // What a process that died just after the claim would leave behind.
+        expect(h.state.pending[0]).toMatchObject({
+          claimed_at: now,
+          run_at: now,
+          context: { message_text: "Website", interactive_reply_id: "web" },
+        });
+        h.state.pending[0].status = "running";
+        const late = new Date(Date.now() + STALLED_CLAIM_MS + 1000);
+        expect(await requeueStalledExecutions(late)).toBe(1);
+        expect(h.state.pending[0]).toMatchObject({ status: "pending", claimed_at: null });
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
@@ -1635,5 +1668,42 @@ describe("account status", () => {
     }
 
     expect(h.state.pending).toHaveLength(0);
+  });
+});
+
+describe("a step whose database write fails", () => {
+  const cases: [string, string, Record<string, unknown>, string][] = [
+    ["remove_tag", "remove_tag", { tag_id: "t1" }, "contact_tags:delete"],
+    ["assign_conversation", "assign_conversation", { mode: "specific", agent_id: "u2" }, "conversations:update"],
+    ["assign_conversation agent lookup", "assign_conversation", { mode: "round_robin" }, "profiles:select"],
+    ["update_contact_field", "update_contact_field", { field: "name", value: "x" }, "contacts:update"],
+    ["custom field lookup", "update_contact_field", { field: "custom:f1", value: "x" }, "custom_fields:select"],
+    ["custom field value", "update_contact_field", { field: "custom:f1", value: "x" }, "contact_custom_values:upsert"],
+    ["create_deal", "create_deal", { pipeline_id: "p", stage_id: "s", title: "t" }, "deals:insert"],
+    ["create_deal currency lookup", "create_deal", { pipeline_id: "p", stage_id: "s", title: "t" }, "accounts:default_currency"],
+    ["close_conversation", "close_conversation", {}, "conversations:update"],
+  ];
+
+  it.each(cases)("%s is recorded as failed, without the database text", async (_name, type, config, failOn) => {
+    h.state.owned = { id: "c1" };
+    h.state.ownedCustomField = { id: "f1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [{ ...updateStep(), step_type: type, step_config: config }];
+    h.state.failOn = failOn;
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: {},
+    });
+
+    const last = h.state.logUpdates.at(-1)!;
+    expect(last).toMatchObject({
+      status: "failed",
+      error_message: en.Validation.automations.stepFailed,
+    });
+    expect(last.steps_executed).toMatchObject([{ status: "failed" }]);
+    expect(JSON.stringify(h.state.logUpdates)).not.toContain("secret row text");
   });
 });

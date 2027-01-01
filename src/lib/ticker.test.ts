@@ -1,9 +1,9 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { startTicker } from '../../scripts/ticker.mjs'
+import { plainHttpWarning, startTicker } from '../../scripts/ticker.mjs'
 
 const SECRET = 'ticker-test-secret'
 const PATHS = ['/api/automations/cron', '/api/flows/cron']
@@ -56,6 +56,47 @@ describe('ticker start', () => {
       expect(result.stdout + result.stderr).not.toContain(SECRET)
     },
   )
+})
+
+describe('ticker base URL', () => {
+  it.each(['http://app:3000/crm', 'https://crm.example.com/api/'])(
+    'refuses %s, which has a path',
+    (url) => {
+      const result = run({ AUTOMATION_CRON_SECRET: SECRET, CRON_BASE_URL: url })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('CRON_BASE_URL')
+      expect(result.stdout + result.stderr).not.toContain(url)
+    },
+  )
+
+  it.each([
+    'http://app:3000',
+    'http://localhost:3000/',
+    'http://127.0.0.1:3000',
+    'https://crm.example.com',
+  ])('does not warn for %s', (url) => {
+    expect(plainHttpWarning(new URL(url))).toBeNull()
+  })
+
+  it('warns at start for plain http to another host, and keeps running', async () => {
+    const url = 'http://127.0.0.2:1'
+    const child = spawn(process.execPath, ['scripts/ticker.mjs'], {
+      env: {
+        PATH: process.env.PATH ?? '',
+        AUTOMATION_CRON_SECRET: SECRET,
+        CRON_BASE_URL: url,
+      } as unknown as NodeJS.ProcessEnv,
+    })
+    let output = ''
+    child.stderr.on('data', (chunk) => (output += chunk))
+    try {
+      await vi.waitFor(() => expect(output).toContain('plain http'), { timeout: 15_000 })
+      expect(child.exitCode).toBeNull()
+      expect(output).not.toContain(SECRET)
+    } finally {
+      child.kill()
+    }
+  }, 20_000)
 })
 
 describe('ticker calls', () => {

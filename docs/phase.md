@@ -12,23 +12,23 @@ This file turns [SAAS_ARCHITECTURE.md](SAAS_ARCHITECTURE.md) section 18 into tas
 
 ## Overview
 
-| Phase | What you get | Size | Needs | Milestone |
-| --- | --- | --- | --- | --- |
-| R | Fix the review findings | M | – | |
-| 0 | Domain, Meta verification, legal and tax answers | runs alongside | – | |
-| 1 | Safety baseline and CI | M | – | |
-| 2 | Account states and the write gate | L | 1 | |
-| 3 | Your admin dashboard, creating organizations | L | 2 | You can create a customer |
-| 4 | Plan limits | M | 3 | |
-| 5 | Send gate and opt-out | M | 2 | |
-| 6 | Queue, worker, server-side broadcasts | L | 4, 5 | |
-| 7 | Production server, backups, releases | M | 6 | |
-| 8 | Trials, email, manual payment, invoices | L | 7 | **Pilot: 3 to 5 businesses** |
-| 9 | Export and delete | M | 8 | |
-| 10 | Razorpay | L | 8 | Customers pay by themselves |
-| 11 | Embedded Signup | L | Meta approval | Customers connect by themselves |
-| 12 | Scale | L | real load | |
-| D | New interface design (separate track) | – | your approval | |
+| Phase | What you get | Size | Needs | Milestone | Status (2 Jan 2027) | Claude build time (rough) |
+| --- | --- | --- | --- | --- | --- | --- |
+| R | Fix the review findings | M | – | | Not started | 2–3 h |
+| 0 | Domain, Meta verification, legal and tax answers | runs alongside | – | | Not started (yours) | – |
+| 1 | Safety baseline and CI | M | – | | Done, except 1.3 and first CI run | under 1 h |
+| 2 | Account states and the write gate | L | 1 | | Done, except your account review | – |
+| 3 | Your admin dashboard, creating organizations | L | 2 | You can create a customer | Screens built; 3.9 tests left | about 1 h |
+| 4 | Plan limits | M | 3 | | Building | 2–3 h |
+| 5 | Send gate and opt-out | M | 2 | | Not started | 2–3 h |
+| 6 | Queue, worker, server-side broadcasts | L | 4, 5 | | Not started | 5–7 h |
+| 7 | Production server, backups, releases | M | 6 | | Not started | 2–3 h |
+| 8 | Trials, email, manual payment, invoices | L | 7 | **Pilot: 3 to 5 businesses** | Not started | 4–6 h |
+| 9 | Export and delete | M | 8 | | Not started | 2–3 h |
+| 10 | Razorpay | L | 8 | Customers pay by themselves | Not started | 3–5 h |
+| 11 | Embedded Signup | L | Meta approval | Customers connect by themselves | Not started | 3–4 h |
+| 12 | Scale | L | real load | | Later | depends on use |
+| D | New interface design (separate track) | – | your approval | | Partly done | 3–5 h |
 
 ---
 

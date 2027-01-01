@@ -9,6 +9,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { planLimitMessage, planLimitRefusal } from '@/lib/account-state/limits';
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
@@ -36,10 +37,13 @@ export interface ApiContact {
 /** Thrown by the helpers below; routes map `.status`/`.message`. */
 export class ContactError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  /** The wire code, for a refusal with its own one (a plan limit). */
+  readonly code?: string;
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.name = 'ContactError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -143,6 +147,7 @@ export async function findOrCreateContact(
       name: input.name ?? sanitized,
       email: input.email ?? null,
       company: input.company ?? null,
+      created_via: 'api',
     })
     .select('id')
     .single();
@@ -153,6 +158,10 @@ export async function findOrCreateContact(
     if (isUniqueViolation(error)) {
       const raced = await findExistingContact(db, accountId, sanitized);
       if (raced) return { id: raced.id, created: false };
+    }
+    const refusal = await planLimitRefusal(db, accountId, error);
+    if (refusal) {
+      throw new ContactError(planLimitMessage(refusal), 402, refusal.code);
     }
     console.error('[api/v1/contacts] create error:', error?.code);
     throw new ContactError('Failed to create contact', 500);

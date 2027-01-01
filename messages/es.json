@@ -2608,6 +2608,14 @@
     }
   },
   "LibErrors": {
+    "planLimit": {
+      "contacts": "Se alcanzó el límite del plan de {limit, plural, one {# contacto} other {# contactos}}.",
+      "contactsUnknown": "Se alcanzó el límite de contactos del plan.",
+      "users": "Se alcanzó el límite del plan de {limit, plural, one {# usuario} other {# usuarios}}. Las invitaciones abiertas cuentan como usuarios.",
+      "usersUnknown": "Se alcanzó el límite de usuarios del plan.",
+      "automations": "Se alcanzó el límite del plan de {limit, plural, one {# automatización o flujo activo} other {# automatizaciones y flujos activos}}.",
+      "automationsUnknown": "Se alcanzó el límite de automatizaciones y flujos activos del plan."
+    },
     "upload": {
       "notSignedIn": "No has iniciado sesión.",
       "accountUnresolved": "No se pudo identificar tu cuenta."

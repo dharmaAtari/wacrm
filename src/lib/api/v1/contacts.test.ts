@@ -14,6 +14,11 @@ vi.mock('@/lib/contacts/tag-events', () => ({
 }));
 
 import {
+  fakeLimitDb,
+  limitError,
+  otherCheckError,
+} from '@/lib/account-state/limit-db.test-helper';
+import {
   serializeContact,
   findOrCreateContact,
   setContactTags,
@@ -116,6 +121,49 @@ describe('findOrCreateContact', () => {
         findOrCreateContact(noopDb, 'acc', 'user', { phone })
       ).rejects.toMatchObject({ status: 400 });
     }
+  });
+});
+
+describe('findOrCreateContact at the plan limit', () => {
+  const inserted: Record<string, unknown>[] = [];
+  function db(error: unknown) {
+    inserted.length = 0;
+    const limits = fakeLimitDb({ limit: 10, contacts: 10 });
+    return {
+      rpc: limits.rpc,
+      from: (table: string) =>
+        table === 'contacts'
+          ? {
+              select: () => ({
+                eq: () => ({ in: async () => ({ data: [], error: null }) }),
+              }),
+              insert: (row: Record<string, unknown>) => {
+                inserted.push(row);
+                return {
+                  select: () => ({
+                    single: async () => ({ data: null, error }),
+                  }),
+                };
+              },
+            }
+          : limits.from(table),
+    } as unknown as SupabaseClient;
+  }
+  const create = (error: unknown) =>
+    findOrCreateContact(db(error), 'acc', 'user', { phone: '+14155550123' });
+
+  it('throws a 402 ContactError with the plan code', async () => {
+    await expect(create(limitError('plan_limit_contacts'))).rejects.toMatchObject({
+      status: 402,
+      code: 'plan_limit_contacts',
+      message: expect.stringContaining('10'),
+    });
+    expect(inserted[0].created_via).toBe('api');
+  });
+
+  it('stays a 500 for an unrelated check violation', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(create(otherCheckError)).rejects.toMatchObject({ status: 500 });
   });
 });
 

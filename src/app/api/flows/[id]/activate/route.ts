@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { planLimitRefusal, planLimitResponse } from '@/lib/account-state/limits'
 import { createClient } from '@/lib/supabase/server'
 import { requireWritable, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
@@ -119,6 +120,8 @@ export async function POST(
     .select()
     .maybeSingle()
   if (error) {
+    const refusal = await planLimitRefusal(admin, accountId, error)
+    if (refusal) return planLimitResponse(refusal)
     console.error('[POST /api/flows/:id/activate]', error.message)
     return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
   }

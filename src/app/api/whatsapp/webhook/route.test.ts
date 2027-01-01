@@ -43,6 +43,8 @@ const h = vi.hoisted(() => ({
     contactByWaUserId: null as Record<string, unknown> | null,
     /** Rows inserted into `contacts`. */
     contactInserts: [] as Record<string, unknown>[],
+    /** The account is at its contact limit (migration 084). */
+    contactsFull: false,
     /** Patches applied to an existing `contacts` row. */
     contactUpdates: [] as Record<string, unknown>[],
     whatsappConfigLookups: [] as { columns: string; value: unknown }[],
@@ -216,10 +218,15 @@ vi.mock('@supabase/supabase-js', () => ({
               return {
                 select: () => ({
                   single: () =>
-                    Promise.resolve({
-                      data: { id: 'contact-new', ...row },
-                      error: null,
-                    }),
+                    Promise.resolve(
+                      // Only a contact created by an incoming message gets in.
+                      h.state.contactsFull && row.created_via !== 'inbound'
+                        ? {
+                            data: null,
+                            error: { code: '23514', message: 'plan_limit_contacts' },
+                          }
+                        : { data: { id: 'contact-new', ...row }, error: null },
+                    ),
                 }),
               }
             },
@@ -421,6 +428,7 @@ beforeEach(() => {
   h.state.storageUploadError = null
   h.state.contactByWaUserId = null
   h.state.contactInserts = []
+  h.state.contactsFull = false
   h.state.contactUpdates = []
   h.state.whatsappConfigLookups = []
   h.state.configRegisteredAt = '2026-01-01T00:00:00.000Z'
@@ -1457,5 +1465,18 @@ describe('inbound webhook: account status', () => {
 
     expect(h.state.upsertCalls).toHaveLength(1)
     expectNoActions()
+  })
+})
+
+describe('inbound webhook: contact limit', () => {
+  it('stores a message from a new number when the account has no room for contacts', async () => {
+    h.state.contactsFull = true
+    mockFindExistingContact.mockResolvedValue(null)
+
+    await runWebhook()
+
+    expect(h.state.contactInserts).toHaveLength(1)
+    expect(h.state.contactInserts[0]).toMatchObject({ created_via: 'inbound' })
+    expect(h.state.upsertCalls).toHaveLength(1)
   })
 })

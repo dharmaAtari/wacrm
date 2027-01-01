@@ -39,6 +39,10 @@ const APPROVED: Record<string, string> = {
   'lib/admin/platform.ts':
     'Platform admin, across accounts on purpose: the caller passed requirePlatformAdmin; reads platform tables and head counts only (decision 0004).',
 
+  'app/api/account/invitations/route.ts':
+    'Reads the seat limit and counts members and open invitations of the session account, after requireWritable(\'admin\').',
+  'app/api/invitations/[token]/redeem/route.ts':
+    'Only after the database refuses a seat: reads the limit and member count of the account whose invitation matches the caller\'s token hash.',
   'app/api/account/api-keys/route.ts':
     'Only inserts a key, with account and creator from the session, after requireWritable(\'admin\').',
   'app/api/ai/config/route.ts': SESSION,

@@ -20,6 +20,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { planLimitMessage, planLimitRefusal } from '@/lib/account-state/limits';
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import { SendMessageError } from '@/lib/whatsapp/send-message';
@@ -103,6 +104,7 @@ export async function resolveConversationByPhone(
         user_id: ownerUserId,
         phone: sanitized,
         name: name || sanitized,
+        created_via: 'api',
       })
       .select('id')
       .single();
@@ -122,6 +124,10 @@ export async function resolveConversationByPhone(
           );
         }
       } else {
+        const refusal = await planLimitRefusal(db, accountId, createErr);
+        if (refusal) {
+          throw new SendMessageError(refusal.code, planLimitMessage(refusal), 402);
+        }
         console.error(
           '[resolve-conversation] contact create error:',
           createErr?.code

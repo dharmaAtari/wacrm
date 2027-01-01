@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import {
+  fakeLimitDb,
+  limitError,
+  otherCheckError,
+} from '@/lib/account-state/limit-db.test-helper';
 import { resolveConversationByPhone } from './resolve-conversation';
 import { SendMessageError } from './send-message';
 
@@ -264,5 +269,52 @@ describe('resolveConversationByPhone', () => {
       contactCreated: false,
       conversationCreated: false,
     });
+  });
+});
+
+describe('resolveConversationByPhone at the contact limit', () => {
+  function db(error: { code: string }) {
+    const inserted: Record<string, unknown>[] = [];
+    const scripted = makeDb({
+      config: { user_id: 'owner-1' },
+      insertContactError: error,
+    });
+    const limits = fakeLimitDb({ limit: 10, contacts: 10 });
+    return {
+      inserted,
+      client: {
+        rpc: limits.rpc,
+        from: (table: string) => {
+          if (table === 'account_usage') return limits.from(table);
+          const builder = scripted.from(table) as unknown as {
+            insert: (row: Record<string, unknown>) => unknown;
+          };
+          if (table !== 'contacts') return builder;
+          const insert = builder.insert;
+          return {
+            ...builder,
+            insert: (row: Record<string, unknown>) => {
+              inserted.push(row);
+              return insert(row);
+            },
+          };
+        },
+      } as unknown as SupabaseClient,
+    };
+  }
+
+  it('fails with 402 plan_limit_contacts', async () => {
+    const { client, inserted } = db(limitError('plan_limit_contacts'));
+    await expect(
+      resolveConversationByPhone(client, 'acct', '+14155550199')
+    ).rejects.toMatchObject({ code: 'plan_limit_contacts', status: 402 });
+    expect(inserted[0].created_via).toBe('api');
+  });
+
+  it('stays a 500 for an unrelated check violation', async () => {
+    const { client } = db(otherCheckError);
+    await expect(
+      resolveConversationByPhone(client, 'acct', '+14155550199')
+    ).rejects.toMatchObject({ code: 'db_error', status: 500 });
   });
 });

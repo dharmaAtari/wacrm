@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { planLimitRefusal, planLimitResponse } from '@/lib/account-state/limits'
 import { requireWritable, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { getTemplate } from '@/lib/automations/templates'
@@ -143,6 +144,8 @@ export async function POST(request: Request) {
     .single()
 
   if (insertErr || !automation) {
+    const refusal = await planLimitRefusal(admin, accountId, insertErr)
+    if (refusal) return planLimitResponse(refusal)
     console.error('[POST /api/automations] insert failed:', insertErr?.message)
     return NextResponse.json(
       { error: t('common.insertFailed') },

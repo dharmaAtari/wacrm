@@ -1388,6 +1388,9 @@ async function findOrCreateContact(
       wa_user_id: identity.waUserId,
       wa_parent_user_id: identity.waParentUserId,
       wa_username: identity.waUsername,
+      // A person who messages the business is never refused by the
+      // contact limit; only the server may claim this (migration 084).
+      created_via: 'inbound',
     })
     .select()
     .single()

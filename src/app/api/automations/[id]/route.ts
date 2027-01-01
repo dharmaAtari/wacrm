@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { planLimitRefusal, planLimitResponse } from '@/lib/account-state/limits'
 import { getCurrentAccount, requireWritable, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import {
@@ -161,6 +162,8 @@ export async function PATCH(
       .eq('id', id)
       .eq('account_id', accountId)
     if (updErr) {
+      const refusal = await planLimitRefusal(admin, accountId, updErr)
+      if (refusal) return planLimitResponse(refusal)
       console.error('[PATCH /api/automations/:id]', updErr.message)
       return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 })
     }

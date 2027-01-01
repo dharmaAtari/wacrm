@@ -2608,6 +2608,14 @@
     }
   },
   "LibErrors": {
+    "planLimit": {
+      "contacts": "요금제의 연락처 한도({limit, plural, other {#개}})에 도달했습니다.",
+      "contactsUnknown": "요금제의 연락처 한도에 도달했습니다.",
+      "users": "요금제의 사용자 한도({limit, plural, other {#명}})에 도달했습니다. 대기 중인 초대도 사용자 수에 포함됩니다.",
+      "usersUnknown": "요금제의 사용자 한도에 도달했습니다.",
+      "automations": "요금제의 활성 자동화 및 플로우 한도({limit, plural, other {#개}})에 도달했습니다.",
+      "automationsUnknown": "요금제의 활성 자동화 및 플로우 한도에 도달했습니다."
+    },
     "upload": {
       "notSignedIn": "로그인되어 있지 않습니다.",
       "accountUnresolved": "계정을 확인할 수 없습니다."

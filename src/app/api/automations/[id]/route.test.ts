@@ -35,6 +35,9 @@ const h = vi.hoisted(() => ({
     foreignStepId: false,
     /** Writes the fake DB accepted, by table + operation. */
     writes: [] as { table: string; op: string; filters: [string, unknown][] }[],
+    /** Error the next update resolves with, and the plan reads behind it. */
+    updateError: null as unknown,
+    limits: null as unknown,
   },
 }))
 
@@ -113,7 +116,10 @@ function chain(table: string, op: string) {
     }),
     select: () => api,
     order: () => api,
-    then(resolve: (v: { data: unknown; error: null }) => unknown) {
+    then(resolve: (v: { data: unknown; error: unknown }) => unknown) {
+      if (op === 'update' && h.state.updateError) {
+        return Promise.resolve({ data: null, error: h.state.updateError }).then(resolve)
+      }
       // Terminal `await` on an update/delete with no .select().
       if (op !== 'select' && matches()) {
         h.state.writes.push({ table, op, filters: [...filters] })
@@ -127,8 +133,13 @@ function chain(table: string, op: string) {
 
 vi.mock('@/lib/automations/admin-client', () => ({
   supabaseAdmin: () => ({
+    rpc: (h.state.limits as { rpc?: unknown } | null)?.rpc,
     from: (table: string) => ({
-      select: () => chain(table, 'select'),
+      // A count or a usage read belongs to the plan refusal.
+      select: (columns?: string, options?: { head?: boolean }) =>
+        options?.head
+          ? (h.state.limits as ReturnType<typeof fakeLimitDb>).from(table)
+          : chain(table, 'select'),
       update: () => chain(table, 'update'),
       delete: () => chain(table, 'delete'),
       insert: (row: Record<string, unknown>) => {
@@ -150,6 +161,11 @@ vi.mock('@/lib/automations/admin-client', () => ({
   }),
 }))
 
+import {
+  fakeLimitDb,
+  limitError,
+  otherCheckError,
+} from '@/lib/account-state/limit-db.test-helper'
 import { GET, PATCH, DELETE } from './route'
 import { POST as DUPLICATE } from './duplicate/route'
 
@@ -159,6 +175,7 @@ beforeEach(() => {
   h.state.writes = []
   h.state.callerAccountId = 'acc-new'
   h.state.foreignStepId = false
+  h.state.updateError = null
 })
 
 describe('automations/[id] tenancy (GHSA-xvrq-88hg-44q6)', () => {
@@ -262,5 +279,32 @@ describe('PATCH with another automation\u2019s step id', () => {
 
     expect(patch.status).toBe(404)
     expect(h.state.writes).toEqual([])
+  })
+})
+
+describe('PATCH at the plan limit', () => {
+  const rename = async () => {
+    h.state.callerAccountId = 'acc-old'
+    return (await PATCH(
+      new Request('http://t/', {
+        method: 'PATCH',
+        body: JSON.stringify({ name: 'renamed' }),
+      }),
+      { params },
+    )) as unknown as { status: number; body: Record<string, unknown> }
+  }
+
+  it('answers 402 plan_limit_automations', async () => {
+    h.state.limits = fakeLimitDb({ limit: 1, automations: 1 })
+    h.state.updateError = limitError('plan_limit_automations')
+    const res = await rename()
+    expect(res.status).toBe(402)
+    expect(res.body).toMatchObject({ code: 'plan_limit_automations', limit: 1, used: 1 })
+  })
+
+  it('answers 500 for an unrelated check violation', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.state.updateError = otherCheckError
+    expect((await rename()).status).toBe(500)
   })
 })

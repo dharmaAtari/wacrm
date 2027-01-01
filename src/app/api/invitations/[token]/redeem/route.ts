@@ -8,6 +8,7 @@
 //
 // Refusal contract (from the RPC)
 //   - account_not_writable → 403 account_suspended (the inviting account)
+//   - plan_limit_users → 402 (the inviting account has no free seat)
 //   - SQLSTATE 42501 → 401 (caller not authenticated)
 //   - SQLSTATE 22023 → 400 (invitation not_found / used / expired)
 //   - SQLSTATE 23505 → 409 (caller's account already has data /
@@ -21,6 +22,12 @@
 import { NextResponse } from "next/server";
 import type { PostgrestError } from "@supabase/supabase-js";
 
+import {
+  loadPlanLimit,
+  planLimitCode,
+  planLimitResponse,
+  type PlanLimitRefusal,
+} from "@/lib/account-state/limits";
 import { AccountStateError, toErrorResponse } from "@/lib/auth/account";
 import { hashInviteToken } from "@/lib/auth/invitations";
 import {
@@ -29,10 +36,38 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from "@/lib/rate-limit";
+import { errorForLog } from "@/lib/errors";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/translate";
 
 const t = getT("Api");
+
+/**
+ * The seat limit is that of the inviting account, read from the invitation the
+ * database has just accepted as valid.
+ */
+async function seatRefusal(tokenHash: string): Promise<NextResponse> {
+  let refusal: PlanLimitRefusal = {
+    code: "plan_limit_users",
+    limit: null,
+    used: null,
+  };
+  try {
+    const admin = supabaseAdmin();
+    const { data } = await admin
+      .from("account_invitations")
+      .select("account_id")
+      .eq("token_hash", tokenHash)
+      .maybeSingle();
+    if (data) {
+      refusal = await loadPlanLimit(admin, data.account_id, "plan_limit_users");
+    }
+  } catch (err) {
+    console.error("[redeem] seat limit load failed:", errorForLog(err));
+  }
+  return planLimitResponse(refusal);
+}
 
 function rpcErrorToResponse(err: PostgrestError): NextResponse {
   // The inviting account may not write. Raised with 42501, so read first.
@@ -83,11 +118,16 @@ export async function POST(
     return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 });
   }
 
+  const tokenHash = hashInviteToken(token);
   const { data: accountId, error } = await supabase.rpc("redeem_invitation", {
-    p_token_hash: hashInviteToken(token),
+    p_token_hash: tokenHash,
   });
 
-  if (error) return rpcErrorToResponse(error);
+  if (error) {
+    return planLimitCode(error) === "plan_limit_users"
+      ? seatRefusal(tokenHash)
+      : rpcErrorToResponse(error);
+  }
 
   return NextResponse.json({ ok: true, accountId });
 }

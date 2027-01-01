@@ -23,6 +23,7 @@ vi.mock('@/lib/api/v1/contacts', async (importOriginal) => ({
   getContactById: mocks.getContactById,
 }));
 
+import { ContactError } from '@/lib/api/v1/contacts';
 import { POST } from './route';
 
 function createRequest(body: unknown) {
@@ -77,5 +78,20 @@ describe('POST /api/v1/contacts tags', () => {
 
     expect(mocks.addContactTags).not.toHaveBeenCalled();
     expect(mocks.setContactTags).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/v1/contacts at the contact limit', () => {
+  it('answers 402 with the plan code in the public envelope', async () => {
+    mocks.findOrCreateContact.mockRejectedValue(
+      new ContactError('Limit of 10 contacts reached', 402, 'plan_limit_contacts')
+    );
+
+    const res = await POST(createRequest({ phone: '+14155550123' }));
+
+    expect(res.status).toBe(402);
+    expect(await res.json()).toEqual({
+      error: { code: 'plan_limit_contacts', message: 'Limit of 10 contacts reached' },
+    });
   });
 });

@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ inserts: 0 }))
+const h = vi.hoisted(() => ({
+  inserts: 0,
+  insertError: null as unknown,
+  limits: null as unknown,
+}))
 
 vi.mock('@/lib/auth/account', () => ({
   requireWritable: async () => ({ accountId: 'acc-1', userId: 'user-1' }),
@@ -19,16 +23,28 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 
 vi.mock('@/lib/automations/admin-client', () => ({
-  supabaseAdmin: () => ({
-    from: () => ({
-      insert: () => {
-        h.inserts += 1
-        return {
-          select: () => ({ single: async () => ({ data: { id: 'auto-1' } }) }),
-        }
-      },
-    }),
-  }),
+  supabaseAdmin: () => {
+    const limits = h.limits as ReturnType<
+      typeof import('@/lib/account-state/limit-db.test-helper').fakeLimitDb
+    > | null
+    return {
+      rpc: limits?.rpc,
+      from: (table: string) => ({
+        ...limits?.from(table),
+        insert: () => {
+          h.inserts += 1
+          return {
+            select: () => ({
+              single: async () =>
+                h.insertError
+                  ? { data: null, error: h.insertError }
+                  : { data: { id: 'auto-1' }, error: null },
+            }),
+          }
+        },
+      }),
+    }
+  },
 }))
 
 vi.mock('@/lib/automations/steps-tree', () => ({
@@ -36,6 +52,11 @@ vi.mock('@/lib/automations/steps-tree', () => ({
   stepIdsTakenElsewhere: async () => true,
 }))
 
+import {
+  fakeLimitDb,
+  limitError,
+  otherCheckError,
+} from '@/lib/account-state/limit-db.test-helper'
 import { POST } from './route'
 
 describe('POST /api/automations', () => {
@@ -81,5 +102,33 @@ describe('POST /api/automations', () => {
 
     expect(response.status).toBe(404)
     expect(h.inserts).toBe(0)
+  })
+})
+
+describe('POST /api/automations at the plan limit', () => {
+  const create = () =>
+    POST(
+      new Request('http://t/api/automations', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'n', trigger_type: 'keyword_match' }),
+      })
+    )
+
+  it('answers 402 plan_limit_automations with the limit and what is used', async () => {
+    h.limits = fakeLimitDb({ limit: 2, automations: 1, flows: 1 })
+    h.insertError = limitError('plan_limit_automations')
+    const response = await create()
+    expect(response.status).toBe(402)
+    expect(await response.json()).toMatchObject({
+      code: 'plan_limit_automations',
+      limit: 2,
+      used: 2,
+    })
+  })
+
+  it('answers 500 for an unrelated check violation', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.insertError = otherCheckError
+    expect((await create()).status).toBe(500)
   })
 })

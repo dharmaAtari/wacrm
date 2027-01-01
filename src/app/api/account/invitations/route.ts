@@ -19,6 +19,11 @@
 
 import { NextResponse } from "next/server";
 
+import {
+  countOpenInvitations,
+  loadPlanLimit,
+  planLimitResponse,
+} from "@/lib/account-state/limits";
 import { requireRole, requireWritable, toErrorResponse } from "@/lib/auth/account";
 import {
   clampExpiryDays,
@@ -33,6 +38,7 @@ import {
   RATE_LIMITS,
 } from "@/lib/rate-limit";
 import { getT } from "@/lib/i18n/translate";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const t = getT("Api");
 
@@ -215,6 +221,21 @@ export async function POST(request: Request) {
         );
       }
       label = trimmed === "" ? null : trimmed;
+    }
+
+    // An open invitation counts as a taken seat. The database enforces the
+    // limit again when someone joins.
+    const admin = supabaseAdmin();
+    const seats = await loadPlanLimit(admin, ctx.accountId, "plan_limit_users");
+    const open = await countOpenInvitations(admin, ctx.accountId);
+    if (seats.limit === null || seats.used === null || open === null) {
+      return NextResponse.json(
+        { error: t('account.invitations.createFailed') },
+        { status: 500 },
+      );
+    }
+    if (seats.used + open >= seats.limit) {
+      return planLimitResponse({ ...seats, used: seats.used + open });
     }
 
     const { token, hash } = generateInviteToken();

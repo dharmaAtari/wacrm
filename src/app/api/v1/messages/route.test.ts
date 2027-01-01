@@ -35,6 +35,7 @@ vi.mock('@/lib/webhooks/deliver', () => ({
   dispatchWebhookEvent: mocks.dispatchWebhookEvent,
 }));
 
+import { SendMessageError } from '@/lib/whatsapp/send-message';
 import { POST } from './route';
 
 function sendRequest() {
@@ -89,5 +90,21 @@ describe('POST /api/v1/messages', () => {
     expect(res.status).toBe(201);
     expect(mocks.afterCallbacks).toHaveLength(0);
     expect(mocks.dispatchWebhookEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/v1/messages at the contact limit', () => {
+  it('answers 402 with the plan code and sends nothing', async () => {
+    mocks.resolveConversationByPhone.mockRejectedValue(
+      new SendMessageError('plan_limit_contacts', 'Limit reached', 402)
+    );
+
+    const res = await POST(sendRequest());
+
+    expect(res.status).toBe(402);
+    expect(await res.json()).toEqual({
+      error: { code: 'plan_limit_contacts', message: 'Limit reached' },
+    });
+    expect(mocks.sendMessageToConversation).not.toHaveBeenCalled();
   });
 });

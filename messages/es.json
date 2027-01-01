@@ -2609,6 +2609,7 @@
   },
   "LibErrors": {
     "planLimit": {
+      "joinRefused": "Esta organización no tiene plazas de usuario libres. Consulta a su administrador.",
       "contacts": "Se alcanzó el límite del plan de {limit, plural, one {# contacto} other {# contactos}}.",
       "contactsUnknown": "Se alcanzó el límite de contactos del plan.",
       "users": "Se alcanzó el límite del plan de {limit, plural, one {# usuario} other {# usuarios}}. Las invitaciones abiertas cuentan como usuarios.",

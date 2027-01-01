@@ -2609,6 +2609,7 @@
   },
   "LibErrors": {
     "planLimit": {
+      "joinRefused": "Esta organização não tem vagas de usuário disponíveis. Fale com o administrador dela.",
       "contacts": "O limite do plano de {limit, plural, one {# contato} other {# contatos}} foi atingido.",
       "contactsUnknown": "O limite de contatos do plano foi atingido.",
       "users": "O limite do plano de {limit, plural, one {# usuário} other {# usuários}} foi atingido. Convites em aberto contam como usuários.",

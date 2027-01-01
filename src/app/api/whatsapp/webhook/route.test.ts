@@ -47,6 +47,8 @@ const h = vi.hoisted(() => ({
     contactsFull: false,
     /** Patches applied to an existing `contacts` row. */
     contactUpdates: [] as Record<string, unknown>[],
+    /** Filters of each of those patches. */
+    contactUpdateFilters: [] as [string, unknown][][],
     whatsappConfigLookups: [] as { columns: string; value: unknown }[],
     configRegisteredAt: '2026-01-01T00:00:00.000Z' as string | null,
     configUpdates: [] as { patch: Record<string, unknown>; filters: [string, string, unknown][] }[],
@@ -200,18 +202,23 @@ vi.mock('@supabase/supabase-js', () => ({
             }),
             update: (patch: Record<string, unknown>) => {
               h.state.contactUpdates.push(patch)
-              return {
-                eq: () => ({
-                  select: () => ({
-                    maybeSingle: () =>
-                      Promise.resolve({ data: null, error: null }),
-                  }),
-                  is: () => ({
-                    select: () =>
-                      Promise.resolve({ data: [{ id: 'contact-1' }], error: null }),
-                  }),
+              const filters: [string, unknown][] = []
+              h.state.contactUpdateFilters.push(filters)
+              const update = {
+                eq: (column: string, value: unknown) => {
+                  filters.push([column, value])
+                  return update
+                },
+                select: () => ({
+                  maybeSingle: () =>
+                    Promise.resolve({ data: null, error: null }),
+                }),
+                is: () => ({
+                  select: () =>
+                    Promise.resolve({ data: [{ id: 'contact-1' }], error: null }),
                 }),
               }
+              return update
             },
             insert: (row: Record<string, unknown>) => {
               h.state.contactInserts.push(row)
@@ -430,6 +437,7 @@ beforeEach(() => {
   h.state.contactInserts = []
   h.state.contactsFull = false
   h.state.contactUpdates = []
+  h.state.contactUpdateFilters = []
   h.state.whatsappConfigLookups = []
   h.state.configRegisteredAt = '2026-01-01T00:00:00.000Z'
   h.state.configUpdates = []
@@ -918,6 +926,7 @@ describe('inbound webhook: business-scoped user IDs', () => {
 
     expect(h.state.contactInserts).toHaveLength(0)
     expect(h.state.contactUpdates).toHaveLength(1)
+    expect(h.state.contactUpdateFilters[0]).toContainEqual(['account_id', 'acc-1'])
     expect(h.state.contactUpdates[0]).toMatchObject({
       wa_user_id: 'US.13491208655302741918',
       wa_username: 'pablomorales',
@@ -1025,6 +1034,7 @@ describe('inbound webhook: contact name backfill (#519 regression guard)', () =>
     )
 
     expect(h.state.contactUpdates).toHaveLength(1)
+    expect(h.state.contactUpdateFilters[0]).toContainEqual(['account_id', 'acc-1'])
     expect(h.state.contactUpdates[0]).toMatchObject({
       wa_user_id: 'US.13491208655302741918',
     })

@@ -2721,7 +2721,7 @@ Codes used across routes:
 | 403 | `forbidden` | Role too low |
 | 403 | `account_pending`, `account_suspended`, `account_cancelled` | The organization's status does not allow this |
 | 403 | `plan_feature_api` | The plan has no API access |
-| 402 | `plan_limit_contacts`, `plan_limit_users`, `plan_limit_automations`, `plan_limit_broadcast_recipients`, `plan_limit_storage` | A plan limit was reached. The body also carries `limit` and `used`. |
+| 402 | `plan_limit_contacts`, `plan_limit_users`, `plan_limit_automations`, `plan_limit_broadcast_recipients`, `plan_limit_storage` | A plan limit was reached. The body also carries `limit` and `used`, both `null` when they are not told: redeeming an invitation, where the caller is not a member of the organization that is full, or when they cannot be read. |
 | 409 | `contact_opted_out` | The contact has opted out |
 | 404 | `not_found` | Also returned to non-admins for every `/admin` route |
 | 409 | `conflict` | Named in each route |

@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   error: null as { code: string; message: string; hint?: string | null } | null,
-  admin: null as unknown,
+  admin: vi.fn(),
 }))
 
-vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => h.admin }))
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: h.admin }))
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
@@ -22,7 +22,6 @@ vi.mock('@/lib/rate-limit', () => ({
 }))
 
 import {
-  fakeLimitDb,
   limitError,
   otherCheckError,
 } from '@/lib/account-state/limit-db.test-helper'
@@ -50,14 +49,17 @@ describe('POST /api/invitations/[token]/redeem', () => {
     expect((await redeem()).status).toBe(401)
   })
 
-  it('answers 402 plan_limit_users when the organization has no free seat', async () => {
-    const db = fakeLimitDb({ limit: 3, members: 3, inviteAccountId: 'acc-9' })
-    h.admin = db
+  // The person redeeming is not a member: they learn no number of that
+  // organization.
+  it('answers 402 plan_limit_users without the numbers of the organization', async () => {
     h.error = limitError('plan_limit_users')
     const res = await redeem()
     expect(res.status).toBe(402)
-    expect(await res.json()).toMatchObject({ code: 'plan_limit_users', limit: 3, used: 3 })
-    expect(db.rpcCalls[0].args).toMatchObject({ p_account_id: 'acc-9' })
+    const body = await res.json()
+    expect(body).toMatchObject({ code: 'plan_limit_users', limit: null, used: null })
+    expect(body.error).toMatch(/seat/i)
+    expect(body.error).not.toMatch(/invitation|\d/i)
+    expect(h.admin).not.toHaveBeenCalled()
   })
 
   it('answers 500 for an unrelated check violation', async () => {

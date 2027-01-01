@@ -22,12 +22,7 @@
 import { NextResponse } from "next/server";
 import type { PostgrestError } from "@supabase/supabase-js";
 
-import {
-  loadPlanLimit,
-  planLimitCode,
-  planLimitResponse,
-  type PlanLimitRefusal,
-} from "@/lib/account-state/limits";
+import { planLimitCode } from "@/lib/account-state/limits";
 import { AccountStateError, toErrorResponse } from "@/lib/auth/account";
 import { hashInviteToken } from "@/lib/auth/invitations";
 import {
@@ -36,37 +31,25 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from "@/lib/rate-limit";
-import { errorForLog } from "@/lib/errors";
-import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/translate";
 
 const t = getT("Api");
 
 /**
- * The seat limit is that of the inviting account, read from the invitation the
- * database has just accepted as valid.
+ * The inviting account has no free seat. Whoever redeems is not a member of it
+ * yet, so the answer carries none of its numbers.
  */
-async function seatRefusal(tokenHash: string): Promise<NextResponse> {
-  let refusal: PlanLimitRefusal = {
-    code: "plan_limit_users",
-    limit: null,
-    used: null,
-  };
-  try {
-    const admin = supabaseAdmin();
-    const { data } = await admin
-      .from("account_invitations")
-      .select("account_id")
-      .eq("token_hash", tokenHash)
-      .maybeSingle();
-    if (data) {
-      refusal = await loadPlanLimit(admin, data.account_id, "plan_limit_users");
-    }
-  } catch (err) {
-    console.error("[redeem] seat limit load failed:", errorForLog(err));
-  }
-  return planLimitResponse(refusal);
+function seatRefusal(): NextResponse {
+  return NextResponse.json(
+    {
+      error: getT("LibErrors.planLimit")("joinRefused"),
+      code: "plan_limit_users",
+      limit: null,
+      used: null,
+    },
+    { status: 402 },
+  );
 }
 
 function rpcErrorToResponse(err: PostgrestError): NextResponse {
@@ -118,14 +101,13 @@ export async function POST(
     return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 });
   }
 
-  const tokenHash = hashInviteToken(token);
   const { data: accountId, error } = await supabase.rpc("redeem_invitation", {
-    p_token_hash: tokenHash,
+    p_token_hash: hashInviteToken(token),
   });
 
   if (error) {
     return planLimitCode(error) === "plan_limit_users"
-      ? seatRefusal(tokenHash)
+      ? seatRefusal()
       : rpcErrorToResponse(error);
   }
 

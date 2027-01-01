@@ -2609,6 +2609,7 @@
   },
   "LibErrors": {
     "planLimit": {
+      "joinRefused": "This organization has no free user seat. Ask its administrator.",
       "contacts": "The plan's limit of {limit, plural, one {# contact} other {# contacts}} is reached.",
       "contactsUnknown": "The plan's contact limit is reached.",
       "users": "The plan's limit of {limit, plural, one {# user} other {# users}} is reached. Open invitations count as users.",

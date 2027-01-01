@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   release: vi.fn(),
   renew: vi.fn(),
   deliver: vi.fn(),
+  createError: null as Error | null,
 }))
 
 vi.mock('next/server', async (original) => ({
@@ -19,18 +20,21 @@ vi.mock('next/server', async (original) => ({
 vi.mock('@/lib/auth/api-context', () => ({
   requireApiKey: async () => ({ accountId: 'acc-1', supabase: { db: true } }),
 }))
-vi.mock('@/lib/api/v1/contacts', () => ({
+vi.mock('@/lib/api/v1/contacts', async (original) => ({
+  ...(await original<typeof import('@/lib/api/v1/contacts')>()),
   resolveAuditUserId: async () => 'user-1',
-  ContactError: class extends Error {},
 }))
 vi.mock('@/lib/whatsapp/broadcast-core', () => ({
-  createBroadcast: async () => ({
-    broadcastId: 'b-1',
-    accountId: 'acc-1',
-    planned: [{}],
-    rejected: 0,
-    duplicates: 0,
-  }),
+  createBroadcast: async () => {
+    if (state.createError) throw state.createError
+    return {
+      broadcastId: 'b-1',
+      accountId: 'acc-1',
+      planned: [{}],
+      rejected: 0,
+      duplicates: 0,
+    }
+  },
   deliverBroadcast: state.deliver,
   BroadcastError: class extends Error {},
 }))
@@ -40,6 +44,7 @@ vi.mock('@/lib/whatsapp/broadcast-resume', () => ({
   renewBroadcastDelivery: state.renew,
 }))
 
+import { ContactError } from '@/lib/api/v1/contacts'
 import { POST } from './route'
 
 const lock = { accountId: 'acc-1', broadcastId: 'b-1', heldAt: 'then' }
@@ -55,6 +60,7 @@ const create = () =>
 beforeEach(() => {
   state.steps.length = 0
   state.tasks.length = 0
+  state.createError = null
   state.claim.mockReset().mockImplementation(async () => {
     state.steps.push('claim')
     return lock
@@ -115,5 +121,20 @@ describe('POST /api/v1/broadcasts delivery lock', () => {
     expect(state.tasks).toHaveLength(0)
     expect(state.deliver).not.toHaveBeenCalled()
     expect(state.release).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/v1/broadcasts at the contact limit', () => {
+  it('answers 402 with the plan code and sends nothing', async () => {
+    state.createError = new ContactError('Limit reached', 402, 'plan_limit_contacts')
+
+    const res = await create()
+
+    expect(res.status).toBe(402)
+    expect(await res.json()).toEqual({
+      error: { code: 'plan_limit_contacts', message: 'Limit reached' },
+    })
+    expect(state.claim).not.toHaveBeenCalled()
+    expect(state.tasks).toHaveLength(0)
   })
 })

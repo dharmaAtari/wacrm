@@ -1351,6 +1351,7 @@ async function findOrCreateContact(
         .from('contacts')
         .update({ ...patch, updated_at: new Date().toISOString() })
         .eq('id', existingContact.id)
+        .eq('account_id', accountId)
         .select()
         .maybeSingle()
 

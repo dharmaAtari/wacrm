@@ -1,14 +1,16 @@
 -- The send gate and opt-out (docs/decisions/0007): who has opted out, and the
 -- one function that says whether a message may be sent.
 --
--- Running 077 again by hand brings back the redeem_invitation that does not
--- look at the opt-out list: run this file after it.
+-- Running 064 or 077 again by hand undoes part of this: 064 hands back rights on
+-- the opt-out tables, 077 brings back the redeem_invitation that does not look at
+-- them. Run this file after either.
 --
 -- Safe to run twice.
 
 -- ---------- who opted out ----------
--- The list outlives the contact row. Only the database's own functions and the
--- server reach it.
+-- A person is known by phone number, by WhatsApp user id, or both, so there is a
+-- list for each. The lists outlive the contact row. Only the database's own
+-- functions reach them.
 CREATE TABLE IF NOT EXISTS public.contact_opt_outs (
   account_id       uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
   phone_normalized text NOT NULL CHECK (phone_normalized <> ''),
@@ -16,13 +18,62 @@ CREATE TABLE IF NOT EXISTS public.contact_opt_outs (
   source           text NOT NULL CHECK (source IN ('keyword', 'manual', 'api')),
   PRIMARY KEY (account_id, phone_normalized)
 );
+CREATE TABLE IF NOT EXISTS public.contact_opt_out_user_ids (
+  account_id   uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  wa_user_id   text NOT NULL CHECK (wa_user_id <> ''),
+  opted_out_at timestamptz NOT NULL DEFAULT now(),
+  source       text NOT NULL CHECK (source IN ('keyword', 'manual', 'api')),
+  PRIMARY KEY (account_id, wa_user_id)
+);
 ALTER TABLE public.contact_opt_outs ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.contact_opt_outs FROM PUBLIC, anon, authenticated;
+ALTER TABLE public.contact_opt_out_user_ids ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.contact_opt_outs FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON TABLE public.contact_opt_out_user_ids FROM PUBLIC, anon, authenticated, service_role;
 
 ALTER TABLE public.contacts
   ADD COLUMN IF NOT EXISTS opted_out_at timestamptz,
   ADD COLUMN IF NOT EXISTS opt_out_source text
     CHECK (opt_out_source IN ('keyword', 'manual', 'api'));
+
+-- ---------- which identities are the same person ----------
+-- A number, and the forms of it with a trunk 0 put in or taken out after a
+-- country code of one to three digits: phoneVariants in
+-- src/lib/whatsapp/phone-utils.ts. Empty for no digits.
+CREATE OR REPLACE FUNCTION public.opt_out_phone_forms(p_digits text)
+RETURNS text[]
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT coalesce(array_agg(DISTINCT f.form), '{}')
+  FROM (
+    SELECT p_digits AS form
+    UNION ALL
+    SELECT left(p_digits, cc) || '0' || substr(p_digits, cc + 1)
+    FROM generate_series(1, 3) AS cc
+    WHERE length(p_digits) > cc AND substr(p_digits, cc + 1, 1) <> '0'
+    UNION ALL
+    SELECT left(p_digits, cc) || substr(p_digits, cc + 2)
+    FROM generate_series(1, 3) AS cc
+    WHERE length(p_digits) > cc + 1 AND substr(p_digits, cc + 1, 1) = '0'
+  ) f
+  WHERE f.form <> '';
+$$;
+REVOKE ALL ON FUNCTION public.opt_out_phone_forms(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.opt_out_phone_forms(text) TO service_role;
+
+-- A WhatsApp user id without padding, which the send path trims away. NULL for
+-- none.
+CREATE OR REPLACE FUNCTION public.opt_out_user_key(p_wa_user_id text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT nullif(regexp_replace(p_wa_user_id, '[^A-Za-z0-9.]', '', 'g'), '');
+$$;
+REVOKE ALL ON FUNCTION public.opt_out_user_key(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.opt_out_user_key(text) TO service_role;
 
 -- ---------- what a browser may do ----------
 -- It may opt a contact out, never back in. Triggers run in name order: this one
@@ -61,7 +112,7 @@ CREATE TRIGGER contacts_opt_out_guard
   BEFORE INSERT OR UPDATE ON public.contacts
   FOR EACH ROW EXECUTE FUNCTION public.contacts_opt_out_guard();
 
--- A row that gets a listed number is opted out. phone_normalized is not yet
+-- A row that gets a listed number or user id is opted out. phone_normalized is not yet
 -- filled in here, so the digits are built as migration 022 builds them.
 CREATE OR REPLACE FUNCTION public.contacts_opt_out_inherit()
 RETURNS trigger
@@ -73,9 +124,19 @@ DECLARE
   v_listed record;
 BEGIN
   SELECT o.opted_out_at, o.source INTO v_listed
-  FROM public.contact_opt_outs o
-  WHERE o.account_id = NEW.account_id
-    AND o.phone_normalized = regexp_replace(NEW.phone, '\D', '', 'g');
+  FROM (
+    SELECT p.opted_out_at, p.source
+    FROM public.contact_opt_outs p
+    WHERE p.account_id = NEW.account_id
+      AND p.phone_normalized = ANY (public.opt_out_phone_forms(regexp_replace(NEW.phone, '\D', '', 'g')))
+    UNION ALL
+    SELECT u.opted_out_at, u.source
+    FROM public.contact_opt_out_user_ids u
+    WHERE u.account_id = NEW.account_id
+      AND u.wa_user_id = public.opt_out_user_key(NEW.wa_user_id)
+  ) o
+  ORDER BY o.opted_out_at
+  LIMIT 1;
   IF FOUND THEN
     NEW.opted_out_at := v_listed.opted_out_at;
     NEW.opt_out_source := v_listed.source;
@@ -86,10 +147,10 @@ $$;
 REVOKE ALL ON FUNCTION public.contacts_opt_out_inherit() FROM PUBLIC, anon, authenticated;
 DROP TRIGGER IF EXISTS contacts_opt_out_inherit ON public.contacts;
 CREATE TRIGGER contacts_opt_out_inherit
-  BEFORE INSERT OR UPDATE OF phone ON public.contacts
+  BEFORE INSERT OR UPDATE OF phone, wa_user_id ON public.contacts
   FOR EACH ROW EXECUTE FUNCTION public.contacts_opt_out_inherit();
 
--- Every opted-out number goes on the list.
+-- Every identity of an opted-out contact goes on the lists.
 CREATE OR REPLACE FUNCTION public.contacts_opt_out_remember()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -101,6 +162,12 @@ BEGIN
     INSERT INTO public.contact_opt_outs (account_id, phone_normalized, opted_out_at, source)
     VALUES (NEW.account_id, NEW.phone_normalized, NEW.opted_out_at, coalesce(NEW.opt_out_source, 'manual'))
     ON CONFLICT (account_id, phone_normalized) DO NOTHING;
+  END IF;
+  IF public.opt_out_user_key(NEW.wa_user_id) IS NOT NULL THEN
+    INSERT INTO public.contact_opt_out_user_ids (account_id, wa_user_id, opted_out_at, source)
+    VALUES (NEW.account_id, public.opt_out_user_key(NEW.wa_user_id), NEW.opted_out_at,
+            coalesce(NEW.opt_out_source, 'manual'))
+    ON CONFLICT (account_id, wa_user_id) DO NOTHING;
   END IF;
   RETURN NULL;
 END;
@@ -126,13 +193,16 @@ SET search_path = ''
 AS $$
 DECLARE
   v_phone text;
+  v_user text;
+  v_phones text[];
+  v_users text[];
   v_changed boolean;
 BEGIN
   IF p_opted_out IS NULL OR p_source IS NULL OR p_source NOT IN ('keyword', 'manual', 'api') THEN
     RAISE EXCEPTION 'invalid_opt_out_request' USING ERRCODE = 'invalid_parameter_value';
   END IF;
 
-  SELECT c.phone_normalized INTO v_phone
+  SELECT c.phone_normalized, public.opt_out_user_key(c.wa_user_id) INTO v_phone, v_user
   FROM public.contacts c
   WHERE c.id = p_contact_id AND c.account_id = p_account_id
   FOR NO KEY UPDATE;
@@ -144,14 +214,27 @@ BEGIN
     UPDATE public.contacts
     SET opted_out_at = now(), opt_out_source = p_source
     WHERE id = p_contact_id AND account_id = p_account_id AND opted_out_at IS NULL;
-    v_changed := FOUND;             -- the trigger above lists the number
+    v_changed := FOUND;             -- the trigger above lists the identities
   ELSE
+    -- Every form of the number, its user id, and the user ids of the rows that
+    -- hold those forms: one left behind would keep refusing after START.
+    v_phones := public.opt_out_phone_forms(v_phone);
+    SELECT array_remove(array_agg(DISTINCT public.opt_out_user_key(c.wa_user_id)), NULL) INTO v_users
+    FROM public.contacts c
+    WHERE c.account_id = p_account_id
+      AND (c.id = p_contact_id OR c.phone_normalized = ANY (v_phones));
+
     DELETE FROM public.contact_opt_outs
-    WHERE account_id = p_account_id AND phone_normalized = v_phone;
+    WHERE account_id = p_account_id AND phone_normalized = ANY (v_phones);
     v_changed := FOUND;
+    DELETE FROM public.contact_opt_out_user_ids
+    WHERE account_id = p_account_id AND wa_user_id = ANY (v_users);
+    v_changed := v_changed OR FOUND;
     UPDATE public.contacts
     SET opted_out_at = NULL, opt_out_source = NULL
-    WHERE id = p_contact_id AND account_id = p_account_id AND opted_out_at IS NOT NULL;
+    WHERE account_id = p_account_id AND opted_out_at IS NOT NULL
+      AND (id = p_contact_id OR phone_normalized = ANY (v_phones)
+           OR public.opt_out_user_key(wa_user_id) = ANY (v_users));
     v_changed := v_changed OR FOUND;
   END IF;
   RETURN v_changed;
@@ -180,6 +263,7 @@ AS $$
 DECLARE
   v_digits  text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
   v_numbers text[];
+  v_users   text[];
   v_status  public.account_status_enum;
   v_contact record;
   v_opted   boolean := false;
@@ -201,27 +285,32 @@ BEGIN
     v_result := 'account_not_writable';
   END IF;
 
-  v_numbers := ARRAY[v_digits];
+  v_numbers := public.opt_out_phone_forms(v_digits);
+  -- p_phone may itself be a user id: it is what a contact without a number is
+  -- addressed by.
+  v_users := ARRAY[public.opt_out_user_key(p_phone)];
   IF v_result = 'ok' AND p_contact_id IS NOT NULL THEN
-    SELECT c.phone_normalized, c.opted_out_at INTO v_contact
+    SELECT c.phone_normalized, c.wa_user_id, c.opted_out_at INTO v_contact
     FROM public.contacts c
     WHERE c.id = p_contact_id AND c.account_id = p_account_id;
     IF NOT FOUND THEN
       v_result := 'contact_not_found';
     ELSE
       v_opted := v_contact.opted_out_at IS NOT NULL;
-      v_numbers := v_numbers || v_contact.phone_normalized;
+      v_numbers := v_numbers || public.opt_out_phone_forms(v_contact.phone_normalized);
+      v_users := v_users || public.opt_out_user_key(v_contact.wa_user_id);
     END IF;
   END IF;
 
   IF v_result = 'ok' THEN
-    v_numbers := array_remove(array_remove(v_numbers, ''), NULL);
     v_opted := v_opted
       OR EXISTS (SELECT 1 FROM public.contacts c
                  WHERE c.account_id = p_account_id AND c.phone_normalized = ANY (v_numbers)
                    AND c.opted_out_at IS NOT NULL)
       OR EXISTS (SELECT 1 FROM public.contact_opt_outs o
-                 WHERE o.account_id = p_account_id AND o.phone_normalized = ANY (v_numbers));
+                 WHERE o.account_id = p_account_id AND o.phone_normalized = ANY (v_numbers))
+      OR EXISTS (SELECT 1 FROM public.contact_opt_out_user_ids u
+                 WHERE u.account_id = p_account_id AND u.wa_user_id = ANY (v_users));
     IF v_opted AND (p_kind = 'template' OR p_source IN ('automation', 'flow', 'ai', 'broadcast')) THEN
       v_result := 'contact_opted_out';
     END IF;
@@ -349,6 +438,7 @@ BEGIN
     UNION ALL SELECT 1 FROM ai_knowledge_chunks WHERE account_id = v_old_account_id
     UNION ALL SELECT 1 FROM ai_usage_log WHERE account_id = v_old_account_id
     UNION ALL SELECT 1 FROM contact_opt_outs WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM contact_opt_out_user_ids WHERE account_id = v_old_account_id
     LIMIT 1
   ) INTO v_has_data;
 

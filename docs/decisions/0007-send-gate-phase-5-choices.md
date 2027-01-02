@@ -21,9 +21,11 @@ and let some senders skip the opt-out check.
 6. A contact who opted out gets no template from any source, and nothing from automations, flows,
    AI replies or broadcasts. A team member (inbox) and the public API may still send free-form messages
    and reactions, which Meta only allows inside the 24-hour window.
-7. Opt-out is found by contact or by normalised phone number, always inside one account.
+7. Opt-out is found by contact, by normalised phone number (including the forms that differ only by a
+   trunk 0) or by WhatsApp user id, always inside one account.
 8. Only the contact can clear an opt-out (by sending START). Browsers, the API and imports cannot.
-   The opt-out outlives the contact row: it is kept in a table only the server can reach.
+   The opt-out outlives the contact row: it is kept by phone number (including trunk-zero forms) and by
+   WhatsApp user id, in tables only the database's own functions can reach.
 9. STOP and START are recorded for every account that still stores messages, before flows, automations
    and AI, and start none of them. One confirmation is sent after a STOP, only when the state changes
    and only while the account may send.
@@ -43,5 +45,8 @@ and let some senders skip the opt-out check.
 - An opted-out contact who writes again gets only an answer typed by a person (or sent by the API).
 - A STOP sent to a cancelled account is not recorded, because its messages are not stored.
 - A crash between authorisation and the call to Meta loses one quota unit.
+- After a contact's number changes, START clears only the current number.
+- An account with a listed opt-out cannot join another account.
+- Adding and deleting opted-out contacts can grow only that account's own list.
 - An automation run that is queued again is charged again.
 - `docs/SAAS_ARCHITECTURE.md` sections 4.1, 5.3, 6.3, 6.4, 7.6, 10 and 18 are corrected in this phase.

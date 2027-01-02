@@ -108,9 +108,21 @@ BEGIN
     END IF;
   END LOOP;
 
+END
+$$;
+
+-- 2. Another business's contact: nothing is charged or counted.
+DO $$
+DECLARE
+  v_sent CONSTANT bigint := pg_temp.used('messages_sent');
+  v_quota CONSTANT bigint := pg_temp.used('broadcast_recipients');
+BEGIN
   PERFORM pg_temp.expect(
-    pg_temp.gate('87000000-0000-4000-8000-00000000000b', NULL, 'session', NULL, 'inbox'),
+    pg_temp.gate('87000000-0000-4000-8000-00000000000b', NULL, 'template', 'Marketing', 'inbox'),
     'contact_not_found', '2');
+  IF pg_temp.used('messages_sent') <> v_sent OR pg_temp.used('broadcast_recipients') <> v_quota THEN
+    RAISE EXCEPTION '2: a refusal changed a counter';
+  END IF;
 END
 $$;
 
@@ -234,6 +246,8 @@ BEGIN
   IF pg_temp.used('messages_sent') <> v_counted THEN
     RAISE EXCEPTION '7: a raised request was counted';
   END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(NULL, NULL, 'session', NULL, 'inbox'), 'ok', '7 inbox, nobody named');
+  PERFORM pg_temp.expect(pg_temp.gate(NULL, NULL, 'session', NULL, 'system'), 'ok', '7 system, nobody named');
 END
 $$;
 
@@ -301,6 +315,22 @@ BEGIN
      OR has_function_privilege('anon', 'public.authorize_send(uuid,uuid,text,text,text,text,boolean)', 'EXECUTE') THEN
     RAISE EXCEPTION '8: a visitor holds a privilege';
   END IF;
+END
+$$;
+
+-- 8. Neither does the server: everything goes through the functions.
+DO $$
+DECLARE
+  v_table text;
+BEGIN
+  FOREACH v_table IN ARRAY ARRAY['public.contact_opt_outs', 'public.contact_opt_out_user_ids'] LOOP
+    IF has_table_privilege('service_role', v_table, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+       OR has_any_column_privilege('service_role', v_table, 'SELECT, INSERT, UPDATE')
+       OR has_table_privilege('authenticated', v_table, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+       OR has_table_privilege('anon', v_table, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE') THEN
+      RAISE EXCEPTION '8: a role holds a privilege on %', v_table;
+    END IF;
+  END LOOP;
 END
 $$;
 
@@ -373,10 +403,14 @@ BEGIN
     RAISE EXCEPTION '10: clearing must say true, then false';
   END IF;
   IF EXISTS (SELECT 1 FROM public.contacts
-             WHERE id = v_contact AND (opted_out_at IS NOT NULL OR opt_out_source IS NOT NULL))
-     OR EXISTS (SELECT 1 FROM public.contact_opt_outs WHERE account_id = v_a AND phone_normalized = '15550087002') THEN
+             WHERE id = v_contact AND (opted_out_at IS NOT NULL OR opt_out_source IS NOT NULL)) THEN
     RAISE EXCEPTION '10: clearing left the opt-out behind';
   END IF;
+  RESET ROLE;
+  IF EXISTS (SELECT 1 FROM public.contact_opt_outs WHERE account_id = v_a AND phone_normalized = '15550087002') THEN
+    RAISE EXCEPTION '10: clearing left the number listed';
+  END IF;
+  SET LOCAL ROLE service_role;
   PERFORM pg_temp.expect(pg_temp.gate(v_contact, NULL, 'session', NULL, 'flow'), 'ok', '10 cleared');
   PERFORM pg_temp.expect(pg_temp.gate(v_contact, NULL, 'template', 'Utility', 'broadcast'), 'ok', '10 cleared');
   IF NOT public.set_contact_opt_out(v_a, v_contact, true, 'api')
@@ -387,6 +421,174 @@ BEGIN
   PERFORM pg_temp.refused(format(v_call, v_a, '87000000-0000-4000-8000-00000000000b', true, 'keyword'), 'contact_not_found');
   PERFORM pg_temp.refused(format(v_call, v_a, v_contact, false, 'email'), 'invalid_opt_out_request');
   PERFORM pg_temp.refused(format(v_call, v_a, v_contact, NULL, 'manual'), 'invalid_opt_out_request');
+END
+$$;
+
+RESET ROLE;
+
+-- 11. A person known by WhatsApp user id, with or without a number.
+DO $$
+DECLARE
+  v_a CONSTANT uuid := current_setting('ci.a')::uuid;
+  v_b CONSTANT uuid := current_setting('ci.b')::uuid;
+  v_user CONSTANT uuid := 'a0000000-0000-4000-8000-000000000087';
+  v_only CONSTANT text := 'US.87000000000000000001';
+  v_both CONSTANT text := 'US.87000000000000000002';
+  v_late CONSTANT text := 'US.87000000000000000003';
+  v_id uuid;
+  v_moved uuid;
+  v_other uuid;
+BEGIN
+  -- Only a user id: deleted and created again, still refused.
+  INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
+  VALUES (v_user, v_a, '', v_only) RETURNING id INTO v_id;
+  PERFORM public.set_contact_opt_out(v_a, v_id, true, 'keyword');
+  DELETE FROM public.contacts WHERE id = v_id;
+  PERFORM pg_temp.act_as(v_user);
+  INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
+  VALUES (v_user, v_a, '', v_only) RETURNING id INTO v_id;
+  RESET ROLE;
+  IF (SELECT opt_out_source FROM public.contacts WHERE id = v_id) IS DISTINCT FROM 'keyword' THEN
+    RAISE EXCEPTION '11: a re-created user id contact is not opted out';
+  END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(v_id, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '11 re-created');
+  PERFORM pg_temp.expect(pg_temp.gate(NULL, v_only, 'template', 'Utility', 'api'), 'contact_opted_out', '11 addressed by user id');
+  DELETE FROM public.contacts WHERE id = v_id;
+  -- Padding does not make it someone else: the send path trims it.
+  INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
+  VALUES (v_user, v_a, '', ' ' || v_only || E'\n') RETURNING id INTO v_id;
+  PERFORM pg_temp.expect(pg_temp.gate(v_id, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '11 padded');
+
+  -- Another business with the same user id is not affected.
+  INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
+  VALUES ('b0000000-0000-4000-8000-000000000087', v_b, '', v_only) RETURNING id INTO v_other;
+  IF (SELECT opted_out_at FROM public.contacts WHERE id = v_other) IS NOT NULL THEN
+    RAISE EXCEPTION '11: a user id opt-out crossed accounts';
+  END IF;
+  PERFORM pg_temp.expect(
+    public.authorize_send(v_b, v_other, NULL, 'template', 'Utility', 'broadcast'), 'ok', '11 another business');
+
+  -- Number and user id: a row with the user id alone is refused.
+  INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
+  VALUES (v_user, v_a, '15550087013', v_both) RETURNING id INTO v_id;
+  PERFORM public.set_contact_opt_out(v_a, v_id, true, 'keyword');
+  DELETE FROM public.contacts WHERE id = v_id;
+  INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
+  VALUES (v_user, v_a, '', v_both) RETURNING id INTO v_id;
+  PERFORM pg_temp.expect(pg_temp.gate(v_id, NULL, 'template', 'Utility', 'inbox'), 'contact_opted_out', '11 user id alone');
+  DELETE FROM public.contacts WHERE id = v_id;
+
+  -- The user id moved to another row.
+  INSERT INTO public.contacts (user_id, account_id, phone)
+  VALUES (v_user, v_a, '15550087014') RETURNING id INTO v_moved;
+  PERFORM pg_temp.act_as(v_user);
+  UPDATE public.contacts SET wa_user_id = v_both WHERE id = v_moved;
+  RESET ROLE;
+  IF (SELECT opted_out_at FROM public.contacts WHERE id = v_moved) IS NULL THEN
+    RAISE EXCEPTION '11: a moved user id did not take the opt-out';
+  END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(v_moved, NULL, 'session', NULL, 'ai'), 'contact_opted_out', '11 moved');
+
+  -- A user id added to an opted-out contact is listed too.
+  UPDATE public.contacts SET wa_user_id = v_late WHERE id = v_moved;
+  IF NOT EXISTS (SELECT 1 FROM public.contact_opt_out_user_ids WHERE account_id = v_a AND wa_user_id = v_late) THEN
+    RAISE EXCEPTION '11: a user id added later is not listed';
+  END IF;
+
+  -- START clears the number and the user id.
+  IF NOT public.set_contact_opt_out(v_a, v_moved, false, 'keyword') THEN
+    RAISE EXCEPTION '11: clearing changed nothing';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.contact_opt_outs WHERE account_id = v_a AND phone_normalized = '15550087014')
+     OR EXISTS (SELECT 1 FROM public.contact_opt_out_user_ids WHERE account_id = v_a AND wa_user_id = v_late) THEN
+    RAISE EXCEPTION '11: clearing left an identity listed';
+  END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(v_moved, NULL, 'session', NULL, 'flow'), 'ok', '11 cleared');
+  PERFORM pg_temp.expect(pg_temp.gate(NULL, v_late, 'template', 'Utility', 'api'), 'ok', '11 cleared, user id');
+END
+$$;
+
+-- 12. Numbers that differ by a trunk 0 are one person.
+DO $$
+DECLARE
+  v_a CONSTANT uuid := current_setting('ci.a')::uuid;
+  v_user CONSTANT uuid := 'a0000000-0000-4000-8000-000000000087';
+  v_without uuid;
+  v_with uuid;
+  v_earlier uuid;
+BEGIN
+  -- Listed without the 0, asked with it.
+  INSERT INTO public.contacts (user_id, account_id, phone)
+  VALUES (v_user, v_a, '37061287001') RETURNING id INTO v_without;
+  PERFORM public.set_contact_opt_out(v_a, v_without, true, 'keyword');
+  PERFORM pg_temp.expect(pg_temp.gate(NULL, '370061287001', 'template', 'Utility', 'api'), 'contact_opted_out', '12 with 0');
+  INSERT INTO public.contacts (user_id, account_id, phone)
+  VALUES (v_user, v_a, '+370 061 287 001') RETURNING id INTO v_with;
+  IF (SELECT opted_out_at FROM public.contacts WHERE id = v_with) IS NULL THEN
+    RAISE EXCEPTION '12: the form with a 0 did not take the opt-out';
+  END IF;
+
+  -- START on one form clears the other.
+  IF NOT public.set_contact_opt_out(v_a, v_with, false, 'keyword') THEN
+    RAISE EXCEPTION '12: clearing changed nothing';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.contacts WHERE id IN (v_with, v_without) AND opted_out_at IS NOT NULL) THEN
+    RAISE EXCEPTION '12: a form stayed opted out';
+  END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(v_without, NULL, 'session', NULL, 'flow'), 'ok', '12 cleared');
+  PERFORM pg_temp.expect(pg_temp.gate(v_with, NULL, 'session', NULL, 'flow'), 'ok', '12 cleared');
+
+  -- Listed with the 0, asked without it, by a contact that was there before.
+  INSERT INTO public.contacts (user_id, account_id, phone)
+  VALUES (v_user, v_a, '37061287002') RETURNING id INTO v_earlier;
+  INSERT INTO public.contacts (user_id, account_id, phone)
+  VALUES (v_user, v_a, '370061287002') RETURNING id INTO v_with;
+  PERFORM public.set_contact_opt_out(v_a, v_with, true, 'keyword');
+  PERFORM pg_temp.expect(pg_temp.gate(NULL, '37061287002', 'template', 'Utility', 'api'), 'contact_opted_out', '12 without 0');
+  PERFORM pg_temp.expect(pg_temp.gate(v_earlier, NULL, 'session', NULL, 'broadcast'), 'contact_opted_out', '12 earlier contact');
+  DELETE FROM public.contacts WHERE id = v_earlier;
+  INSERT INTO public.contacts (user_id, account_id, phone)
+  VALUES (v_user, v_a, '37061287002') RETURNING id INTO v_earlier;
+  IF (SELECT opted_out_at FROM public.contacts WHERE id = v_earlier) IS NULL THEN
+    RAISE EXCEPTION '12: the form without a 0 did not take the opt-out';
+  END IF;
+
+  -- An unrelated number.
+  PERFORM pg_temp.expect(pg_temp.gate(NULL, '37061287003', 'template', 'Utility', 'api'), 'ok', '12 unrelated');
+  INSERT INTO public.contacts (user_id, account_id, phone)
+  VALUES (v_user, v_a, '37061287003') RETURNING id INTO v_without;
+  IF (SELECT opted_out_at FROM public.contacts WHERE id = v_without) IS NOT NULL THEN
+    RAISE EXCEPTION '12: an unrelated number was opted out';
+  END IF;
+END
+$$;
+
+-- 13. An account whose only data is an opt-out cannot be given up: deleting it
+-- would forget who asked not to be messaged.
+INSERT INTO auth.users (id, email) VALUES
+  ('c0000000-0000-4000-8000-000000000087', 'gate-c@ci.test'),
+  ('d0000000-0000-4000-8000-000000000087', 'gate-d@ci.test');
+INSERT INTO public.contact_opt_outs (account_id, phone_normalized, source)
+SELECT account_id, '15550087020', 'keyword' FROM public.profiles
+WHERE user_id = 'c0000000-0000-4000-8000-000000000087';
+INSERT INTO public.contact_opt_out_user_ids (account_id, wa_user_id, source)
+SELECT account_id, 'US.87000000000000000020', 'keyword' FROM public.profiles
+WHERE user_id = 'd0000000-0000-4000-8000-000000000087';
+-- Nobody is signed in while the invitation is made.
+SELECT set_config('request.jwt.claims', '{}', true);
+INSERT INTO public.account_invitations (account_id, token_hash, role, created_by_user_id, expires_at)
+VALUES (current_setting('ci.a')::uuid, 'ci-gate-invite', 'agent',
+        'a0000000-0000-4000-8000-000000000087', now() + interval '1 day');
+
+DO $$
+DECLARE
+  v_user text;
+BEGIN
+  FOREACH v_user IN ARRAY ARRAY['c0000000-0000-4000-8000-000000000087', 'd0000000-0000-4000-8000-000000000087'] LOOP
+    PERFORM pg_temp.act_as(v_user::uuid);
+    PERFORM pg_temp.refused('SELECT public.redeem_invitation(''ci-gate-invite'')', 'Your account already contains data%');
+    RESET ROLE;
+  END LOOP;
   RAISE NOTICE 'send gate checks passed';
 END
 $$;

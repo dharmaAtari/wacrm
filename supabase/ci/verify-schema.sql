@@ -338,6 +338,9 @@ BEGIN
     RAISE EXCEPTION 'the avatar cap is missing — migration 084 did not apply';
   END IF;
   IF to_regclass('public.contact_opt_outs') IS NULL
+     OR to_regclass('public.contact_opt_out_user_ids') IS NULL
+     OR to_regprocedure('public.opt_out_phone_forms(text)') IS NULL
+     OR to_regprocedure('public.opt_out_user_key(text)') IS NULL
      OR (SELECT count(*) FROM information_schema.columns
          WHERE table_schema = 'public' AND table_name = 'contacts'
            AND column_name IN ('opted_out_at', 'opt_out_source')) <> 2

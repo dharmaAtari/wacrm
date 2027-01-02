@@ -234,6 +234,8 @@ BEGIN
   VALUES (v_a, 'broadcast_recipients', DATE '2000-01-01', 1);
   INSERT INTO contact_opt_outs (account_id, phone_normalized, source)
   VALUES (v_a, '15550066999', 'manual');
+  INSERT INTO contact_opt_out_user_ids (account_id, wa_user_id, source)
+  VALUES (v_a, 'US.66000000000000000001', 'manual');
 END
 $$;
 
@@ -289,7 +291,8 @@ INSERT INTO ci_tenant_tables (name, find, changes) VALUES
   ('member_presence', 'user_id = ''a0000000-0000-4000-8000-000000000066''', 'status'),
   ('account_usage', format('account_id = %L', current_setting('ci.account_a')), 'contacts_count'),
   ('usage_counters', format('account_id = %L', current_setting('ci.account_a')), 'value'),
-  ('contact_opt_outs', format('account_id = %L', current_setting('ci.account_a')), 'source');
+  ('contact_opt_outs', format('account_id = %L', current_setting('ci.account_a')), 'source'),
+  ('contact_opt_out_user_ids', format('account_id = %L', current_setting('ci.account_a')), 'source');
 
 -- These two have a trigger that refuses the insert before row-level security
 -- is asked, so their insert policy is not reached here.

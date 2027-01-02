@@ -235,6 +235,10 @@ jobs:
                               AND prosrc LIKE '%valid_limit_overrides%') THEN
               RAISE EXCEPTION 'a second run put back an older admin function';
             END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'redeem_invitation'
+                           AND prosrc LIKE '%FROM contact_opt_outs %' AND prosrc LIKE '%FROM contact_opt_out_user_ids %') THEN
+              RAISE EXCEPTION 'a second run lost the opt-out check on joining an account';
+            END IF;
             RAISE NOTICE 'second run check passed';
           END
           $$;

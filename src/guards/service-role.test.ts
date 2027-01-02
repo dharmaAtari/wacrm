@@ -88,6 +88,10 @@ const APPROVED: Record<string, string> = {
     'Steps are read and written by automation id only: every caller first matches the automation to its account. stepIdsTakenElsewhere reads step ids across accounts and returns only yes or no.',
   'lib/flows/engine.ts': 'Given the account by the webhook; works on that account\'s flows and runs.',
   'lib/flows/meta-send.ts': ENGINE_SEND,
+  'lib/sending/gate.ts':
+    'Calls authorize_send and release_quota for the account passed in, which refuses a contact of another account.',
+  'lib/sending/opt-out.ts':
+    'Changes or reads one contact\'s opt-out, filtered by the account passed in.',
   'lib/storage/media-access.ts':
     'Looks up which account owns a file; callers sign a URL only after that matches theirs.',
   'lib/whatsapp/broadcast-resume.ts':

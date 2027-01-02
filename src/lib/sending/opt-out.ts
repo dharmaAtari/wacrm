@@ -1,0 +1,76 @@
+// ============================================================
+// Opt-out (migration 087, decision 0007).
+//
+// Both database calls use the service role. `accountId` must come
+// from a checked session, API key or webhook.
+// ============================================================
+
+import { errorForLog } from '@/lib/errors'
+import { supabaseAdmin } from '@/lib/supabase/admin'
+
+const KEYWORDS: Record<string, 'stop' | 'start'> = {
+  STOP: 'stop',
+  UNSUBSCRIBE: 'stop',
+  'STOP ALL': 'stop',
+  'बंद': 'stop',
+  'रोको': 'stop',
+  START: 'start',
+  SUBSCRIBE: 'start',
+}
+
+/** Whether the whole message is an opt-out or opt-in keyword. */
+export function classifyOptKeyword(text: string): 'stop' | 'start' | null {
+  const word = text.trim().replace(/\s+/g, ' ').toUpperCase()
+  return Object.hasOwn(KEYWORDS, word) ? KEYWORDS[word] : null
+}
+
+/**
+ * The identities the signature-verified webhook proves the sender has. Never
+ * from a contact row or a request body. One is needed to opt back in.
+ */
+export interface ProvenIdentity {
+  phone?: string | null
+  waUserId?: string | null
+}
+
+/** Opt a contact out or back in. Returns whether the state changed. */
+export async function setOptOut(
+  accountId: string,
+  contactId: string,
+  optedOut: boolean,
+  source: 'keyword' | 'manual' | 'api',
+  proven: ProvenIdentity,
+): Promise<boolean> {
+  const { data, error } = await supabaseAdmin().rpc('set_contact_opt_out', {
+    p_account_id: accountId,
+    p_contact_id: contactId,
+    p_opted_out: optedOut,
+    p_source: source,
+    p_phone: proven.phone ?? null,
+    p_user_id: proven.waUserId ?? null,
+  })
+  if (error) throw new Error(`set_contact_opt_out failed: ${error.code}`)
+  if (typeof data !== 'boolean') throw new Error('set_contact_opt_out answered no result')
+  return data
+}
+
+/**
+ * Whether the contact row says opted out; true when it cannot be told. The
+ * opt-out lists, which only the database's own functions can read, are not
+ * looked at here: `authorize_send` reads them and still refuses.
+ */
+export async function isContactOptedOut(accountId: string, contactId: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabaseAdmin()
+      .from('contacts')
+      .select('opted_out_at')
+      .eq('id', contactId)
+      .eq('account_id', accountId)
+      .maybeSingle()
+    if (error || !data) return true
+    return data.opted_out_at !== null
+  } catch (err) {
+    console.error('[opt-out] read failed:', errorForLog(err))
+    return true
+  }
+}

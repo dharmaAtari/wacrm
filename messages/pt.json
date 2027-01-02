@@ -2727,7 +2727,8 @@
       "conversationNotFound": "conversa não encontrada nesta conta",
       "requestFailed": "a solicitação ao WhatsApp falhou",
       "metaUnreachable": "Não foi possível acessar a Graph API da Meta. Verifique se este servidor tem acesso à internet para graph.facebook.com e tente novamente.",
-      "accountNotWritable": "Esta conta não pode enviar mensagens no momento"
+      "accountNotWritable": "Esta conta não pode enviar mensagens no momento",
+      "contactOptedOut": "Este contato pediu para não receber mensagens"
     },
     "engine": {
       "needsContact": "{step} precisa de um contato",

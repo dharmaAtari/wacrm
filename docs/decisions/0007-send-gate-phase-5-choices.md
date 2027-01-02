@@ -33,6 +33,9 @@ and let some senders skip the opt-out check.
     and stays charged.
 12. The gate refuses when it cannot decide.
 13. `messages_sent` counts authorisations, not confirmed deliveries.
+14. Meta's own "stop marketing messages" setting (`user_preferences` webhook) is not handled yet.
+    Meta itself refuses those sends (error 131050), and the webhook needs setup in the Meta app.
+    It is a marketing-only choice, so it must not later be merged with STOP, which blocks every template.
 
 ## What follows
 

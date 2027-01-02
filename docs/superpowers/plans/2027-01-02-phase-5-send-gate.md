@@ -152,3 +152,4 @@
 
 - Add `src/lib/sending/` to `AGENTS.md` section 6.
 - Apply 087 before deploying this code, or every send is refused.
+- Later: subscribe to Meta's `user_preferences` webhook and skip marketing for those users (record 0007, choice 14). Until then such sends fail at Meta with error 131050 and still use one quota unit.

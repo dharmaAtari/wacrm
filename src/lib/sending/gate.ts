@@ -21,6 +21,8 @@ import {
   sendTextMessage,
   type MetaSendResult,
 } from '@/lib/whatsapp/meta-api'
+import { phoneVariants } from '@/lib/whatsapp/phone-utils'
+import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity'
 
 export interface SendContext {
   accountId: string
@@ -103,10 +105,24 @@ async function refusal(accountId: string, permit: Permit): Promise<Error> {
 }
 
 /**
+ * Whether `to` is the address the gate was asked about, or another form of it:
+ * padding, or for a phone number a trunk 0 put in or taken out. A WhatsApp
+ * user id has one form.
+ */
+function isAuthorisedAddress(phone: string | null, to: unknown): boolean {
+  const authorised = phone?.trim()
+  if (!authorised || typeof to !== 'string') return false
+  const address = to.trim()
+  if (isBusinessScopedUserId(authorised)) return address === authorised
+  return phoneVariants(authorised).includes(address)
+}
+
+/**
  * Ask the gate, then run `work` with the only sender that permit allows. One
  * permit is one message: a retry with another form of the number stays inside
- * `work`. A charged unit is given back when `work` fails and no template
- * request was handed to Meta.
+ * `work`. The sender refuses any other address or account. A charged unit is
+ * given back once when `work` ends, by returning or throwing, with no template
+ * request handed to Meta and no unknown delivery.
  */
 export async function withSendPermit<T>(
   ctx: SendContext,
@@ -127,37 +143,64 @@ export async function withSendPermit<T>(
   if (permit.result !== 'ok') throw await refusal(ctx.accountId, permit)
 
   let handedToMeta = false
+  let deliveryUnknown = false
 
-  function guarded<A>(kind: SendContext['kind'], send: (args: A) => Promise<MetaSendResult>) {
+  function guarded<A extends { to: string; accountId?: string }>(
+    kind: SendContext['kind'],
+    send: (args: A) => Promise<MetaSendResult>,
+    takesAccountId = false,
+  ) {
     return async (args: A) => {
       if (ctx.kind !== kind) throw new Error(`a ${kind} send does not fit a ${ctx.kind} permit`)
-      return send(args)
+      if (!isAuthorisedAddress(ctx.phone, args.to)) {
+        throw new Error('the send address is not the authorised one')
+      }
+      if (takesAccountId && args.accountId !== ctx.accountId) {
+        throw new Error('the send account is not the authorised one')
+      }
+      try {
+        return await send(args)
+      } catch (err) {
+        if (err instanceof MetaUnknownDeliveryError) deliveryUnknown = true
+        throw err
+      }
     }
   }
 
   const sender: Sender = {
     text: guarded('session', sendTextMessage),
-    media: guarded('session', sendMediaMessage),
+    media: guarded('session', sendMediaMessage, true),
     buttons: guarded('session', sendInteractiveButtons),
     list: guarded('session', sendInteractiveList),
     reaction: guarded('reaction', sendReactionMessage),
-    template: guarded('template', (args: Parameters<typeof sendTemplateMessage>[0]) =>
-      sendTemplateMessage({
-        ...args,
-        onRequest: () => {
-          args.onRequest?.()
-          handedToMeta = true
-        },
-      }),
+    template: guarded(
+      'template',
+      (args: Parameters<typeof sendTemplateMessage>[0]) =>
+        sendTemplateMessage({
+          ...args,
+          onRequest: () => {
+            args.onRequest?.()
+            handedToMeta = true
+          },
+        }),
+      true,
     ),
   }
 
-  try {
-    return await work(sender)
-  } catch (err) {
-    if (permit.period && !handedToMeta && !(err instanceof MetaUnknownDeliveryError)) {
+  const giveBackUnused = async () => {
+    if (permit.period && !handedToMeta && !deliveryUnknown) {
       await releaseBroadcastQuota(db, ctx.accountId, permit.period, 1)
     }
+  }
+
+  let result: T
+  try {
+    result = await work(sender)
+  } catch (err) {
+    if (err instanceof MetaUnknownDeliveryError) deliveryUnknown = true
+    await giveBackUnused()
     throw err
   }
+  await giveBackUnused()
+  return result
 }

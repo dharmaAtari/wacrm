@@ -85,6 +85,7 @@ import {
   editConditionConfig,
   listTimeZones,
 } from "@/lib/automations/time-of-day"
+import { isSubmitEnter } from "@/lib/keyboard"
 
 // ------------------------------------------------------------
 // Types (builder-local — mirror the flattened rows we POST)
@@ -969,7 +970,7 @@ function KeywordMatchConfig({
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            if (isSubmitEnter(e)) {
               e.preventDefault()
               commit()
             }
@@ -1042,7 +1043,7 @@ function InteractiveReplyConfig({
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === "Enter") {
+          if (isSubmitEnter(e)) {
             e.preventDefault()
             commit()
           }

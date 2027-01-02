@@ -35,6 +35,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { errorForLog } from "@/lib/errors";
+import { isSubmitEnter } from "@/lib/keyboard";
 
 /**
  * Flows list page.
@@ -297,7 +298,7 @@ export default function FlowsPage() {
               placeholder={t("placeholderName")}
               className="bg-card"
               onKeyDown={(e) => {
-                if (e.key === "Enter") handleCreate();
+                if (isSubmitEnter(e)) handleCreate();
               }}
             />
           </div>

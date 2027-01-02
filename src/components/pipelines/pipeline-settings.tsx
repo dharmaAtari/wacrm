@@ -41,6 +41,7 @@ import {
 } from "@/components/icons";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { isSubmitEnter } from "@/lib/keyboard";
 
 const STAGE_COLORS = [
   "#3b82f6",
@@ -330,7 +331,7 @@ export function PipelineSettings({
                     placeholder={t("newStageNamePlaceholder")}
                     className="border-input bg-card text-sm text-foreground"
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") handleAddStage();
+                      if (isSubmitEnter(e)) handleAddStage();
                     }}
                   />
                   <Button

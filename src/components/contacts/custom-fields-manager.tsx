@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Loader2, Plus, Trash2 } from '@/components/icons';
 import { useTranslations } from 'next-intl';
+import { isSubmitEnter } from '@/lib/keyboard';
 
 interface CustomFieldsManagerProps {
   open: boolean;
@@ -180,7 +181,7 @@ export function CustomFieldsPanel() {
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (isSubmitEnter(e)) {
               e.preventDefault();
               void handleCreate();
             }
@@ -264,7 +265,7 @@ function FieldRow({
         onChange={(e) => setName(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
+          if (isSubmitEnter(e)) e.currentTarget.blur();
         }}
         aria-label={t('renameAria', { name: field.field_name })}
         className="focus:border-primary h-8 border-transparent bg-transparent text-foreground hover:border-border"

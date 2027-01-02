@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Bot, RotateCcw, Send, Loader2, UserCircle2, ArrowRight } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { isSubmitEnter } from '@/lib/keyboard';
 
 interface Turn {
   role: 'user' | 'assistant';
@@ -75,7 +76,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (isSubmitEnter(e) && !e.shiftKey) {
       e.preventDefault();
       void send();
     }

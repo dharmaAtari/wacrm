@@ -62,6 +62,7 @@ import { NodeConfigForm } from './forms/node-config-form';
 import { NodeKeySelect } from './forms/fields';
 import { IssueLine } from './validation-panel';
 import { useFlowEditor, type BuilderState } from './flow-editor-state';
+import { isSubmitEnter } from '@/lib/keyboard';
 
 // ============================================================
 // Local state shape — mirrors the DB but the configs are typed
@@ -246,7 +247,7 @@ function KeywordsInput({
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
+        if (isSubmitEnter(e)) {
           e.preventDefault();
           commit();
         }

@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import type { Tag } from '@/types';
 import { errorForLog } from '@/lib/errors';
+import { isSubmitEnter } from '@/lib/keyboard';
 
 const PRESET_COLORS = [
   { name: 'red', value: '#ef4444' },
@@ -204,7 +205,7 @@ export function TagManager() {
                 value={newTagName}
                 onChange={(e) => setNewTagName(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleCreate();
+                  if (isSubmitEnter(e)) handleCreate();
                 }}
                 disabled={saving}
                 maxLength={40}

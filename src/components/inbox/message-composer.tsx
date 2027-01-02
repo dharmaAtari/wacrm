@@ -57,6 +57,7 @@ import type { InteractiveMessagePayload, QuickReply } from "@/types";
 import { QuickReplyPicker } from "./quick-reply-picker";
 import { settleIfStillOpen } from "@/lib/inbox/late-results";
 import { createStagedUploadSlot } from "@/lib/inbox/staged-upload";
+import { isSubmitEnter } from "@/lib/keyboard";
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = "image" | "video" | "document" | "audio";
@@ -259,7 +260,7 @@ function ConversationComposer({
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
-      if (e.key === "Enter" && !e.shiftKey && enterSends) {
+      if (isSubmitEnter(e) && !e.shiftKey && enterSends) {
         e.preventDefault();
         handleSend();
       }
@@ -931,7 +932,7 @@ function MediaDraftPreview({
             maxLength={MEDIA_CAPTION_MAX}
             onChange={(e) => onCaptionChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (isSubmitEnter(e) && !e.shiftKey) {
                 e.preventDefault();
                 onSend();
               }

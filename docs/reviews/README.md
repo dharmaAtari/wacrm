@@ -36,8 +36,8 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 
 | Verdict | Backend | Security | Screens | Total |
 | --- | --- | --- | --- | --- |
-| Fixed | 3 | 3 | 5 | 11 |
-| Fix now | 1 | 0 | 2 | 3 |
+| Fixed | 3 | 3 | 7 | 13 |
+| Fix now | 1 | 0 | 0 | 1 |
 | Later | 14 | 2 | 8 | 24 |
 | Accept | 0 | 0 | 0 | 0 |
 
@@ -81,11 +81,11 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 | M1 | Contact notes saved on the wrong contact | Fixed (c585e09, 014fab4) | Not tried in a browser |
 | M2 | Older messages from one chat appear in another | Fixed (c585e09, 014fab4) | Not tried in a browser |
 | M3 | Delivery ticks scroll the chat to the bottom | Later (no phase yet) | Annoying, nothing is lost or misdirected |
-| M4 | Enter sends half-typed Korean or other IME text | Fix now | Sends unfinished text to a customer; a very small change |
+| M4 | Enter sends half-typed Korean or other IME text | Fixed (phase R task 9) | Not tried in a browser or with a real input method |
 | M5 | Lists and totals are cut at the database row limit | Later (phase 12) | Needs more than 1,000 rows; do it sooner for a large customer |
 | M6 | Broadcasts depend on the browser tab and can resend | Later (phase 6) | **Partly fixed** (bed8d9e): a lost answer is no longer retried. A closed tab or an unchecked write can still cause a duplicate |
 | M7 | CSV formula injection | Fixed (same as security M1) | Not tested in a spreadsheet |
-| M8 | CSV import removes apostrophes and breaks on multi-line cells | Fix now | Silently corrupts customer names on import |
+| M8 | CSV import removes apostrophes and breaks on multi-line cells | Fixed (phase R task 9) | Unit tests only; an unmatched quote is kept as text |
 | M9 | Focusing the embeddings key field deletes the stored key | Fixed (9df8b43) | Not tried in a browser |
 | M10 | Deleting a contact deletes the chat history without saying so | Fixed (9df8b43) | Warning text in four languages |
 | M11 | Realtime subscriptions are not filtered by account | Later (phase 12) | A load question |

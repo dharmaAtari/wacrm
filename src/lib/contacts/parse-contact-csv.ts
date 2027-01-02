@@ -49,8 +49,10 @@ export interface ParseContactCsvResult {
 export function parseContactCsv(text: string): ParseContactCsvResult {
   // Excel's "CSV UTF-8" starts with a byte-order mark, which would make the
   // first header "\ufeffphone" and hide the phone column.
-  const lines = text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
-  if (lines.length < 2) {
+  const source = text.replace(/^\uFEFF/, '').trim();
+  const delimiter = detectDelimiter(source.split(/\r?\n/, 1)[0]);
+  const records = parseCsvRecords(source, delimiter);
+  if (records.length < 2) {
     return {
       rows: [],
       hasPhoneColumn: false,
@@ -59,9 +61,8 @@ export function parseContactCsv(text: string): ParseContactCsvResult {
     };
   }
 
-  const delimiter = detectDelimiter(lines[0]);
-  const headers = parseCsvLine(lines[0], delimiter).map((h) =>
-    h.trim().toLowerCase().replace(/["']/g, '')
+  const headers = records[0].map((h) =>
+    h.toLowerCase().replace(/["']/g, '')
   );
 
   const phoneIdx = headers.indexOf('phone');
@@ -81,35 +82,23 @@ export function parseContactCsv(text: string): ParseContactCsvResult {
 
   const rows: ParsedContactRow[] = [];
 
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-
-    const values = parseCsvLine(line, delimiter);
+  for (const values of records.slice(1)) {
     // A row with no usable phone is pushed through rather than dropped
     // here — dedupeByPhone (shared with the webhook/manual-form paths)
     // already treats an empty normalized key as invalid, and counting
     // it there means the import result can tell the user "N contacts
     // had no phone" instead of the row just vanishing with the total
     // row count silently short of what's actually in the file.
+    // Quotes and apostrophes are never part of a number (Excel users type a
+    // leading ' to keep it as text). Every other column keeps them.
     const phone = values[phoneIdx]?.replace(/["']/g, '').trim() ?? '';
 
     rows.push({
       phone,
-      name:
-        nameIdx >= 0
-          ? values[nameIdx]?.replace(/["']/g, '').trim() || undefined
-          : undefined,
-      email:
-        emailIdx >= 0
-          ? values[emailIdx]?.replace(/["']/g, '').trim() || undefined
-          : undefined,
-      company:
-        companyIdx >= 0
-          ? values[companyIdx]?.replace(/["']/g, '').trim() || undefined
-          : undefined,
-      tagNames:
-        tagsIdx >= 0 ? parseTagCell(values[tagsIdx]?.replace(/["']/g, '')) : [],
+      name: nameIdx >= 0 ? values[nameIdx] || undefined : undefined,
+      email: emailIdx >= 0 ? values[emailIdx] || undefined : undefined,
+      company: companyIdx >= 0 ? values[companyIdx] || undefined : undefined,
+      tagNames: tagsIdx >= 0 ? parseTagCell(values[tagsIdx]) : [],
     });
   }
 
@@ -138,22 +127,69 @@ function detectDelimiter(header: string): string {
   return best;
 }
 
-/** Simple CSV line parse (handles quoted fields). */
-function parseCsvLine(line: string, delimiter = ','): string[] {
-  const values: string[] = [];
+/**
+ * Split CSV text into records of trimmed values, skipping blank lines.
+ * A field that starts with a quote may hold delimiters, line breaks and
+ * doubled quotes. Any other quote is ordinary text.
+ */
+function parseCsvRecords(text: string, delimiter: string): string[][] {
+  const records: string[][] = [];
+  let values: string[] = [];
   let current = '';
-  let inQuotes = false;
+  let recordStart = 0;
 
-  for (const char of line) {
-    if (char === '"') {
-      inQuotes = !inQuotes;
-    } else if (char === delimiter && !inQuotes) {
+  for (let i = 0; i <= text.length; i++) {
+    const char = text[i];
+    if (char === '"' && !current.trim()) {
+      const quoted = readQuotedField(text, i, delimiter);
+      if (quoted) {
+        current = quoted.value;
+        i = quoted.end - 1;
+        continue;
+      }
+    }
+    if (char === delimiter) {
       values.push(current.trim());
       current = '';
+    } else if (char === '\n' || char === undefined) {
+      values.push(current.trim());
+      if (text.slice(recordStart, i).trim()) records.push(values);
+      values = [];
+      current = '';
+      recordStart = i + 1;
     } else {
       current += char;
     }
   }
-  values.push(current.trim());
-  return values;
+  return records;
+}
+
+/**
+ * Read the quoted field opening at `start`. `end` is the index of the
+ * delimiter or line break after it. Returns null when the closing quote is
+ * missing or is followed by other text, so the caller keeps the opening quote
+ * as text: one stray quote must not swallow the rows after it.
+ */
+function readQuotedField(
+  text: string,
+  start: number,
+  delimiter: string
+): { value: string; end: number } | null {
+  let value = '';
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] !== '"') {
+      value += text[i];
+    } else if (text[i + 1] === '"') {
+      value += '"';
+      i++;
+    } else {
+      let end = i + 1;
+      while (end < text.length && text[end] !== delimiter && text[end] !== '\n' && !text[end].trim()) {
+        end++;
+      }
+      if (end < text.length && text[end] !== delimiter && text[end] !== '\n') return null;
+      return { value: value.replace(/\r\n/g, '\n'), end };
+    }
+  }
+  return null;
 }

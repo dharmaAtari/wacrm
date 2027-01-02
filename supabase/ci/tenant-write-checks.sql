@@ -232,6 +232,8 @@ BEGIN
   -- The usage row came with the account.
   INSERT INTO usage_counters (account_id, metric, period_start, value)
   VALUES (v_a, 'broadcast_recipients', DATE '2000-01-01', 1);
+  INSERT INTO contact_opt_outs (account_id, phone_normalized, source)
+  VALUES (v_a, '15550066999', 'manual');
 END
 $$;
 
@@ -286,7 +288,8 @@ INSERT INTO ci_tenant_tables (name, find, changes) VALUES
   ('profiles', 'user_id = ''a0000000-0000-4000-8000-000000000066''', 'full_name'),
   ('member_presence', 'user_id = ''a0000000-0000-4000-8000-000000000066''', 'status'),
   ('account_usage', format('account_id = %L', current_setting('ci.account_a')), 'contacts_count'),
-  ('usage_counters', format('account_id = %L', current_setting('ci.account_a')), 'value');
+  ('usage_counters', format('account_id = %L', current_setting('ci.account_a')), 'value'),
+  ('contact_opt_outs', format('account_id = %L', current_setting('ci.account_a')), 'source');
 
 -- These two have a trigger that refuses the insert before row-level security
 -- is asked, so their insert policy is not reached here.

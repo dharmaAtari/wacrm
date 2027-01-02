@@ -38,7 +38,7 @@ BEGIN
   SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO offenders
   FROM pg_class c
   WHERE c.oid = ANY (ARRAY['public.platform_audit_log', 'public.platform_admins',
-                       'public.platform_settings']::regclass[])
+                       'public.platform_settings', 'public.contact_opt_outs']::regclass[])
     AND (
       has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
       OR has_any_column_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE')

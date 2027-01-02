@@ -337,6 +337,16 @@ BEGIN
   IF to_regprocedure('public.my_avatar_folder_has_room()') IS NULL THEN
     RAISE EXCEPTION 'the avatar cap is missing — migration 084 did not apply';
   END IF;
+  IF to_regclass('public.contact_opt_outs') IS NULL
+     OR (SELECT count(*) FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'contacts'
+           AND column_name IN ('opted_out_at', 'opt_out_source')) <> 2
+     OR (SELECT count(*) FROM pg_trigger
+         WHERE tgname IN ('contacts_opt_out_guard', 'contacts_opt_out_inherit', 'contacts_opt_out_remember')) <> 3
+     OR to_regprocedure('public.set_contact_opt_out(uuid,uuid,boolean,text)') IS NULL
+     OR to_regprocedure('public.authorize_send(uuid,uuid,text,text,text,text,boolean)') IS NULL THEN
+    RAISE EXCEPTION 'the send gate or the opt-out list is missing — migration 087 did not apply';
+  END IF;
   IF (
     SELECT COUNT(*) FROM pg_constraint
     WHERE conname IN ('accounts_limit_overrides_valid', 'accounts_features_valid')

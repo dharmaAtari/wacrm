@@ -140,6 +140,11 @@ jobs:
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
           docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/plan-limits-checks.sql
 
+      - name: Check the send gate and opt-out
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/send-gate-checks.sql
+
       - name: Check the saved header media of a broadcast
         run: |
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
@@ -190,7 +195,9 @@ jobs:
               supabase/migrations/084_plan_limits.sql \
               supabase/migrations/084_plan_limits.sql \
               supabase/migrations/085_broadcast_header_media.sql \
-              supabase/migrations/085_broadcast_header_media.sql
+              supabase/migrations/085_broadcast_header_media.sql \
+              supabase/migrations/087_send_gate.sql \
+              supabase/migrations/087_send_gate.sql
             cat <<'SQL'
           DO $$
           BEGIN

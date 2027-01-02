@@ -40,9 +40,19 @@ and let some senders skip the opt-out check.
     Meta itself refuses those sends (error 131050), and the webhook needs setup in the Meta app.
     It is a marketing-only choice, so it must not later be merged with STOP, which blocks every template.
 
+15. A template's category holds only for the WhatsApp Business Account it was reported for. Each row
+    records that account (`waba_id`, migration 090) when it is synced, submitted, or named by a category
+    webhook. A send counts the stored category only when it matches the account the send goes out on;
+    a missing or different one counts as Marketing. A submission Meta answers without a category is
+    stored as Marketing, and so is a local row that a webhook names under another Meta id.
+16. A team member opting a contact out by hand ends the contact's active flow runs and waiting
+    automations, as STOP does.
+
 ## What follows
 
 - Migration 087 must be applied before the new code, or every send is refused.
+- Migration 090 must be applied before the new code. Every account then presses "Sync from Meta" once;
+  until then its templates count as Marketing.
 - Migration 088 must be applied before the new code, or every delivery holding a STOP is answered 500.
 - An opted-out contact who writes again gets only an answer typed by a person (or sent by the API).
 - A STOP sent to a cancelled account is not recorded, because its messages are not stored.

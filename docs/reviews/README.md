@@ -59,7 +59,7 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 | M12 | The scheduled job drains 50 waits a call, and a brief database error fails a wait | Later (phase 6) | Replaced by the job queue |
 | M13 | Nothing calls the scheduled jobs | Fixed (fb828c6) | A `ticker` service; not run in docker. Without Compose it must be started by hand |
 | M14 | Outgoing webhooks get one attempt | Later (phase 6) | Task 6.5 moves them to the queue |
-| M15 | No index on `broadcast_recipients(contact_id)` | Later (phase 6) | Add it with migration 090, or sooner with any migration |
+| M15 | No index on `broadcast_recipients(contact_id)` | Later (phase 6) | Add it with migration 091, or sooner with any migration |
 | M16 | Deals in different currencies are added together | Fixed (8842308, phase R task 10) | Pipeline board, analytics and dashboard. The dashboard needs migration `086` applied |
 | M17 | The dashboard scans all messages on every load | Later (phase 12) | Suspected only; measure with real volume |
 | M18 | Rate limits are counted per process | Later (phase 12) | Task 12.1; consider before hosting |
@@ -191,7 +191,7 @@ The accepted limits are under "What follows" in [decision 0007](../decisions/000
 | Finding | When |
 | --- | --- |
 | With several Meta apps, a delivery whose app cannot be confirmed is dropped with 200, so a STOP in it is lost | Needs the owner's decision |
-| The SQL checks of migrations 087 to 089 have never run in CI | First CI run |
+| The SQL checks of migrations 087 to 090 have never run in CI | First CI run |
 | Nothing of phase 5 has been tried against a real WhatsApp account, and the opt-out screens were not looked at in light, dark or at phone width | Before a real customer |
 | An account suspended in the middle of a dashboard broadcast: the browser may be unable to record recipients already sent, and a resume could message them again | Phase 6 |
 | Nothing tells an admin to "Sync from Meta" after template categories were reset | Later |

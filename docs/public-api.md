@@ -83,6 +83,7 @@ may be reworded.
 | 429    | `rate_limited` | Per-key rate limit exceeded                      |
 | 400    | `bad_request`  | Malformed input                                  |
 | 404    | `not_found`    | No such resource                                 |
+| 404    | `contact_not_found` | `POST /api/v1/messages`: the contact no longer exists when the send is checked; nothing is sent |
 | 500    | `internal`     | Server error                                     |
 | 503    | `unavailable`  | The key could not be verified right now — retry  |
 

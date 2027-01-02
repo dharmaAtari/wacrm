@@ -153,6 +153,7 @@
 ### Task 9: The template category cannot be edited to dodge the quota (build before Task 8)
 
 **Files:** migration 089, a check in `supabase/ci/`, the template routes and sync code under `src/app/api/whatsapp/templates/` and `src/lib/whatsapp/`, the gate callers.
+Also in migration 089 (follow-up from the review of 088): the two `DELETE`s in `set_contact_opt_out` repeat the time condition, so an older START can never remove a STOP saved just after its check.
 
 **Rules:** signed-in browser roles cannot insert or change `message_templates.category`, `status` or `meta_template_id`; the server routes write them with the service role, filtered by the checked account, after the same role check as today. A category change reported by Meta's webhook is stored. The category counts only when the template row's language equals the language sent; otherwise the gate treats it as Marketing.
 

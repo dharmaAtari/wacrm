@@ -65,6 +65,20 @@ function metaFailure(err: unknown, step: MetaConnectStep, ctx: MetaErrorContext)
 }
 
 /**
+ * A template's category holds for the WhatsApp Business Account that gave it,
+ * and decides what a send costs. When that account may change, every template
+ * counts as Marketing until "Sync from Meta". `accountId` is the session's.
+ */
+async function resetTemplateCategories(accountId: string): Promise<boolean> {
+  const { error } = await supabaseAdmin()
+    .from('message_templates')
+    .update({ category: 'Marketing' })
+    .eq('account_id', accountId)
+  if (error) console.error('Error resetting template categories:', error.code)
+  return !error
+}
+
+/**
  * GET /api/whatsapp/config
  *
  * Used by the "Test API Connection" button and by the page to check
@@ -398,7 +412,7 @@ export async function POST(request: Request) {
     // rather than null it out.
     const { data: existing } = await supabaseAdmin()
       .from('whatsapp_config')
-      .select('id, registered_at, phone_number_id, verify_token')
+      .select('id, registered_at, phone_number_id, verify_token, waba_id')
       .eq('account_id', accountId)
       .maybeSingle()
 
@@ -515,6 +529,17 @@ export async function POST(request: Request) {
       updated_at: new Date().toISOString(),
     }
 
+    // Before the save, which is refused if this fails. No row may follow a
+    // disconnect, so it counts as a change too.
+    if (!existing || (existing.waba_id ?? null) !== baseRow.waba_id) {
+      if (!(await resetTemplateCategories(accountId))) {
+        return NextResponse.json(
+          { error: t('whatsappConfig.saveFailed') },
+          { status: 500 }
+        )
+      }
+    }
+
     if (existing) {
       const { error: updateError } = await supabaseAdmin()
         .from('whatsapp_config')
@@ -595,6 +620,13 @@ export async function POST(request: Request) {
 export async function DELETE() {
   try {
     const { supabase, accountId } = await requireWritable('admin')
+
+    if (!(await resetTemplateCategories(accountId))) {
+      return NextResponse.json(
+        { error: t('whatsappConfig.deleteFailed') },
+        { status: 500 }
+      )
+    }
 
     const { error: deleteError } = await supabase
       .from('whatsapp_config')

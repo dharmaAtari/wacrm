@@ -14,6 +14,10 @@ const configUpdates: Record<string, unknown>[] = []
 const serviceRoleConfigScopes: [string, unknown][] = []
 let userClientConfigWrites = 0
 let configDeletes = 0
+const templateResets: { patch: unknown; filters: [string, unknown][] }[] = []
+let templateResetError: { code: string } | null = null
+/** Template resets and config writes, in the order they happened. */
+const writeOrder: string[] = []
 
 const STORED_CONFIG = {
   id: 'cfg-1',
@@ -60,7 +64,10 @@ function makeSupabaseMock() {
       return b
     })
     b.delete = vi.fn(() => {
-      if (table === 'whatsapp_config') configDeletes += 1
+      if (table === 'whatsapp_config') {
+        configDeletes += 1
+        writeOrder.push('config')
+      }
       return b
     })
     b.single = vi.fn(async () => result())
@@ -95,6 +102,7 @@ vi.mock('@supabase/supabase-js', () => ({
       serviceRole.lookups += 1
       const b: Record<string, unknown> = {}
       let sawNeq = false
+      let reset: (typeof templateResets)[number] | null = null
       b.select = vi.fn(() => b)
       b.neq = vi.fn(() => {
         sawNeq = true
@@ -102,14 +110,26 @@ vi.mock('@supabase/supabase-js', () => ({
       })
       b.eq = vi.fn((column: string, value: unknown) => {
         if (table === 'whatsapp_config') serviceRoleConfigScopes.push([column, value])
+        reset?.filters.push([column, value])
         return b
       })
       b.insert = vi.fn((row: Record<string, unknown>) => {
-        if (table === 'whatsapp_config') configInserts.push(row)
+        if (table === 'whatsapp_config') {
+          configInserts.push(row)
+          writeOrder.push('config')
+        }
         return b
       })
       b.update = vi.fn((patch: Record<string, unknown>) => {
-        if (table === 'whatsapp_config') configUpdates.push(patch)
+        if (table === 'whatsapp_config') {
+          configUpdates.push(patch)
+          writeOrder.push('config')
+        }
+        if (table === 'message_templates') {
+          reset = { patch, filters: [] }
+          templateResets.push(reset)
+          writeOrder.push('templates')
+        }
         return b
       })
       const read = () =>
@@ -118,7 +138,8 @@ vi.mock('@supabase/supabase-js', () => ({
           : { data: null, error: null }
       b.single = vi.fn(async () => read())
       b.maybeSingle = vi.fn(async () => read())
-      b.then = (resolve: (v: unknown) => unknown) => resolve({ data: null, error: null })
+      b.then = (resolve: (v: unknown) => unknown) =>
+        resolve({ data: null, error: reset ? templateResetError : null })
       return b
     }),
   })),
@@ -181,6 +202,9 @@ beforeEach(() => {
   configInserts.length = 0
   configUpdates.length = 0
   configDeletes = 0
+  templateResets.length = 0
+  templateResetError = null
+  writeOrder.length = 0
   serviceRoleConfigScopes.length = 0
   userClientConfigWrites = 0
   serviceRole.lookups = 0
@@ -456,5 +480,81 @@ describe('GET /api/whatsapp/config rate limit', () => {
     expect(res.headers.get('Retry-After')).toBeTruthy()
     expect(serviceRole.lookups).toBe(0)
     expect(metaCallCount()).toBe(0)
+  })
+})
+
+// A template's category holds for the WhatsApp Business Account that gave it,
+// and decides what a send costs.
+describe('template categories when the WhatsApp Business Account changes', () => {
+  const RESET = { patch: { category: 'Marketing' }, filters: [['account_id', 'acct-1']] }
+
+  it.each([
+    ['changes', STORED_CONFIG, { waba_id: '777888999' }],
+    ['is cleared', STORED_CONFIG, { waba_id: '' }],
+    ['is set for the first time', { ...STORED_CONFIG, waba_id: null }, {}],
+    // A disconnect deletes the row, so nothing says which account it was.
+    ['is saved again after a disconnect', null, {}],
+  ])('resets them before saving when the id %s', async (_name, stored, body) => {
+    storedConfig = stored as typeof storedConfig
+
+    const res = await saveConfig(body)
+
+    expect(res.status).toBe(200)
+    expect(templateResets).toEqual([RESET])
+    expect(writeOrder).toEqual(['templates', 'config'])
+  })
+
+  it('keeps them when the id stays the same', async () => {
+    storedConfig = { ...STORED_CONFIG }
+
+    const res = await saveConfig()
+
+    expect(res.status).toBe(200)
+    expect(templateResets).toEqual([])
+    expect(configUpdates).toHaveLength(1)
+  })
+
+  it.each([
+    ['a change', STORED_CONFIG],
+    ['a first save', null],
+  ])('refuses %s when the reset fails', async (_name, stored) => {
+    storedConfig = stored
+    templateResetError = { code: '57014' }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await saveConfig({ waba_id: '777888999' })
+
+    log.mockRestore()
+    expect(res.status).toBe(500)
+    expect(configInserts).toHaveLength(0)
+    expect(configUpdates).toHaveLength(0)
+  })
+
+  it('resets them before a disconnect', async () => {
+    const res = await DELETE()
+
+    expect(res.status).toBe(200)
+    expect(templateResets).toEqual([RESET])
+    expect(writeOrder).toEqual(['templates', 'config'])
+  })
+
+  it('refuses a disconnect when the reset fails', async () => {
+    templateResetError = { code: '57014' }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await DELETE()
+
+    log.mockRestore()
+    expect(res.status).toBe(500)
+    expect(configDeletes).toBe(0)
+  })
+
+  it('leaves them alone for a caller who may not save', async () => {
+    callerRole = 'agent'
+
+    await saveConfig({ waba_id: '777888999' })
+    await DELETE()
+
+    expect(templateResets).toEqual([])
   })
 })

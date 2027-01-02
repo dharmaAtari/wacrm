@@ -66,4 +66,9 @@ and let some senders skip the opt-out check.
   the one sent. Any other send with a row is charged as Marketing, so an `en_US` step that finds only `en` costs a unit.
 - A category change is stored from Meta's `template_category_update` webhook, which must be switched on in the
   Meta app; without it the change arrives only with "Sync from Meta".
+- Migration 089 goes with or after the new code: the old template submit, sync and edit fail under it.
+- Category events carry no order, so a late or repeated one can overwrite a newer category until the next sync.
+- A category changed by an edit counts as Marketing until sync or the webhook reports it.
+- When the WhatsApp Business Account id changes, is cleared or is saved after a disconnect, all of the account's
+  templates become Marketing until the next sync.
 - `docs/SAAS_ARCHITECTURE.md` sections 4.1, 5.3, 6.3, 6.4, 7.6, 10 and 18 are corrected in this phase.

@@ -152,6 +152,9 @@ describe('POST /api/whatsapp/templates/sync', () => {
       account_id: 'acct-1',
       user_id: 'syncing-admin',
       name: 'order_update',
+      category: 'Utility',
+      status: 'APPROVED',
+      meta_template_id: 'meta-1',
     })
   })
 

@@ -172,24 +172,28 @@ export async function PATCH(request: Request, context: TemplateIdContext) {
       }
 
       const metaPayload = buildMetaTemplatePayload(payload)
+      let failure: string | null = null
       try {
-        await editMessageTemplate({
+        const edit = await editMessageTemplate({
           metaTemplateId: existing.meta_template_id,
           accessToken,
           components: metaPayload.components,
           category: categoryChanged ? metaPayload.category : undefined,
         })
+        if (!edit.success) failure = t('templates.metaEditFailed')
       } catch (e) {
-        const message = publicErrorText(e, t('templates.metaEditFailed'))
+        failure = publicErrorText(e, t('templates.metaEditFailed'))
+      }
+      if (failure) {
         await supabaseAdmin()
           .from('message_templates')
           .update({
-            submission_error: message,
+            submission_error: failure,
             last_submitted_at: new Date().toISOString(),
           })
           .eq('id', id)
           .eq('account_id', accountId)
-        return NextResponse.json({ error: message }, { status: 502 })
+        return NextResponse.json({ error: failure }, { status: 502 })
       }
     }
 
@@ -198,7 +202,9 @@ export async function PATCH(request: Request, context: TemplateIdContext) {
     const { data: row, error: updErr } = await supabaseAdmin()
       .from('message_templates')
       .update({
-        category: payload.category,
+        // Meta's answer names no category, so a new one counts as Marketing
+        // until "Sync from Meta" or Meta's webhook reports it.
+        ...(categoryChanged ? { category: 'Marketing' } : {}),
         ...templatePayloadColumns(payload),
         status: 'PENDING',
         submission_error: null,

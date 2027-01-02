@@ -83,6 +83,8 @@ interface TemplateCategoryUpdateValue {
   message_template_language?: string
   previous_category?: string
   new_category?: string
+  /** On the 24-hour notice only: what it will become. `new_category` is current. */
+  correct_category?: string
 }
 
 export interface TemplateWebhookChange {
@@ -379,7 +381,8 @@ async function createStubForUnknownTemplate(
     user_id: config.user_id,
     meta_template_id: metaTemplateId,
     name,
-    language: event.language || DEFAULT_TEMPLATE_LANGUAGE,
+    // Meta's codes use '_'; no two of them differ only by a '-'.
+    language: (event.language || DEFAULT_TEMPLATE_LANGUAGE).replaceAll('-', '_'),
     body_text: STUB_BODY_TEXT,
     ...event.fields,
   }

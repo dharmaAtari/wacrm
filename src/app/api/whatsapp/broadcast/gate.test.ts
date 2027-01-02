@@ -72,6 +72,39 @@ describe('POST /api/whatsapp/broadcast through the send gate', () => {
     expect(fake.state.released).toEqual([releasedArgs('acc-1', 1)])
   })
 
+  it('sends en_GB with only an en Utility row, asking the gate as Marketing', async () => {
+    use({
+      message_templates: [
+        {
+          id: 'tpl-1',
+          user_id: 'user-1',
+          name: 't',
+          language: 'en',
+          category: 'Utility',
+          meta_template_id: 'meta-1',
+          body_text: 'Hi',
+        },
+      ],
+    })
+
+    const body = await (
+      await POST(
+        new Request('http://t/api/whatsapp/broadcast', {
+          method: 'POST',
+          body: JSON.stringify({
+            template_name: 't',
+            template_language: 'en_GB',
+            phone_numbers: ['+15550000001'],
+          }),
+        }),
+      )
+    ).json()
+
+    expect(fake.state.asked[0]).toMatchObject({ p_category: 'Marketing' })
+    expect(h.send).toHaveBeenCalledWith(expect.objectContaining({ language: 'en_GB' }))
+    expect(body).toMatchObject({ sent: 1, failed: 0 })
+  })
+
   it('names the contact of a number that has one', async () => {
     use({ contacts: [{ id: 'c1', phone_normalized: '15550000001' }] })
 

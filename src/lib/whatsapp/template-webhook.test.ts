@@ -101,7 +101,8 @@ function makeSupabaseStub(
 }
 
 describe('isTemplateWebhookField', () => {
-  it('recognises the three template fields', () => {
+  it('recognises the four template fields', () => {
+    expect(isTemplateWebhookField('template_category_update')).toBe(true);
     expect(isTemplateWebhookField('message_template_status_update')).toBe(true);
     expect(isTemplateWebhookField('message_template_quality_update')).toBe(true);
     expect(isTemplateWebhookField('message_template_components_update')).toBe(
@@ -688,10 +689,6 @@ describe('handleTemplateWebhookChange — category update', () => {
       stub,
     );
 
-  it('is a template field', () => {
-    expect(isTemplateWebhookField('template_category_update')).toBe(true);
-  });
-
   it.each([
     ['MARKETING', 'Marketing'],
     ['UTILITY', 'Utility'],
@@ -707,6 +704,37 @@ describe('handleTemplateWebhookChange — category update', () => {
       update: { category: stored },
       filter: { column: 'meta_template_id', value: '12345' },
     });
+  });
+
+  // Meta's 24-hour notice: new_category is still the current one.
+  it('stores the current category from an advance notice', async () => {
+    const { stub, calls } = makeSupabaseStub();
+
+    await report({ new_category: 'UTILITY', correct_category: 'MARKETING' }, stub);
+
+    expect(calls[1].update).toEqual({ category: 'Utility' });
+  });
+
+  it.each([
+    ['en-US', 'en_US'],
+    ['en_US', 'en_US'],
+    ['de', 'de'],
+  ])('creates a stub for language %s as %s', async (reported, stored) => {
+    const { stub, calls } = makeSupabaseStub(
+      { data: [], error: null },
+      { configRows: [CONFIG] },
+    );
+
+    await report(
+      {
+        new_category: 'UTILITY',
+        message_template_name: 'made_in_meta',
+        message_template_language: reported,
+      },
+      stub,
+    );
+
+    expect(calls[2].insert).toMatchObject({ language: stored, meta_template_id: '12345' });
   });
 
   it('writes nothing without a new category', async () => {

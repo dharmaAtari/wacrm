@@ -128,7 +128,7 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
 }))
 
 const meta = vi.hoisted(() => ({
-  editMessageTemplate: vi.fn(async () => ({})),
+  editMessageTemplate: vi.fn(async () => ({ success: true })),
   deleteMessageTemplate: vi.fn(async () => ({})),
 }))
 vi.mock('@/lib/whatsapp/meta-api', () => meta)
@@ -138,6 +138,8 @@ vi.mock('@/lib/whatsapp/template-header-handle', () => ({
 }))
 
 import { PATCH, DELETE } from './route'
+import { templateSendCategory } from '@/lib/whatsapp/template-send-category'
+import type { MessageTemplate } from '@/types'
 import { __resetRateLimitForTests } from '@/lib/rate-limit'
 
 const params = Promise.resolve({ id: TEMPLATE.id })
@@ -236,8 +238,25 @@ describe('PATCH category changes', () => {
     expect(meta.editMessageTemplate).toHaveBeenCalledWith(
       expect.objectContaining({ metaTemplateId: 'meta-1', category: 'UTILITY' }),
     )
-    expect(templateUpdates[0]).toMatchObject({ category: 'Utility', status: 'PENDING' })
+    // Meta has not said it agrees: sync or the webhook will.
+    expect(templateUpdates[0]).toMatchObject({ category: 'Marketing', status: 'PENDING' })
     expect(updateFilters[0]).toContainEqual(['account_id', 'acct-1'])
+  })
+
+  it('still counts a rejected Marketing template edited to Utility as Marketing', async () => {
+    templateRow = { ...TEMPLATE, status: 'REJECTED' }
+
+    await patchTemplate({ category: 'Utility' })
+
+    const saved = { ...templateRow, ...templateUpdates[0] } as unknown as MessageTemplate
+    expect(templateSendCategory(saved, 'en_US')).toBe('Marketing')
+  })
+
+  it('leaves the stored category alone when it did not change', async () => {
+    await patchTemplate()
+
+    expect(templateUpdates[0]).not.toHaveProperty('category')
+    expect(templateUpdates[0]).toMatchObject({ status: 'PENDING' })
   })
 
   it('leaves the category out of the Meta edit when it did not change', async () => {
@@ -247,6 +266,31 @@ describe('PATCH category changes', () => {
     expect(meta.editMessageTemplate).toHaveBeenCalledWith(
       expect.objectContaining({ category: undefined }),
     )
+  })
+})
+
+describe('an edit Meta does not accept', () => {
+  it.each([
+    ['answers success: false', async () => ({ success: false })],
+    [
+      'throws',
+      async () => {
+        throw new Error('Meta said no')
+      },
+    ],
+  ])('saves only the failure, for the caller account, when Meta %s', async (_name, answer) => {
+    templateRow = { ...TEMPLATE, status: 'REJECTED' }
+    meta.editMessageTemplate.mockImplementationOnce(answer)
+
+    const res = await patchTemplate({ category: 'Utility' })
+
+    expect(res.status).toBe(502)
+    expect(templateUpdates).toHaveLength(1)
+    expect(Object.keys(templateUpdates[0]).sort()).toEqual([
+      'last_submitted_at',
+      'submission_error',
+    ])
+    expect(updateFilters[0]).toContainEqual(['account_id', 'acct-1'])
   })
 })
 

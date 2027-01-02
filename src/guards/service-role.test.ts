@@ -65,7 +65,7 @@ const APPROVED: Record<string, string> = {
   'app/api/whatsapp/broadcast/[id]/resume/route.ts':
     'Session route: claims the broadcast by account before delivering it.',
   'app/api/whatsapp/config/route.ts':
-    'Session route: own settings; one cross-account read refuses a number another account holds.',
+    'Session route: own settings and template categories, by the caller\'s account; one cross-account read refuses a number another account holds.',
   'app/api/whatsapp/config/verify-registration/route.ts': SESSION_CONFIG,
   'app/api/whatsapp/health/route.ts': SESSION_CONFIG,
   'app/api/whatsapp/media/[mediaId]/route.ts': SESSION_CONFIG,

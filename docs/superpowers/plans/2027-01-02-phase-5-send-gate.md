@@ -123,6 +123,7 @@
 **Interfaces and rules:**
 
 - The check uses the text of a text message, or the label (then payload) of a template quick-reply button.
+- The proven identity is `message.from` and `message.from_user_id`. The contact entry of the delivery may supply the user id only when its `wa_id` equals `message.from`; otherwise there is no user id. The webhook today pairs messages and contact entries by position (`contacts[i] || contacts[0]`), so check the same rule wherever that pairing writes a user id onto a contact. Extra test: a two-sender delivery with one contact entry never clears the other person.
 - It runs after the duplicate check and the conversation update, before the `mayAct` return, so a suspended account still records it.
 - `setOptOut` is given the identity of the incoming message (sender phone and WhatsApp user id, from the signature-verified payload), for `stop` and for `start`. Never the values stored on the contact row.
 - `stop`: record with source `keyword`; end the contact's active flow run and expire its waiting automation runs. `start`: clear. In both cases no flow, automation or AI starts; the `message.received` customer webhook still fires when `mayAct`.

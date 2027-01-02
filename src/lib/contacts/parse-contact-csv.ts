@@ -149,14 +149,14 @@ function parseCsvRecords(text: string, delimiter: string): string[][] {
   let values: string[] = [];
   let current = '';
   let recordStart = 0;
+  // Known once the header record is read. Looked up once: doing it per quoted
+  // field takes seconds on a large file.
+  let phoneIdx = -1;
 
   for (let i = 0; i <= text.length; i++) {
     const char = text[i];
     if (char === '"' && !current.trim()) {
       const quoted = readQuotedField(text, i, delimiter);
-      const phoneIdx = records.length
-        ? headerNames(records[0]).indexOf('phone')
-        : -1;
       if (quoted && !holdsAnotherRecord(text, i, quoted.end, delimiter, phoneIdx)) {
         current = quoted.value;
         i = quoted.end - 1;
@@ -168,7 +168,10 @@ function parseCsvRecords(text: string, delimiter: string): string[][] {
       current = '';
     } else if (char === '\n' || char === undefined) {
       values.push(current.trim());
-      if (text.slice(recordStart, i).trim()) records.push(values);
+      if (text.slice(recordStart, i).trim()) {
+        records.push(values);
+        if (records.length === 1) phoneIdx = headerNames(values).indexOf('phone');
+      }
       values = [];
       current = '';
       recordStart = i + 1;

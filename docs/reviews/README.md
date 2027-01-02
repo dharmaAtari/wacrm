@@ -85,7 +85,7 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 | M5 | Lists and totals are cut at the database row limit | Later (phase 12) | Needs more than 1,000 rows; do it sooner for a large customer |
 | M6 | Broadcasts depend on the browser tab and can resend | Later (phase 6) | **Partly fixed** (bed8d9e): a lost answer is no longer retried. A closed tab or an unchecked write can still cause a duplicate |
 | M7 | CSV formula injection | Fixed (same as security M1) | Not tested in a spreadsheet |
-| M8 | CSV import removes apostrophes and breaks on multi-line cells | Fixed (phase R task 9) | Unit tests only. Stray quotes are kept as text; two of them can still join lines that hold no international number |
+| M8 | CSV import removes apostrophes and breaks on multi-line cells | Fixed (phase R task 9) | Unit tests only. Limits: a stray quote in a column before phone plus an extra comma can still drop a row silently; national-format rows (no +) can be merged; a + number in the phone position on a later line of a quoted value becomes its own row |
 | M9 | Focusing the embeddings key field deletes the stored key | Fixed (9df8b43) | Not tried in a browser |
 | M10 | Deleting a contact deletes the chat history without saying so | Fixed (9df8b43) | Warning text in four languages |
 | M11 | Realtime subscriptions are not filtered by account | Later (phase 12) | A load question |

@@ -217,3 +217,13 @@ describe('parseContactCsv rows are never bent into other contacts', () => {
     expect(row.tagNames).toEqual(['VIP', 'Lead', 'New']);
   });
 });
+
+describe('parseContactCsv speed', () => {
+  it('does not reread the header for every quoted field', () => {
+    const header = `phone,${'x,'.repeat(20_000)}name`;
+    const csv = `${header}\n${'+14155550101,"a"\n'.repeat(4_000)}`;
+    const started = performance.now();
+    expect(parseContactCsv(csv).rows).toHaveLength(4_000);
+    expect(performance.now() - started).toBeLessThan(1_500);
+  });
+});

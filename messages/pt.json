@@ -567,7 +567,7 @@
     "since": "Desde {date}",
     "markButton": "Marcar como descadastrado",
     "confirmTitle": "Marcar este contato como descadastrado?",
-    "confirmBody": "Ele deixará de receber suas mensagens. Você não pode desfazer. Somente o contato pode, enviando START.",
+    "confirmBody": "Ele deixará de receber modelos, campanhas e mensagens automáticas. Um membro da equipe ainda pode responder manualmente. Você não pode desfazer. Somente o contato pode, enviando START.",
     "confirm": "Marcar como descadastrado",
     "cancel": "Cancelar",
     "failed": "Não foi possível marcar este contato como descadastrado."

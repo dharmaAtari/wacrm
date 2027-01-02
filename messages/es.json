@@ -567,7 +567,7 @@
     "since": "Desde el {date}",
     "markButton": "Marcar como dado de baja",
     "confirmTitle": "¿Marcar este contacto como dado de baja?",
-    "confirmBody": "Dejará de recibir tus mensajes. No puedes deshacerlo. Solo el contacto puede hacerlo, enviando START.",
+    "confirmBody": "Dejará de recibir plantillas, campañas y mensajes automáticos. Un miembro del equipo aún puede responderle manualmente. No puedes deshacerlo. Solo el contacto puede hacerlo, enviando START.",
     "confirm": "Marcar como dado de baja",
     "cancel": "Cancelar",
     "failed": "No se pudo marcar este contacto como dado de baja."

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { loadContactPanel } from "./contact-panel";
+import { keepOptOut, loadContactPanel, shownOptOut } from "./contact-panel";
 
 /** Every query on `table` resolves to `results[table]`. */
 function fakeDb(results: Record<string, { data?: unknown; error?: unknown }>) {
@@ -52,5 +52,23 @@ describe("loadContactPanel", () => {
       },
     } as unknown as SupabaseClient;
     expect(await loadContactPanel(db, "c")).toBeNull();
+  });
+});
+
+describe("the opt-out shown in the panel", () => {
+  const at = "2027-01-02T10:00:00Z";
+
+  it("is not erased by an older answer", () => {
+    expect(keepOptOut(at, null)).toBe(at);
+    expect(keepOptOut(null, at)).toBe(at);
+    expect(keepOptOut(null, null)).toBeNull();
+  });
+
+  it("comes from the list row only until the panel has read it", () => {
+    expect(shownOptOut(null, at, false)).toBe(at);
+    // A START since the list loaded: the panel's own read wins.
+    expect(shownOptOut(null, at, true)).toBeNull();
+    expect(shownOptOut(at, null, true)).toBe(at);
+    expect(shownOptOut(null, undefined, false)).toBeNull();
   });
 });

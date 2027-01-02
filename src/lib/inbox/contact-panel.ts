@@ -49,3 +49,20 @@ export async function loadContactPanel(
     return null;
   }
 }
+
+/** A browser cannot clear an opt-out, so a null answer may just be an older read. */
+export function keepOptOut(seen: string | null, loaded: string | null): string | null {
+  return loaded ?? seen;
+}
+
+/**
+ * The list row stands in only until the panel has read the contact: the row can
+ * be older than a START.
+ */
+export function shownOptOut(
+  seen: string | null,
+  listValue: string | null | undefined,
+  panelRead: boolean,
+): string | null {
+  return seen ?? (panelRead ? null : (listValue ?? null));
+}

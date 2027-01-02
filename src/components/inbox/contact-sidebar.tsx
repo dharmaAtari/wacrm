@@ -36,7 +36,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
-import { loadContactPanel } from "@/lib/inbox/contact-panel";
+import { keepOptOut, loadContactPanel, shownOptOut } from "@/lib/inbox/contact-panel";
 import { errorForLog } from "@/lib/errors";
 import { ContactOptOut } from "@/components/contacts/contact-opt-out";
 
@@ -65,9 +65,8 @@ function ContactPanel({ contact }: ContactSidebarProps) {
   const [tags, setTags] = useState<(Tag & { contact_tag_id: string })[]>([]);
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [savingTags, setSavingTags] = useState(false);
-  const [optedOutAt, setOptedOutAt] = useState<string | null>(
-    contact?.opted_out_at ?? null,
-  );
+  /** Set by this panel's own reads and by marking here. */
+  const [seenOptOut, setSeenOptOut] = useState<string | null>(null);
   const [newNote, setNewNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -84,7 +83,7 @@ function ContactPanel({ contact }: ContactSidebarProps) {
     setNotes(data.notes);
     setAllTags(data.allTags);
     setTags(data.tags);
-    setOptedOutAt(data.optedOutAt);
+    setSeenOptOut((seen) => keepOptOut(seen, data.optedOutAt));
     setStatus("ready");
   }, [contact]);
 
@@ -164,6 +163,7 @@ function ContactPanel({ contact }: ContactSidebarProps) {
 
   const displayName = contact.name || contactHandle(contact);
   const initials = displayName.charAt(0).toUpperCase();
+  const optedOutAt = shownOptOut(seenOptOut, contact.opted_out_at, status === "ready");
 
   return (
     <div className="flex h-full w-70 flex-col border-l border-border bg-card">
@@ -195,7 +195,7 @@ function ContactPanel({ contact }: ContactSidebarProps) {
                 <ContactOptOut
                   contactId={contact.id}
                   optedOutAt={optedOutAt}
-                  onOptedOut={setOptedOutAt}
+                  onOptedOut={setSeenOptOut}
                 />
               </div>
             )}

@@ -567,7 +567,7 @@
     "since": "Since {date}",
     "markButton": "Mark as opted out",
     "confirmTitle": "Mark this contact as opted out?",
-    "confirmBody": "They will stop receiving your messages. You cannot undo this. Only the contact can, by sending START.",
+    "confirmBody": "Templates, campaigns and automatic messages to them will stop. A team member can still reply by hand. You cannot undo this. Only the contact can, by sending START.",
     "confirm": "Mark as opted out",
     "cancel": "Cancel",
     "failed": "Could not mark this contact as opted out."

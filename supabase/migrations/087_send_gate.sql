@@ -62,15 +62,15 @@ $$;
 REVOKE ALL ON FUNCTION public.opt_out_phone_forms(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.opt_out_phone_forms(text) TO service_role;
 
--- A WhatsApp user id without padding, which the send path trims away. NULL for
--- none.
+-- A WhatsApp user id in one spelling: no padding, which the send path trims
+-- away, and upper case. NULL for none.
 CREATE OR REPLACE FUNCTION public.opt_out_user_key(p_wa_user_id text)
 RETURNS text
 LANGUAGE sql
 IMMUTABLE
 SET search_path = ''
 AS $$
-  SELECT nullif(regexp_replace(p_wa_user_id, '[^A-Za-z0-9.]', '', 'g'), '');
+  SELECT nullif(upper(regexp_replace(p_wa_user_id, '[^A-Za-z0-9.]', '', 'g')), '');
 $$;
 REVOKE ALL ON FUNCTION public.opt_out_user_key(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.opt_out_user_key(text) TO service_role;
@@ -180,30 +180,35 @@ CREATE TRIGGER contacts_opt_out_remember
   EXECUTE FUNCTION public.contacts_opt_out_remember();
 
 -- ---------- the server changes an opt-out ----------
--- Returns whether anything changed.
+-- p_phone and p_user_id are the identities the signature-verified webhook
+-- proves the sender has. A STOP lists them as well as the row's own. A START
+-- takes only them off the lists: what a row holds proves nothing, as agents can
+-- edit it. Returns whether anything changed (opting out: whether the contact's
+-- own state did).
 CREATE OR REPLACE FUNCTION public.set_contact_opt_out(
   p_account_id uuid,
   p_contact_id uuid,
   p_opted_out  boolean,
-  p_source     text
+  p_source     text,
+  p_phone      text DEFAULT NULL,
+  p_user_id    text DEFAULT NULL
 ) RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  v_phone text;
-  v_user text;
+  v_digits text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_user   text := public.opt_out_user_key(p_user_id);
   v_phones text[];
-  v_users text[];
   v_changed boolean;
 BEGIN
-  IF p_opted_out IS NULL OR p_source IS NULL OR p_source NOT IN ('keyword', 'manual', 'api') THEN
+  IF p_opted_out IS NULL OR p_source IS NULL OR p_source NOT IN ('keyword', 'manual', 'api')
+     OR (NOT p_opted_out AND v_digits = '' AND v_user IS NULL) THEN
     RAISE EXCEPTION 'invalid_opt_out_request' USING ERRCODE = 'invalid_parameter_value';
   END IF;
 
-  SELECT c.phone_normalized, public.opt_out_user_key(c.wa_user_id) INTO v_phone, v_user
-  FROM public.contacts c
+  PERFORM 1 FROM public.contacts c
   WHERE c.id = p_contact_id AND c.account_id = p_account_id
   FOR NO KEY UPDATE;
   IF NOT FOUND THEN
@@ -211,37 +216,50 @@ BEGIN
   END IF;
 
   IF p_opted_out THEN
+    IF v_digits <> '' THEN
+      INSERT INTO public.contact_opt_outs (account_id, phone_normalized, source)
+      VALUES (p_account_id, v_digits, p_source)
+      ON CONFLICT (account_id, phone_normalized) DO NOTHING;
+    END IF;
+    IF v_user IS NOT NULL THEN
+      INSERT INTO public.contact_opt_out_user_ids (account_id, wa_user_id, source)
+      VALUES (p_account_id, v_user, p_source)
+      ON CONFLICT (account_id, wa_user_id) DO NOTHING;
+    END IF;
     UPDATE public.contacts
     SET opted_out_at = now(), opt_out_source = p_source
     WHERE id = p_contact_id AND account_id = p_account_id AND opted_out_at IS NULL;
-    v_changed := FOUND;             -- the trigger above lists the identities
+    v_changed := FOUND;             -- the trigger above lists the row's identities
   ELSE
-    -- Every form of the number, its user id, and the user ids of the rows that
-    -- hold those forms: one left behind would keep refusing after START.
-    v_phones := public.opt_out_phone_forms(v_phone);
-    SELECT array_remove(array_agg(DISTINCT public.opt_out_user_key(c.wa_user_id)), NULL) INTO v_users
-    FROM public.contacts c
-    WHERE c.account_id = p_account_id
-      AND (c.id = p_contact_id OR c.phone_normalized = ANY (v_phones));
-
+    v_phones := public.opt_out_phone_forms(v_digits);
     DELETE FROM public.contact_opt_outs
     WHERE account_id = p_account_id AND phone_normalized = ANY (v_phones);
     v_changed := FOUND;
     DELETE FROM public.contact_opt_out_user_ids
-    WHERE account_id = p_account_id AND wa_user_id = ANY (v_users);
+    WHERE account_id = p_account_id AND wa_user_id = v_user;
     v_changed := v_changed OR FOUND;
-    UPDATE public.contacts
+    -- The contact, and other rows with a proven identity, once nothing they
+    -- hold is still listed.
+    UPDATE public.contacts c
     SET opted_out_at = NULL, opt_out_source = NULL
-    WHERE account_id = p_account_id AND opted_out_at IS NOT NULL
-      AND (id = p_contact_id OR phone_normalized = ANY (v_phones)
-           OR public.opt_out_user_key(wa_user_id) = ANY (v_users));
+    WHERE c.account_id = p_account_id AND c.opted_out_at IS NOT NULL
+      AND (c.id = p_contact_id OR c.phone_normalized = ANY (v_phones)
+           OR public.opt_out_user_key(c.wa_user_id) = v_user)
+      AND NOT EXISTS (
+        SELECT 1 FROM public.contact_opt_outs o
+        WHERE o.account_id = p_account_id
+          AND o.phone_normalized = ANY (public.opt_out_phone_forms(c.phone_normalized)))
+      AND NOT EXISTS (
+        SELECT 1 FROM public.contact_opt_out_user_ids u
+        WHERE u.account_id = p_account_id
+          AND u.wa_user_id = public.opt_out_user_key(c.wa_user_id));
     v_changed := v_changed OR FOUND;
   END IF;
   RETURN v_changed;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.set_contact_opt_out(uuid, uuid, boolean, text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.set_contact_opt_out(uuid, uuid, boolean, text) TO service_role;
+REVOKE ALL ON FUNCTION public.set_contact_opt_out(uuid, uuid, boolean, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_contact_opt_out(uuid, uuid, boolean, text, text, text) TO service_role;
 
 -- ---------- the send gate ----------
 -- One call for each message, before Meta is called. Returns

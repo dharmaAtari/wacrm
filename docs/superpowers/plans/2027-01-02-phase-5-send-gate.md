@@ -40,7 +40,7 @@
 - BEFORE trigger on contacts (insert and update). For any role that is not `service_role` or `postgres` (same test as 084's `contacts_stamp_created_via`): setting an opt-out stamps now() and `manual`; clearing one raises `opt_out_cannot_be_cleared` (insufficient_privilege); an existing opt-out keeps its time and source.
 - BEFORE trigger on contacts insert and update of phone (security definer): if the digits of the phone are listed in `contact_opt_outs` for that account, the row takes that time and source. Build the digits exactly as the generated column `phone_normalized` of migration 022 does (the generated value is not available in a BEFORE trigger).
 - AFTER trigger (security definer): a contact that has an opt-out and a phone number is added to `contact_opt_outs` (do nothing on conflict).
-- `public.set_contact_opt_out(p_account_id uuid, p_contact_id uuid, p_opted_out boolean, p_source text)` returns boolean "did the state change". Setting stamps the contact and the list. Clearing removes the list row and clears the contact. Unknown contact for that account, or unknown source: raise. Execute for service_role only.
+- `public.set_contact_opt_out(p_account_id uuid, p_contact_id uuid, p_opted_out boolean, p_source text, p_phone text default null, p_user_id text default null)` returns boolean "did the state change". `p_phone` and `p_user_id` are the identities the signature-verified webhook proves. Setting stamps the contact and lists its identities and the two given. Clearing raises when both are empty, removes from the lists only the forms of `p_phone` and `p_user_id` (never identities collected from a row), and clears a contact (the one named, and others with those identities) only when none of its own identities is still listed. Unknown contact for that account, or unknown source: raise. Execute for service_role only.
 - `public.authorize_send(p_account_id uuid, p_contact_id uuid, p_phone text, p_kind text, p_category text, p_source text, p_prepaid boolean default false)` returns jsonb with `result`, `status` (account status) and `period` (the quota period charged, or null). Security definer, empty search_path, execute for service_role only.
   - `p_kind`: `session`, `template`, `reaction`. `p_source`: `inbox`, `api`, `automation`, `flow`, `ai`, `broadcast`, `system`. Anything else raises. `system` with a kind other than `session` raises. `template` with neither contact nor phone raises.
   - Order: account writable (trial, active, past_due) else `account_not_writable`; contact id, if given, must belong to the account else `contact_not_found`; opt-out found by the contact id or by the phone digits (in contacts or `contact_opt_outs`) inside the account; opted out and (kind is template, or source is automation, flow, ai or broadcast) gives `contact_opted_out`; kind template, category `Marketing` or null, not prepaid: reserve one unit with 084's `reserve_quota`, none left gives `plan_limit_broadcast_recipients`; add one to the `messages_sent` usage counter of the current IST month (extend 084's metric constraint if it has one); `ok`.
@@ -59,8 +59,10 @@
 - `SendContext`: `accountId`, `contactId` (string or null), `phone` (string or null), `kind`, `templateCategory` (string or null), `source`, `prepaid` (optional).
 - `withSendPermit(ctx, work)`: calls `authorize_send`; on `ok` runs `work(sender)` and returns its result. `sender` has `text`, `template`, `media`, `buttons`, `list` and `reaction`, each taking the same argument as the matching function in `meta-api.ts`. A method that does not fit `ctx.kind` throws without calling Meta (`template` only for template, `reaction` only for reaction, the other four only for session). If `work` throws and a unit was charged and no template request was handed to Meta (use the existing `onRequest` of `sendTemplateMessage`, still calling the caller's own `onRequest`), give the unit back once with the quota release used by broadcasts. After a `MetaUnknownDeliveryError` nothing is given back.
 - `SendRefusedError` (a `UserFacingError`): `code` and `status`. `account_pending`, `account_suspended`, `account_cancelled` (403, from `writeRefusalCode`, falling back to `account_suspended`), `contact_opted_out` (409), `plan_limit_broadcast_recipients` (402, existing plan limit message), `contact_not_found` (404). A database error or an unknown result throws a plain error (nothing is sent).
-- `opt-out.ts`: `classifyOptKeyword(text)` returns `stop`, `start` or null; `setOptOut(accountId, contactId, optedOut, source)` returns whether the state changed; `isContactOptedOut(accountId, contactId)` returns true when it cannot tell.
+- `opt-out.ts`: `classifyOptKeyword(text)` returns `stop`, `start` or null; `setOptOut(accountId, contactId, optedOut, source, proven)` returns whether the state changed, where `proven` holds the phone number and WhatsApp user id proven by the signature-verified webhook (both may be absent only when opting out; never taken from a contact row or a request body); `isContactOptedOut(accountId, contactId)` returns true when it cannot tell.
 - Keywords, whole message, trimmed, case ignored, inner spaces collapsed: stop = `STOP`, `UNSUBSCRIBE`, `STOP ALL`, `बंद`, `रोको`; start = `START`, `SUBSCRIBE`.
+
+**Address rule (also for Tasks 3, 4 and 5):** `authorize_send` is always given, as `p_phone`, the exact address being sent to (the phone number, or the WhatsApp user id for a contact without one), together with the contact id.
 
 **Test cases:** 1 ok result runs work once. 2 each refusal code gives the matching error and status, work not run. 3 RPC error: throws, work not run. 4 wrong method for the kind: throws, Meta not called. 5 failure before the request: one release with the charged period. 6 failure after `onRequest`: no release. 7 unknown delivery: no release, error passed through unchanged. 8 prepaid or uncharged: never releases. 9 two variant attempts under one permit authorise once. 10 keywords: ` stop `, `Stop   All`, `रोको` match; `stop it`, empty and `stopp` do not. 11 `isContactOptedOut` with a database error: true.
 
@@ -69,6 +71,8 @@
 ### Task 3: Inbox, public API and reactions
 
 **Files:** change `src/lib/whatsapp/send-message.ts`, `src/app/api/whatsapp/send/route.ts`, `src/app/api/v1/messages/route.ts`, `src/app/api/whatsapp/react/route.ts` and their tests.
+
+**Address rule:** as in Task 2, `SendContext.phone` is the exact address being sent to, with the contact id.
 
 **Interfaces:** `SendMessageParams` gains required `source` (`inbox` or `api`). One permit per message, around the whole phone variant loop; the template category comes from the loaded template row (null when there is none). `SendRefusedError` becomes a `SendMessageError` with the same code and status, and is never reported as a Meta error. The reaction route uses kind `reaction`, source `inbox`, and answers a refusal with its status, translated message and code.
 
@@ -84,6 +88,7 @@
 
 - Every `engineSend*` argument type gains a required `source` (`automation`, `flow` or `ai`). The automation interactive send passes `automation` through the flow functions. The AI reply passes `ai`.
 - One permit per message around `sendWithPhoneVariants`.
+- As in Task 2, each permit is given the exact address being sent to as `phone`, with the contact id.
 - `dispatchInboundToAiReply` returns at once for an opted-out contact: no model call, no typing indicator, no claimed reply slot.
 - An automation or flow run checks before each step that the account may still write; if not, it stops and is recorded as failed with the account message.
 - After `persistBotMessage` inserts, apply parked delivery statuses the same way `send-message.ts` does (review finding backend M3).
@@ -101,6 +106,7 @@
 
 - `OPTED_OUT_ERROR` = `contact_opted_out` in `broadcast-retry.ts`, handled like `UNKNOWN_DELIVERY_ERROR`: not retryable, excluded from every resume scope, shown as a translated sentence.
 - All three broadcast paths use one permit per recipient with source `broadcast`, `prepaid` true.
+- As in Task 2, each permit is given the exact address being sent to as `phone`, with the contact id (none only for a dashboard number with no contact row).
 - A planned recipient carries its contact id. `createBroadcast` drops opted-out contacts before reserving quota and reports `opted_out` (a count) in the public response; none left is a 400. Resume planning marks opted-out pending rows failed with `OPTED_OUT_ERROR`.
 - Account refusal during a pass: stop, leave the rest pending, mark the broadcast failed, release unsent quota as today. The dashboard route answers `not_sent` for those recipients; the hook leaves them pending, stops the batches and shows the reason. The old every-N status check goes; the lease renewal stays.
 - Audience preview, count and send leave out opted-out contacts (a CSV count before upload may stay an estimate).
@@ -118,6 +124,7 @@
 
 - The check uses the text of a text message, or the label (then payload) of a template quick-reply button.
 - It runs after the duplicate check and the conversation update, before the `mayAct` return, so a suspended account still records it.
+- `setOptOut` is given the identity of the incoming message (sender phone and WhatsApp user id, from the signature-verified payload), for `stop` and for `start`. Never the values stored on the contact row.
 - `stop`: record with source `keyword`; end the contact's active flow run and expire its waiting automation runs. `start`: clear. In both cases no flow, automation or AI starts; the `message.received` customer webhook still fires when `mayAct`.
 - If recording fails, log the error code only and start no flow, automation or AI.
 - One confirmation, only after a `stop` that changed the state, only when `mayAct`, sent with source `system`, stored as a bot message. English text for now: "You will get no more messages from us. Reply START to resume." Its failure never fails the webhook.

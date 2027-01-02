@@ -311,7 +311,7 @@ BEGIN
     RAISE EXCEPTION '8: an opted-out number is missing from the list';
   END IF;
   IF has_table_privilege('anon', 'public.contact_opt_outs', 'SELECT, INSERT, UPDATE, DELETE')
-     OR has_function_privilege('anon', 'public.set_contact_opt_out(uuid,uuid,boolean,text)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.set_contact_opt_out(uuid,uuid,boolean,text,text,text)', 'EXECUTE')
      OR has_function_privilege('anon', 'public.authorize_send(uuid,uuid,text,text,text,text,boolean)', 'EXECUTE') THEN
     RAISE EXCEPTION '8: a visitor holds a privilege';
   END IF;
@@ -398,8 +398,8 @@ BEGIN
   IF (SELECT opt_out_source FROM public.contacts WHERE id = v_contact) <> 'manual' THEN
     RAISE EXCEPTION '10: a second opt-out replaced the source';
   END IF;
-  IF NOT public.set_contact_opt_out(v_a, v_contact, false, 'keyword')
-     OR public.set_contact_opt_out(v_a, v_contact, false, 'keyword') THEN
+  IF NOT public.set_contact_opt_out(v_a, v_contact, false, 'keyword', '15550087002')
+     OR public.set_contact_opt_out(v_a, v_contact, false, 'keyword', '15550087002') THEN
     RAISE EXCEPTION '10: clearing must say true, then false';
   END IF;
   IF EXISTS (SELECT 1 FROM public.contacts
@@ -495,8 +495,8 @@ BEGIN
     RAISE EXCEPTION '11: a user id added later is not listed';
   END IF;
 
-  -- START clears the number and the user id.
-  IF NOT public.set_contact_opt_out(v_a, v_moved, false, 'keyword') THEN
+  -- START clears the number and the user id it proves.
+  IF NOT public.set_contact_opt_out(v_a, v_moved, false, 'keyword', '15550087014', v_late) THEN
     RAISE EXCEPTION '11: clearing changed nothing';
   END IF;
   IF EXISTS (SELECT 1 FROM public.contact_opt_outs WHERE account_id = v_a AND phone_normalized = '15550087014')
@@ -529,7 +529,7 @@ BEGIN
   END IF;
 
   -- START on one form clears the other.
-  IF NOT public.set_contact_opt_out(v_a, v_with, false, 'keyword') THEN
+  IF NOT public.set_contact_opt_out(v_a, v_with, false, 'keyword', '370061287001') THEN
     RAISE EXCEPTION '12: clearing changed nothing';
   END IF;
   IF EXISTS (SELECT 1 FROM public.contacts WHERE id IN (v_with, v_without) AND opted_out_at IS NOT NULL) THEN
@@ -560,6 +560,129 @@ BEGIN
   IF (SELECT opted_out_at FROM public.contacts WHERE id = v_without) IS NOT NULL THEN
     RAISE EXCEPTION '12: an unrelated number was opted out';
   END IF;
+END
+$$;
+
+-- 14. START clears only what the signature-verified webhook proves the sender
+-- has. What a row holds proves nothing: agents can edit it.
+DO $$
+DECLARE
+  v_a CONSTANT uuid := current_setting('ci.a')::uuid;
+  v_user CONSTANT uuid := 'a0000000-0000-4000-8000-000000000087';
+  v_victim_id CONSTANT text := 'US.87000000000000000031';
+  v_victim uuid;
+BEGIN
+  INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
+  VALUES (v_user, v_a, '', v_victim_id) RETURNING id INTO v_victim;
+  PERFORM public.set_contact_opt_out(v_a, v_victim, true, 'keyword', p_user_id => v_victim_id);
+
+  -- The agent puts a trunk 0 form of their own number on the victim, sends
+  -- START from that number, and takes it off again.
+  PERFORM pg_temp.act_as(v_user);
+  UPDATE public.contacts SET phone = '370061287031' WHERE id = v_victim;
+  RESET ROLE;
+  PERFORM public.set_contact_opt_out(v_a, v_victim, false, 'keyword', p_phone => '37061287031');
+  PERFORM pg_temp.act_as(v_user);
+  UPDATE public.contacts SET phone = '' WHERE id = v_victim;
+  RESET ROLE;
+  PERFORM pg_temp.expect(pg_temp.gate(v_victim, NULL, 'template', 'Utility', 'inbox'), 'contact_opted_out', '14 attack, the row');
+  PERFORM pg_temp.expect(pg_temp.gate(NULL, v_victim_id, 'template', 'Utility', 'api'), 'contact_opted_out', '14 attack, the user id');
+  IF (SELECT opted_out_at FROM public.contacts WHERE id = v_victim) IS NULL THEN
+    RAISE EXCEPTION '14: the victim''s row was cleared';
+  END IF;
+
+  -- The same with the user id taken off the row first: the row is then the
+  -- agent's, and the victim's id stays listed.
+  PERFORM pg_temp.act_as(v_user);
+  UPDATE public.contacts SET wa_user_id = NULL, phone = '370061287033' WHERE id = v_victim;
+  RESET ROLE;
+  PERFORM public.set_contact_opt_out(v_a, v_victim, false, 'keyword', p_phone => '37061287033');
+  PERFORM pg_temp.expect(pg_temp.gate(NULL, v_victim_id, 'template', 'Utility', 'api'), 'contact_opted_out', '14 id taken off');
+END
+$$;
+
+-- 14. A padded copy of another person's user id on the agent's own row.
+DO $$
+DECLARE
+  v_a CONSTANT uuid := current_setting('ci.a')::uuid;
+  v_user CONSTANT uuid := 'a0000000-0000-4000-8000-000000000087';
+  v_victim_id CONSTANT text := 'US.87000000000000000034';
+  v_victim uuid;
+  v_agent uuid;
+BEGIN
+  INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
+  VALUES (v_user, v_a, '', v_victim_id) RETURNING id INTO v_victim;
+  PERFORM public.set_contact_opt_out(v_a, v_victim, true, 'keyword', p_user_id => v_victim_id);
+  PERFORM pg_temp.act_as(v_user);
+  INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
+  VALUES (v_user, v_a, '15550087035', ' ' || v_victim_id || ' ') RETURNING id INTO v_agent;
+  RESET ROLE;
+  PERFORM public.set_contact_opt_out(v_a, v_agent, false, 'keyword',
+    p_phone => '15550087035', p_user_id => 'US.87000000000000000035');
+  PERFORM pg_temp.expect(pg_temp.gate(v_victim, NULL, 'template', 'Utility', 'inbox'), 'contact_opted_out', '14 padded, victim');
+  PERFORM pg_temp.expect(pg_temp.gate(v_agent, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '14 padded, agent row');
+END
+$$;
+
+-- 14. Nothing proven, nothing cleared; the real person clears.
+DO $$
+DECLARE
+  v_a CONSTANT uuid := current_setting('ci.a')::uuid;
+  v_user CONSTANT uuid := 'a0000000-0000-4000-8000-000000000087';
+  v_id CONSTANT text := 'US.87000000000000000036';
+  v_contact uuid;
+  v_call text;
+BEGIN
+  INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
+  VALUES (v_user, v_a, '15550087036', v_id) RETURNING id INTO v_contact;
+  PERFORM public.set_contact_opt_out(v_a, v_contact, true, 'keyword');
+  v_call := format('SELECT public.set_contact_opt_out(%L, %L, false, %L', v_a, v_contact, 'keyword');
+  PERFORM pg_temp.refused(v_call || ')', 'invalid_opt_out_request');
+  PERFORM pg_temp.refused(v_call || ', '''', '''')', 'invalid_opt_out_request');
+  PERFORM pg_temp.refused(v_call || ', ''none'', '' '')', 'invalid_opt_out_request');
+  PERFORM pg_temp.expect(pg_temp.gate(v_contact, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '14 nothing proven');
+
+  -- The number alone leaves the user id listed, so the row stays.
+  IF NOT public.set_contact_opt_out(v_a, v_contact, false, 'keyword', p_phone => '15550087036') THEN
+    RAISE EXCEPTION '14: delisting the number changed nothing';
+  END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(v_contact, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '14 id still listed');
+  IF public.set_contact_opt_out(v_a, v_contact, false, 'keyword', p_phone => '15550087036') THEN
+    RAISE EXCEPTION '14: nothing changed but it says so';
+  END IF;
+
+  IF NOT public.set_contact_opt_out(v_a, v_contact, false, 'keyword',
+       p_phone => '15550087036', p_user_id => lower(v_id)) THEN
+    RAISE EXCEPTION '14: the real person could not clear';
+  END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(v_contact, '15550087036', 'session', NULL, 'flow'), 'ok', '14 real person');
+  IF (SELECT opted_out_at FROM public.contacts WHERE id = v_contact) IS NOT NULL THEN
+    RAISE EXCEPTION '14: the real person''s row stayed opted out';
+  END IF;
+END
+$$;
+
+-- 14. STOP lists what it proves too, and a user id is the same in any case.
+DO $$
+DECLARE
+  v_a CONSTANT uuid := current_setting('ci.a')::uuid;
+  v_user CONSTANT uuid := 'a0000000-0000-4000-8000-000000000087';
+  v_mixed CONSTANT text := 'US.AbCdEf87000000000037';
+  v_contact uuid;
+BEGIN
+  INSERT INTO public.contacts (user_id, account_id, phone)
+  VALUES (v_user, v_a, '15550087037') RETURNING id INTO v_contact;
+  PERFORM public.set_contact_opt_out(v_a, v_contact, true, 'keyword', p_phone => '15550087038', p_user_id => v_mixed);
+  PERFORM pg_temp.expect(pg_temp.gate(NULL, '15550087037', 'template', 'Utility', 'api'), 'contact_opted_out', '14 row number');
+  PERFORM pg_temp.expect(pg_temp.gate(NULL, '15550087038', 'template', 'Utility', 'api'), 'contact_opted_out', '14 proven number');
+  INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
+  VALUES (v_user, v_a, '', lower(v_mixed)) RETURNING id INTO v_contact;
+  PERFORM pg_temp.expect(pg_temp.gate(v_contact, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '14 lower case');
+  -- Already opted out: the state is the same, the new identity is still listed.
+  IF public.set_contact_opt_out(v_a, v_contact, true, 'keyword', p_phone => '15550087039') THEN
+    RAISE EXCEPTION '14: a second STOP says it changed';
+  END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(NULL, '15550087039', 'template', 'Utility', 'api'), 'contact_opted_out', '14 second STOP');
 END
 $$;
 

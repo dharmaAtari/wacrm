@@ -25,7 +25,8 @@ and let some senders skip the opt-out check.
    trunk 0) or by WhatsApp user id, always inside one account.
 8. Only the contact can clear an opt-out (by sending START). Browsers, the API and imports cannot.
    The opt-out outlives the contact row: it is kept by phone number (including trunk-zero forms) and by
-   WhatsApp user id, in tables only the database's own functions can reach.
+   WhatsApp user id, in tables only the database's own functions can reach. START clears only the phone
+   number and user id the incoming message proves.
 9. STOP and START are recorded for every account that still stores messages, before flows, automations
    and AI, and start none of them. One confirmation is sent after a STOP, only when the state changes
    and only while the account may send.
@@ -48,5 +49,7 @@ and let some senders skip the opt-out check.
 - After a contact's number changes, START clears only the current number.
 - An account with a listed opt-out cannot join another account.
 - Adding and deleting opted-out contacts can grow only that account's own list.
+- If a START arrives without the user id that is listed, that id stays refused.
+- Two real numbers that differ only by a trunk 0 share an opt-out.
 - An automation run that is queued again is charged again.
 - `docs/SAAS_ARCHITECTURE.md` sections 4.1, 5.3, 6.3, 6.4, 7.6, 10 and 18 are corrected in this phase.

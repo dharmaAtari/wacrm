@@ -1,0 +1,44 @@
+# 0007. Send gate and opt-out: choices for phase 5
+
+Status: proposed. Date: 2 January 2027. The owner has not reviewed this record.
+
+## Why
+
+`docs/SAAS_ARCHITECTURE.md` sections 6.4 and 10 were written before phases 3, 4 and R.
+Built as written, they would miss send paths, count the broadcast quota twice,
+and let some senders skip the opt-out check.
+
+## Choices
+
+1. One authorisation for each message, before any call to Meta. Retrying the same message with another
+   form of the phone number is the same message.
+2. `authorize_send` returns the result, the account status and the quota period it charged.
+   It refuses a kind or source it does not know, and a template with no contact and no phone number.
+3. All broadcast paths have already reserved their quota, so the gate does not charge them again.
+4. A single template that is Marketing, or whose category is unknown, costs one unit of the monthly quota.
+   The unit is given back only if the request was never handed to Meta.
+5. Broadcasts keep charging every recipient, as in record 0006.
+6. A contact who opted out gets no template from any source, and nothing from automations, flows,
+   AI replies or broadcasts. A team member (inbox) and the public API may still send free-form messages
+   and reactions, which Meta only allows inside the 24-hour window.
+7. Opt-out is found by contact or by normalised phone number, always inside one account.
+8. Only the contact can clear an opt-out (by sending START). Browsers, the API and imports cannot.
+   The opt-out outlives the contact row: it is kept in a table only the server can reach.
+9. STOP and START are recorded for every account that still stores messages, before flows, automations
+   and AI, and start none of them. One confirmation is sent after a STOP, only when the state changes
+   and only while the account may send.
+10. When the account may no longer send, a broadcast pass stops and leaves the remaining recipients pending.
+    A recipient who opted out is marked with a fixed code and never retried.
+11. An unknown delivery (Meta may or may not have the message) is passed through, never retried,
+    and stays charged.
+12. The gate refuses when it cannot decide.
+13. `messages_sent` counts authorisations, not confirmed deliveries.
+
+## What follows
+
+- Migration 087 must be applied before the new code, or every send is refused.
+- An opted-out contact who writes again gets only an answer typed by a person (or sent by the API).
+- A STOP sent to a cancelled account is not recorded, because its messages are not stored.
+- A crash between authorisation and the call to Meta loses one quota unit.
+- An automation run that is queued again is charged again.
+- `docs/SAAS_ARCHITECTURE.md` sections 4.1, 5.3, 6.3, 6.4, 7.6, 10 and 18 are corrected in this phase.

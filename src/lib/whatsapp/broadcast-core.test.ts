@@ -306,7 +306,7 @@ function statusDb(
 describe('finalizeBroadcastStatus', () => {
   it('leaves a capped pass in "sending" while recipients are still pending', async () => {
     const writes: { update?: Record<string, unknown> } = {};
-    await finalizeBroadcastStatus(statusDb({ pending: 25 }, 1025, writes), 'b-1');
+    await finalizeBroadcastStatus(statusDb({ pending: 25 }, 1025, writes), 'acc-1', 'b-1');
     // No write at all — the UI keeps offering Resume.
     expect(writes.update).toBeUndefined();
   });
@@ -315,6 +315,7 @@ describe('finalizeBroadcastStatus', () => {
     const writes: { update?: Record<string, unknown> } = {};
     await finalizeBroadcastStatus(
       statusDb({ pending: 0, failed: 10 }, 10, writes),
+      'acc-1',
       'b-1',
     );
     expect(writes.update?.status).toBe('failed');
@@ -324,6 +325,7 @@ describe('finalizeBroadcastStatus', () => {
     const writes: { update?: Record<string, unknown> } = {};
     await finalizeBroadcastStatus(
       statusDb({ pending: 0, failed: 3 }, 10, writes),
+      'acc-1',
       'b-1',
     );
     // 7 people got the message; failed_count carries the other 3.
@@ -336,6 +338,7 @@ describe('finalizeBroadcastStatus', () => {
     // failed. Pre-fix this wrote 'failed' off a pass-local counter.
     await finalizeBroadcastStatus(
       statusDb({ pending: 0, failed: 200 }, 1000, writes),
+      'acc-1',
       'b-1',
     );
     expect(writes.update?.status).toBe('sent');
@@ -361,9 +364,9 @@ describe('finalizeBroadcastStatus', () => {
       },
     } as unknown as SupabaseClient;
 
-    await finalizeBroadcastStatus(db, 'b-1');
+    await finalizeBroadcastStatus(db, 'acc-1', 'b-1');
 
-    expect(filters).toEqual([['id', 'b-1'], ['status', 'sending']]);
+    expect(filters).toEqual([['id', 'b-1'], ['account_id', 'acc-1'], ['status', 'sending']]);
   });
 });
 

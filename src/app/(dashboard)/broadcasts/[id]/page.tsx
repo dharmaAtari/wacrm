@@ -46,6 +46,7 @@ import { isBroadcastDeliveryInFlight } from '@/lib/whatsapp/broadcast-delivery-l
 import { useTranslations } from 'next-intl';
 import {
   isRetryableRecipient,
+  isStoppedPartWay,
   recipientErrorText,
 } from '@/lib/broadcast-retry';
 
@@ -264,6 +265,7 @@ export default function BroadcastDetailPage() {
             error: payload?.error || `HTTP ${res.status}`,
           }),
         );
+        await fetchData();
         return;
       }
 
@@ -328,10 +330,9 @@ export default function BroadcastDetailPage() {
 
   const pendingCount = recipients.filter((r) => r.status === 'pending').length;
   const retryableCount = recipients.filter(isRetryableRecipient).length;
-  // A campaign whose tab went away sits in 'sending' with recipients
-  // still pending and nothing left to move them. Name that state rather
-  // than leaving a permanently pulsing "sending" badge.
-  const isStalled = broadcast.status === 'sending' && pendingCount > 0;
+  // Recipients are still pending and nothing is left to move them. Say so,
+  // not that they failed.
+  const isStalled = isStoppedPartWay(broadcast.status, pendingCount);
 
   const funnelSteps: FunnelStep[] = [
     { label: t('stats.sent'), value: broadcast.sent_count, color: 'bg-primary' },

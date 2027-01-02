@@ -114,7 +114,7 @@ export async function POST(
     }
     held = lock;
 
-    const { plan, remaining, unsendable } = await planBroadcastResume(
+    const { plan, remaining, unsendable, optedOut } = await planBroadcastResume(
       supabase,
       accountId,
       id,
@@ -155,7 +155,7 @@ export async function POST(
           errorForLog(err)
         );
         // Don't leave it mid-flight — settle whatever did land.
-        await finalizeBroadcastStatus(admin, id).catch(() => {});
+        await finalizeBroadcastStatus(admin, accountId, id).catch(() => {});
       } finally {
         await releaseBroadcastDelivery(admin, lock);
       }
@@ -175,6 +175,8 @@ export async function POST(
         remaining,
         // Recipients stamped failed up front for want of a phone number.
         unsendable,
+        // And those dropped because they opted out.
+        opted_out: optedOut,
       },
       { status: 202 }
     );
@@ -187,7 +189,11 @@ export async function POST(
     }
     if (error instanceof BroadcastError) {
       return NextResponse.json(
-        { error: error.message, code: error.code },
+        {
+          error: error.message,
+          code: error.code,
+          ...(error.optedOut === undefined ? {} : { opted_out: error.optedOut }),
+        },
         { status: error.status }
       );
     }

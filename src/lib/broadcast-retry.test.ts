@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BATCH_SEND_ATTEMPTS, batchRetryDelayMs } from "./broadcast-retry";
+import { BATCH_SEND_ATTEMPTS, batchRetryDelayMs, isStoppedPartWay } from "./broadcast-retry";
 
 describe("batchRetryDelayMs", () => {
   it("waits out a 429 for the advertised Retry-After", () => {
@@ -28,5 +28,21 @@ describe("batchRetryDelayMs", () => {
   it("allows a few attempts, not an unbounded loop", () => {
     expect(BATCH_SEND_ATTEMPTS).toBeGreaterThan(1);
     expect(BATCH_SEND_ATTEMPTS).toBeLessThan(10);
+  });
+});
+
+describe("isStoppedPartWay", () => {
+  it.each(["sending", "failed"])("is true for a %s campaign with recipients pending", (status) => {
+    expect(isStoppedPartWay(status, 2)).toBe(true);
+  });
+
+  it.each([
+    ["failed", 0],
+    ["sending", 0],
+    ["sent", 2],
+    ["draft", 2],
+    ["scheduled", 2],
+  ])("is false for a %s campaign with %i pending", (status, pending) => {
+    expect(isStoppedPartWay(status, pending)).toBe(false);
   });
 });

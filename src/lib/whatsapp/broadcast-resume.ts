@@ -165,6 +165,8 @@ export interface ResumePlan {
    * they stop blocking the broadcast's terminal status.
    */
   unsendable: number;
+  /** In-scope rows stamped 'failed' because the contact opted out. */
+  optedOut: number;
 }
 
 interface RecipientRow {
@@ -207,7 +209,7 @@ export async function planBroadcastResume(
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
-    .select('id, template_name, template_language, header_media_url')
+    .select('id, status, template_name, template_language, header_media_url')
     .eq('id', broadcastId)
     .eq('account_id', accountId)
     .maybeSingle();
@@ -295,17 +297,26 @@ export async function planBroadcastResume(
   const remaining = sendable.length - slice.length + unloaded;
 
   if (slice.length === 0 && remaining === 0) {
-    // No pass will run to settle a campaign whose last rows were just failed.
-    if (optedOut.length + unsendable.length > 0) {
-      await finalizeBroadcastStatus(db, broadcastId);
+    // No pass will run to settle a campaign whose last rows were just failed,
+    // or a stopped one with no one left.
+    const stopped = broadcast.status === 'failed';
+    if (stopped || optedOut.length + unsendable.length > 0) {
+      await finalizeBroadcastStatus(
+        db,
+        accountId,
+        broadcastId,
+        stopped ? 'failed' : 'sending'
+      );
     }
-    throw new BroadcastError(
+    const refusal = new BroadcastError(
       'nothing_to_resume',
       scope === 'failed'
         ? 'This broadcast has no failed recipients to retry'
         : 'This broadcast has no recipients left to send',
       400
     );
+    refusal.optedOut = optedOut.length;
+    throw refusal;
   }
 
   const { data: config, error: configError } = await supabaseAdmin()
@@ -357,7 +368,12 @@ export async function planBroadcastResume(
     rejected: 0,
   };
 
-  return { plan, remaining, unsendable: unsendable.length };
+  return {
+    plan,
+    remaining,
+    unsendable: unsendable.length,
+    optedOut: optedOut.length,
+  };
 }
 
 /**

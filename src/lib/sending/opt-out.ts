@@ -1,7 +1,7 @@
 // ============================================================
 // Opt-out (migrations 087 and 088, decision 0007).
 //
-// Both database calls use the service role. `accountId` must come
+// The database calls use the service role. `accountId` must come
 // from a checked session, API key or webhook.
 // ============================================================
 
@@ -89,4 +89,31 @@ export async function isContactOptedOut(accountId: string, contactId: string): P
     console.error('[opt-out] read failed:', errorForLog(err))
     return true
   }
+}
+
+/**
+ * Cancel the contact's active flow runs and expire their waiting automations.
+ * Uses the service role: `accountId` must come from a checked session or a
+ * verified webhook. A failed write is logged, not thrown.
+ */
+export async function endContactRuns(accountId: string, contactId: string) {
+  const { error: flowError } = await supabaseAdmin()
+    .from('flow_runs')
+    .update({
+      status: 'cancelled',
+      ended_at: new Date().toISOString(),
+      end_reason: 'contact_opted_out',
+    })
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .eq('status', 'active')
+  if (flowError) console.error('[opt-out] flow end failed:', flowError.code)
+
+  const { error: waitError } = await supabaseAdmin()
+    .from('automation_pending_executions')
+    .update({ status: 'expired' })
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .in('status', ['pending', 'awaiting_reply'])
+  if (waitError) console.error('[opt-out] wait expiry failed:', waitError.code)
 }

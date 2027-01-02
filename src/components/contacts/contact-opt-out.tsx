@@ -15,7 +15,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from '@/components/icons';
 import { useCan } from '@/hooks/use-can';
-import { createClient } from '@/lib/supabase/client';
 import { markContactOptedOut } from '@/lib/contacts/opt-out-mark';
 
 interface ContactOptOutViewProps {
@@ -94,7 +93,7 @@ export function ContactOptOut({ contactId, optedOutAt, onOptedOut }: ContactOptO
     setConfirming(false);
     setFailed(false);
     setSaving(true);
-    const savedAt = await markContactOptedOut(createClient(), contactId);
+    const savedAt = await markContactOptedOut(contactId);
     setSaving(false);
     if (savedAt) onOptedOut(savedAt);
     else setFailed(true);

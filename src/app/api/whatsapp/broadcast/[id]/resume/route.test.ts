@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   deliver: vi.fn(),
   renew: vi.fn(),
   release: vi.fn(),
+  plan: vi.fn(),
 }))
 
 vi.mock('next/server', async (original) => ({
@@ -35,13 +36,17 @@ vi.mock('@/lib/whatsapp/broadcast-resume', () => ({
   RESUME_SCOPES: ['pending', 'failed', 'all'],
   claimBroadcastDelivery: async () => h.lock,
   markBroadcastSending: vi.fn(),
-  planBroadcastResume: async () => ({ plan: { planned: [{}] }, remaining: 0, unsendable: 0 }),
+  planBroadcastResume: h.plan,
   releaseBroadcastDelivery: h.release,
   renewBroadcastDelivery: h.renew,
 }))
 
 vi.mock('@/lib/whatsapp/broadcast-core', () => ({
-  BroadcastError: class extends Error {},
+  BroadcastError: class extends Error {
+    code = 'nothing_to_resume'
+    status = 400
+    optedOut = 2
+  },
   deliverBroadcast: h.deliver,
   finalizeBroadcastStatus: vi.fn(),
 }))
@@ -70,6 +75,9 @@ beforeEach(() => {
   h.filters = []
   h.lock = null
   h.tasks = []
+  h.plan
+    .mockReset()
+    .mockResolvedValue({ plan: { planned: [{}] }, remaining: 0, unsendable: 0, optedOut: 1 })
 })
 
 describe('POST /api/whatsapp/broadcast/[id]/resume when the claim fails', () => {
@@ -113,5 +121,29 @@ describe('POST /api/whatsapp/broadcast/[id]/resume delivery lock', () => {
 
     expect(h.renew.mock.calls[0][1]).toBe(h.lock)
     expect(h.release.mock.calls[0][1]).toBe(h.lock)
+  })
+})
+
+describe('POST /api/whatsapp/broadcast/[id]/resume and opted-out recipients', () => {
+  beforeEach(() => {
+    h.lock = {}
+    h.release.mockResolvedValue(undefined)
+  })
+
+  it('says how many it dropped while resuming the rest', async () => {
+    const res = await resume()
+
+    expect(res.status).toBe(202)
+    expect(await res.json()).toMatchObject({ resuming: 1, opted_out: 1 })
+  })
+
+  it('says how many it dropped when none are left', async () => {
+    const { BroadcastError } = await import('@/lib/whatsapp/broadcast-core')
+    h.plan.mockRejectedValue(new BroadcastError('nothing_to_resume', 'none left', 400))
+
+    const res = await resume()
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ code: 'nothing_to_resume', opted_out: 2 })
   })
 })

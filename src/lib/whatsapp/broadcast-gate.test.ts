@@ -287,4 +287,60 @@ describe('planBroadcastResume and opted-out contacts', () => {
 
     expect(broadcastWrites()).toEqual([status])
   })
+
+  const stopped = (rows: unknown[]) => ({
+    ...tables(rows),
+    broadcasts: { id: 'b-1', template_name: 't', template_language: 'en_US', status: 'failed' },
+  })
+
+  it.each<[string, Record<string, unknown>[], string, number]>([
+    ['opted out, after others were sent', [sent, pending('r1', '2027-01-01')], 'sent', 1],
+    ['all opted out', [pending('r1', '2027-01-01'), pending('r2', '2027-01-01')], 'failed', 2],
+    ['none left to drop', [sent], 'sent', 0],
+  ])('gives a stopped campaign its final status when its rows are %s', async (_name, rows, status, optedOut) => {
+    const db = use(stopped([]))
+    statefulRows(rows.map((r) => ({ ...r })))
+
+    await expect(planBroadcastResume(db, 'acc-1', 'b-1', 'pending')).rejects.toMatchObject({
+      code: 'nothing_to_resume',
+      optedOut,
+    })
+
+    expect(broadcastWrites()).toEqual([status])
+    expect(fake.state.updateFilters.at(-1)).toEqual([
+      ['id', 'b-1'],
+      ['account_id', 'acc-1'],
+      ['status', 'failed'],
+    ])
+  })
+
+  it('leaves a stopped campaign with recipients pending as it is', async () => {
+    const db = use(stopped([]))
+    statefulRows([pending('r1', null)])
+
+    await expect(planBroadcastResume(db, 'acc-1', 'b-1', 'failed')).rejects.toMatchObject({
+      code: 'nothing_to_resume',
+    })
+
+    expect(broadcastWrites()).toEqual([])
+  })
+
+  it('leaves a failed campaign that has no recipients as it is', async () => {
+    const db = use(stopped([]))
+    statefulRows([])
+
+    await expect(planBroadcastResume(db, 'acc-1', 'b-1', 'pending')).rejects.toMatchObject({
+      code: 'nothing_to_resume',
+    })
+
+    expect(broadcastWrites()).toEqual([])
+  })
+
+  it('counts the opted-out recipients of a pass that still sends', async () => {
+    const db = use(tables([row('r1', null), row('r2', '2027-01-01')]))
+
+    const resumed = await planBroadcastResume(db, 'acc-1', 'b-1', 'pending')
+
+    expect(resumed.optedOut).toBe(1)
+  })
 })

@@ -1839,6 +1839,7 @@
       "language": "Language",
       "langFixed": "Language is fixed once a template exists on Meta.",
       "categoryFixed": "The category of an approved template can't be changed.",
+      "categoryUnconfirmed": "Counts as Marketing until Meta confirms its category. Use \"Sync from Meta\" to update it.",
       "langHint": "Must match the exact code on Meta — <code>en_US</code> and <code>en</code> are distinct.",
       "header": "Header",
       "headerNone": "None",

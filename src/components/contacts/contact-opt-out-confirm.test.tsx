@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({
   slots: [] as unknown[],
   next: 0,
   press: new Map<string, () => void>(),
-  mark: vi.fn<(db: unknown, contactId: string) => Promise<string | null>>(),
+  mark: vi.fn<(contactId: string) => Promise<string | null>>(),
 }))
 
 vi.mock('react', async (importOriginal) => ({
@@ -24,7 +24,6 @@ vi.mock('next-intl', () => ({
   useLocale: () => 'en',
 }))
 vi.mock('@/hooks/use-can', () => ({ useCan: () => true }))
-vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/contacts/opt-out-mark', () => ({ markContactOptedOut: h.mark }))
 vi.mock('@/components/ui/badge', () => ({
   Badge: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
@@ -85,7 +84,7 @@ describe('ContactOptOut confirm', () => {
     const html = await markAndConfirm()
 
     expect(h.mark).toHaveBeenCalledTimes(1)
-    expect(h.mark.mock.calls[0][1]).toBe('c1')
+    expect(h.mark.mock.calls[0][0]).toBe('c1')
     expect(onOptedOut.mock.calls).toEqual([['2027-01-02T10:00:00Z']])
     expect(html).not.toContain('role="alert"')
     expect(html).not.toContain('confirmBody')

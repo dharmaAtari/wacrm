@@ -27,6 +27,7 @@ import {
 import { useAuth } from '@/hooks/use-auth';
 import { fetchAccountTemplates } from '@/lib/settings/account-catalog';
 import { canEditTemplateCategory } from '@/lib/whatsapp/template-category-edit';
+import { shownTemplateCategory } from '@/lib/whatsapp/template-send-category';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -145,6 +146,7 @@ export function TemplateManager() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [wabaId, setWabaId] = useState<string | null>(null);
   const [form, setForm] = useState<TemplateFormData>(emptyForm);
   // Non-null when the dialog is editing an existing row — switches the
   // submit handler from POST /submit to PATCH /[id] and changes the
@@ -205,7 +207,17 @@ export function TemplateManager() {
   async function fetchTemplates(acctId: string) {
     try {
       setLoading(true);
-      setTemplates(await fetchAccountTemplates(supabase, acctId));
+      const [rows, config] = await Promise.all([
+        fetchAccountTemplates(supabase, acctId),
+        supabase
+          .from('whatsapp_config')
+          .select('waba_id')
+          .eq('account_id', acctId)
+          .maybeSingle(),
+      ]);
+      if (config.error) throw config.error;
+      setWabaId(config.data?.waba_id ?? null);
+      setTemplates(rows);
     } catch (err) {
       console.error('Failed to fetch templates:', errorForLog(err));
       toast.error(t('toastLoadFailed'));
@@ -558,6 +570,7 @@ export function TemplateManager() {
           {templates.map((template) => {
             const statusKey = template.status || 'DRAFT';
             const status = templateStatusConfig[statusKey];
+            const shown = shownTemplateCategory(template, wabaId);
             return (
               <Card key={template.id}>
                 <CardContent className="flex items-start justify-between pt-4">
@@ -565,9 +578,9 @@ export function TemplateManager() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="font-medium text-foreground">{template.name}</h3>
                       <Badge
-                        className={`text-xs border ${categoryColors[template.category] || ''}`}
+                        className={`text-xs border ${categoryColors[shown.category] || ''}`}
                       >
-                        {categoryLabel(template.category)}
+                        {categoryLabel(shown.category)}
                       </Badge>
                       <Badge className={`text-xs border ${status.classes}`}>
                         {status.label}
@@ -592,6 +605,11 @@ export function TemplateManager() {
                         </span>
                       )}
                     </div>
+                    {shown.unconfirmed && (
+                      <p className="text-xs text-status-warning">
+                        {t('categoryUnconfirmed')}
+                      </p>
+                    )}
                     <p className="text-sm text-muted-foreground line-clamp-2">
                       {template.body_text}
                     </p>

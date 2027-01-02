@@ -72,3 +72,11 @@ export function recipientErrorText(
   if (errorMessage === OPTED_OUT_ERROR) return optedOutText;
   return errorMessage ?? null;
 }
+
+/**
+ * Whether the campaign stopped before everyone was tried: its tab went away
+ * ('sending'), or it was stopped ('failed'), with recipients still pending.
+ */
+export function isStoppedPartWay(status: string, pendingCount: number): boolean {
+  return (status === 'sending' || status === 'failed') && pendingCount > 0;
+}

@@ -533,6 +533,38 @@ describe('inbound webhook: a STOP is saved before Meta is answered', () => {
     )
   })
 
+  const twoStops = (): [Row[], Row[]] => [
+    [text('STOP', { id: 'wamid.1' }), text('STOP', { id: 'wamid.2', from: OTHER_PHONE })],
+    [entryFor(PHONE), entryFor(OTHER_PHONE)],
+  ]
+
+  it('still confirms the STOP it saved when another cannot be, and answers 500', async () => {
+    h.optOut = [{ data: true, error: null }, FAILED, FAILED, FAILED]
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await deliver(...twoStops())
+
+    expect(res.status).toBe(500)
+    expect(h.send).toHaveBeenCalledTimes(1)
+    expect(h.send).toHaveBeenCalledWith(expect.objectContaining({ to: PHONE, text: CONFIRMATION }))
+    expect(botMessages()).toHaveLength(1)
+    // Nothing else of the delivery is processed.
+    expect(h.tables.messages.filter((m) => m.sender_type === 'customer')).toEqual([])
+    expect(events()).toEqual([])
+    expectNoAutomaticSender()
+  })
+
+  it.each(['suspended', 'unchanged'])('confirms nothing before a 500 when %s', async (why) => {
+    if (why === 'suspended') h.tables.accounts[0].status = 'suspended'
+    h.optOut = [{ data: why !== 'unchanged', error: null }, FAILED, FAILED, FAILED]
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await deliver(...twoStops())
+
+    expect(res.status).toBe(500)
+    expect(h.send).not.toHaveBeenCalled()
+  })
+
   it('records it when Meta delivers it again after a 500', async () => {
     h.optOut = [FAILED, FAILED, FAILED]
     vi.spyOn(console, 'error').mockImplementation(() => {})

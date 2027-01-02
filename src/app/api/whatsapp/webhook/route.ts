@@ -39,7 +39,12 @@ import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { errorForLog } from '@/lib/errors'
 import { loadAccountState, type AccountState } from '@/lib/account-state/load'
-import { classifyOptKeyword, setOptOut, type ProvenIdentity } from '@/lib/sending/opt-out'
+import {
+  classifyOptKeyword,
+  endContactRuns,
+  setOptOut,
+  type ProvenIdentity,
+} from '@/lib/sending/opt-out'
 import { sendStopConfirmation } from '@/lib/sending/confirmation'
 
 // The `after()` callback in POST runs within this route's max duration.
@@ -267,6 +272,8 @@ export async function POST(request: Request) {
   // deliver again, and nothing of this delivery is processed.
   const stops = await recordStops(body, signer)
   if (!stops.saved) {
+    // On redelivery a saved STOP changes nothing, so confirm it now.
+    await confirmSavedStops(stops)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 
@@ -311,6 +318,8 @@ interface SavedStops {
   channels: Map<WhatsAppWebhookEntry['changes'][number]['value'], InboundChannel | null>
   /** Per recorded STOP message: whether the opt-out state changed. */
   changed: Map<WhatsAppMessage, boolean>
+  /** The recorded STOPs that are still owed a confirmation. */
+  owed: { channel: InboundChannel; contactId: string; to: string }[]
 }
 
 async function resolveAccountForPhoneNumber(
@@ -540,6 +549,7 @@ async function recordStops(
     saved: true,
     channels: new Map(),
     changed: new Map(),
+    owed: [],
   }
   for (const entry of body?.entry ?? []) {
     for (const change of entry?.changes ?? []) {
@@ -563,17 +573,22 @@ async function recordStops(
           // No number and no user id: there is nobody to record.
           if (!hasUsableIdentity(identity)) continue
           const proven = provenIdentity(message, contact)
-          const changed = await saveStop(
+          const saved = await saveStop(
             channel.config,
             identity,
             proven,
             messageTime(message.timestamp),
           )
-          if (changed === undefined) {
+          if (saved === undefined) {
             stops.saved = false
             continue
           }
-          stops.changed.set(message, changed)
+          stops.changed.set(message, saved.changed)
+          const to = message.from || message.from_user_id
+          // A suspended account sends nothing.
+          if (saved.changed && channel.account.writable && to) {
+            stops.owed.push({ channel, contactId: saved.contactId, to })
+          }
         }
       } catch (error) {
         console.error('[webhook] opt-out record failed:', errorForLog(error))
@@ -590,14 +605,15 @@ const STOP_RETRY_DELAY_MS = 250
 
 /**
  * Opt the sender of a STOP out, and end what is waiting to message them.
- * Returns whether the state changed; undefined when it could not be recorded.
+ * Returns the contact and whether the state changed; undefined when it could
+ * not be recorded.
  */
 async function saveStop(
   config: ChannelConfig,
   identity: WaIdentity,
   proven: ProvenIdentity,
   sentAt: Date | null
-): Promise<boolean | undefined> {
+): Promise<{ contactId: string; changed: boolean } | undefined> {
   const accountId = config.account_id
   let contactId: string | undefined
   let changed: boolean | undefined
@@ -613,7 +629,35 @@ async function saveStop(
   }
   // Even when the opt-out could not be recorded.
   if (contactId) await endContactRuns(accountId, contactId)
-  return changed
+  return contactId && changed !== undefined ? { contactId, changed } : undefined
+}
+
+/**
+ * Confirm the saved STOPs of a delivery that is about to be refused, where
+ * nothing else of it is processed.
+ */
+async function confirmSavedStops(stops: SavedStops) {
+  for (const { channel, contactId, to } of stops.owed) {
+    await isolated('confirmation', async () => {
+      const { config } = channel
+      const found = await findOrCreateConversation(config.account_id, config.user_id, contactId)
+      if (!found) return
+      if (found.created) {
+        await dispatchWebhookEvent(supabaseAdmin(), config.account_id, 'conversation.created', {
+          conversation_id: found.conversation.id,
+          contact_id: contactId,
+        })
+      }
+      await sendStopConfirmation(supabaseAdmin(), {
+        accountId: config.account_id,
+        contactId,
+        conversationId: found.conversation.id,
+        phoneNumberId: config.phone_number_id,
+        accessToken: decrypt(config.access_token),
+        to,
+      })
+    })
+  }
 }
 
 async function handleStatusUpdate(
@@ -1249,29 +1293,6 @@ async function recordStart(
   } catch (err) {
     console.error('[webhook] opt-out record failed:', errorForLog(err))
   }
-}
-
-/** End what is still waiting to message a contact who said STOP. */
-async function endContactRuns(accountId: string, contactId: string) {
-  const { error: flowError } = await supabaseAdmin()
-    .from('flow_runs')
-    .update({
-      status: 'cancelled',
-      ended_at: new Date().toISOString(),
-      end_reason: 'contact_opted_out',
-    })
-    .eq('account_id', accountId)
-    .eq('contact_id', contactId)
-    .eq('status', 'active')
-  if (flowError) console.error('[webhook] opt-out flow end failed:', flowError.code)
-
-  const { error: waitError } = await supabaseAdmin()
-    .from('automation_pending_executions')
-    .update({ status: 'expired' })
-    .eq('account_id', accountId)
-    .eq('contact_id', contactId)
-    .in('status', ['pending', 'awaiting_reply'])
-  if (waitError) console.error('[webhook] opt-out wait expiry failed:', waitError.code)
 }
 
 async function parseMessageContent(

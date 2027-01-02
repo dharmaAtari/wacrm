@@ -1839,6 +1839,7 @@
       "language": "Idioma",
       "langFixed": "O idioma é fixo depois que o modelo existe na Meta.",
       "categoryFixed": "A categoria de um modelo aprovado não pode ser alterada.",
+      "categoryUnconfirmed": "Conta como Marketing até a Meta confirmar a categoria. Use \"Sincronizar da Meta\" para atualizar.",
       "langHint": "Deve corresponder exatamente ao código na Meta — <code>en_US</code> e <code>en</code> são diferentes.",
       "header": "Cabeçalho",
       "headerNone": "Nenhum",

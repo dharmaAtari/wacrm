@@ -44,6 +44,8 @@ import { getT } from '@/lib/i18n/translate'
 export class BroadcastError extends UserFacingError {
   readonly code: string;
   readonly status: number;
+  /** On `nothing_to_resume`: how many were dropped as opted out. */
+  optedOut?: number;
   constructor(code: string, message: string, status: number) {
     super(message);
     this.name = 'BroadcastError';
@@ -497,7 +499,7 @@ async function sendPlanned(
     }
   }
 
-  await finalizeBroadcastStatus(db, plan.broadcastId);
+  await finalizeBroadcastStatus(db, plan.accountId, plan.broadcastId);
 }
 
 /**
@@ -515,7 +517,10 @@ async function sendPlanned(
  */
 export async function finalizeBroadcastStatus(
   db: SupabaseClient,
-  broadcastId: string
+  accountId: string,
+  broadcastId: string,
+  /** 'failed' to settle a stopped campaign that has no one left to send to. */
+  from: 'sending' | 'failed' = 'sending'
 ): Promise<void> {
   const countWhere = async (status: string): Promise<number> => {
     const { count } = await db
@@ -535,6 +540,8 @@ export async function finalizeBroadcastStatus(
     .from('broadcast_recipients')
     .select('id', { count: 'exact', head: true })
     .eq('broadcast_id', broadcastId);
+  // Nothing to tell a stopped campaign's status from.
+  if (from === 'failed' && !total) return;
 
   await db
     .from('broadcasts')
@@ -543,6 +550,7 @@ export async function finalizeBroadcastStatus(
       updated_at: new Date().toISOString(),
     })
     .eq('id', broadcastId)
+    .eq('account_id', accountId)
     // A suspension may have stopped it while this pass was running.
-    .eq('status', 'sending');
+    .eq('status', from);
 }

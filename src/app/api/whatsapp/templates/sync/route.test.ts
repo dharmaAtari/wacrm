@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
+import { templateSendCategory } from '@/lib/whatsapp/template-send-category'
+import type { MessageTemplate } from '@/types'
 
 const templateUpdates: { patch: Record<string, unknown>; id: unknown }[] = []
 const templateInserts: Record<string, unknown>[] = []
 let localTemplates: { id: string }[] = []
+let wabaId = 'WABA-1'
 
 // A signed-in browser role may not write templates (migration 089), so the
 // caller's own client refuses and only the service-role one saves.
@@ -23,7 +28,7 @@ function makeSupabaseMock(serviceRole = false) {
           return { data: { id: 'acct-1', name: 'Acme', status: 'active' }, error: null }
         case 'whatsapp_config':
           return {
-            data: { id: 'cfg-1', account_id: 'acct-1', waba_id: 'WABA-1', access_token: 'enc' },
+            data: { id: 'cfg-1', account_id: 'acct-1', waba_id: wabaId, access_token: 'enc' },
             error: null,
           }
         case 'message_templates':
@@ -95,6 +100,16 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
 import { POST } from './route'
 import { __resetRateLimitForTests } from '@/lib/rate-limit'
 
+/** Just enough of a client for resolveTemplateRow. */
+function rowsDb(rows: unknown[]) {
+  const query = {
+    select: () => query,
+    eq: () => query,
+    then: (resolve: (r: { data: unknown[] }) => unknown) => resolve({ data: rows }),
+  }
+  return { from: () => query } as unknown as SupabaseClient
+}
+
 const META_TEMPLATE = {
   id: 'meta-1',
   name: 'order_update',
@@ -110,6 +125,7 @@ beforeEach(() => {
   templateInserts.length = 0
   updateFilters.length = 0
   localTemplates = []
+  wabaId = 'WABA-1'
   supabaseMock = makeSupabaseMock()
   adminMock = makeSupabaseMock(true)
   vi.stubGlobal(
@@ -155,7 +171,28 @@ describe('POST /api/whatsapp/templates/sync', () => {
       category: 'Utility',
       status: 'APPROVED',
       meta_template_id: 'meta-1',
+      waba_id: 'WABA-1',
     })
+  })
+
+  it('keeps the account it asked Meta about when the config changes meanwhile', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        wabaId = 'WABA-2'
+        return new Response(JSON.stringify({ data: [META_TEMPLATE] }), { status: 200 })
+      }),
+    )
+
+    await POST()
+
+    expect(templateInserts[0].waba_id).toBe('WABA-1')
+    // A send on the new account counts the template as Marketing.
+    const stored = { id: 'local-1', ...templateInserts[0] } as unknown as MessageTemplate
+    const { row } = await resolveTemplateRow(
+      rowsDb([stored]), 'acct-1', 'order_update', 'en_US', wabaId,
+    )
+    expect(templateSendCategory(row, 'en_US')).toBe('Marketing')
   })
 
   it('still syncs when the account holds duplicate rows for the same name and language', async () => {

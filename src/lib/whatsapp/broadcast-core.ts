@@ -156,7 +156,8 @@ export async function createBroadcast(
     db,
     accountId,
     templateName,
-    params.templateLanguage
+    params.templateLanguage,
+    config.waba_id
   );
   if (resolvedTemplate.malformed) {
     throw new BroadcastError(

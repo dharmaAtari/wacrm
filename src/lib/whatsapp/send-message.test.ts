@@ -221,7 +221,7 @@ vi.mock('@/lib/supabase/admin', () => ({
       b.single = async () =>
         table === 'whatsapp_config'
           ? {
-              data: { id: 'cfg-1', phone_number_id: 'pn-1', access_token: 'token' },
+              data: { id: 'cfg-1', phone_number_id: 'pn-1', waba_id: 'waba-1', access_token: 'token' },
               error: null,
             }
           : { data: null, error: null };
@@ -263,6 +263,7 @@ function sendPathDb(
   const config = {
     id: 'cfg-1',
     phone_number_id: 'pn-1',
+    waba_id: 'waba-1',
     access_token: 'token',
   };
 
@@ -310,6 +311,7 @@ const TEMPLATE_ROW = {
   user_id: 'u-1',
   name: 'order_update',
   category: 'Utility',
+  waba_id: 'waba-1',
   language: 'en',
   meta_template_id: 'meta-1',
   body_text: 'Your order {{1}} ships on {{2}}',

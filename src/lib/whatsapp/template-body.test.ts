@@ -8,6 +8,7 @@ import {
   templateContentText,
   templateHeaderMediaUrl,
 } from './template-body';
+import { templateSendCategory } from './template-send-category';
 import type { MessageTemplate } from '@/types';
 
 function row(over: Partial<MessageTemplate>): MessageTemplate {
@@ -18,6 +19,7 @@ function row(over: Partial<MessageTemplate>): MessageTemplate {
     category: 'Utility',
     language: 'en_US',
     body_text: 'Your order {{1}} ships on {{2}}',
+    waba_id: 'waba-1',
     created_at: '2026-01-01T00:00:00Z',
     ...over,
   } as MessageTemplate;
@@ -108,7 +110,8 @@ describe('resolveTemplateRow', () => {
       dbReturning([row({})], filters),
       'acct-1',
       'order_update',
-      'en_US'
+      'en_US',
+      'waba-1'
     );
     expect(filters).toEqual({ account_id: 'acct-1', name: 'order_update' });
   });
@@ -118,7 +121,8 @@ describe('resolveTemplateRow', () => {
       dbReturning([row({ language: 'en' })]),
       'acct-1',
       'order_update',
-      'en_US'
+      'en_US',
+      'waba-1'
     );
     expect(resolved.row?.language).toBe('en');
     // Caller pinned a language — that is what Meta is sent.
@@ -130,7 +134,8 @@ describe('resolveTemplateRow', () => {
       dbReturning([row({ language: 'en' })]),
       'acct-1',
       'order_update',
-      null
+      null,
+      'waba-1'
     );
     expect(resolved.row?.language).toBe('en');
     // The old code pinned 'en_US' here, which Meta rejects as a
@@ -146,7 +151,8 @@ describe('resolveTemplateRow', () => {
       ]),
       'acct-1',
       'order_update',
-      'en_GB'
+      'en_GB',
+      'waba-1'
     );
     expect(resolved.row?.id).toBe('b');
   });
@@ -159,7 +165,9 @@ describe('resolveTemplateRow', () => {
         row({ id: 'en', language: 'en' }),
       ]),
       'acct-1',
-      'order_update'
+      'order_update',
+      undefined,
+      'waba-1'
     );
     expect(resolved.row?.id).toBe('us');
   });
@@ -169,7 +177,8 @@ describe('resolveTemplateRow', () => {
       dbReturning([]),
       'acct-1',
       'missing',
-      'fr'
+      'fr',
+      'waba-1'
     );
     expect(resolved).toEqual({ row: null, malformed: false, language: 'fr' });
   });
@@ -179,7 +188,8 @@ describe('resolveTemplateRow', () => {
       dbReturning([{ id: 'tpl-1', language: 'en_US' /* no body_text */ }]),
       'acct-1',
       'order_update',
-      'en_US'
+      'en_US',
+      'waba-1'
     );
     expect(resolved.malformed).toBe(true);
     expect(resolved.row).toBeNull();
@@ -190,7 +200,8 @@ describe('resolveTemplateRow', () => {
       dbReturning([row({ language: 'es' })]),
       'acct-1',
       'order_update',
-      'de'
+      'de',
+      'waba-1'
     );
     expect(resolved.row).toBeNull();
     expect(resolved.language).toBe('de');
@@ -247,5 +258,41 @@ describe('templateHeaderMediaUrl', () => {
     ).toBeNull();
     expect(templateHeaderMediaUrl(row({}))).toBeNull();
     expect(templateHeaderMediaUrl(null)).toBeNull();
+  });
+});
+
+describe('resolveTemplateRow and the WhatsApp Business Account', () => {
+  const resolveOn = (stored: Partial<MessageTemplate>, wabaId: string | null) =>
+    resolveTemplateRow(
+      dbReturning([row({ meta_template_id: 'm-1', ...stored })]),
+      'acct-1',
+      'order_update',
+      'en_US',
+      wabaId
+    );
+
+  it.each<[string, string | null, string | null]>([
+    ['the row names no account', null, 'waba-1'],
+    ['the config names no account', 'waba-1', null],
+    ['neither names one', null, null],
+    ['both are empty', '', ''],
+    ['they differ', 'waba-1', 'waba-2'],
+  ])('charges a Utility row as Marketing when %s', async (_name, stored, current) => {
+    const { row: resolved } = await resolveOn({ waba_id: stored }, current);
+
+    expect(templateSendCategory(resolved, 'en_US')).toBe('Marketing');
+  });
+
+  it('keeps the category of a row from the same account', async () => {
+    const { row: resolved } = await resolveOn({}, 'waba-1');
+
+    expect(templateSendCategory(resolved, 'en_US')).toBe('Utility');
+  });
+
+  it('leaves the stored row as it was', async () => {
+    const stored = row({});
+    await resolveTemplateRow(dbReturning([stored]), 'acct-1', 'order_update', 'en_US', 'waba-2');
+
+    expect(stored.category).toBe('Utility');
   });
 });

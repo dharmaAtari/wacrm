@@ -325,7 +325,8 @@ export async function planBroadcastResume(
     db,
     accountId,
     broadcast.template_name,
-    broadcast.template_language
+    broadcast.template_language,
+    config.waba_id
   );
   if (resolvedTemplate.malformed) {
     throw new BroadcastError(

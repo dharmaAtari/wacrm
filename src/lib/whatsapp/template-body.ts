@@ -18,6 +18,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import { extractTemplateVariables } from '@/lib/whatsapp/template-validators';
+import { isSameWaba } from '@/lib/whatsapp/template-send-category';
 import type { MessageTemplate } from '@/types';
 
 /**
@@ -90,12 +91,17 @@ export interface ResolvedTemplate {
  * omitted the language matched no row: no header components, and no
  * body to persist. Matching falls back through
  * exact → same base language → a sensible default.
+ *
+ * `wabaId` is the WhatsApp Business Account the send goes out on, from the
+ * same config as its phone number. A row that is not known to belong to it
+ * comes back as Marketing.
  */
 export async function resolveTemplateRow(
   db: SupabaseClient,
   accountId: string,
   templateName: string,
-  requestedLanguage?: string | null
+  requestedLanguage: string | null | undefined,
+  wabaId: string | null
 ): Promise<ResolvedTemplate> {
   const { data } = await db
     .from('message_templates')
@@ -147,7 +153,9 @@ export async function resolveTemplateRow(
   }
 
   return {
-    row: chosen,
+    row: isSameWaba(chosen.waba_id, wabaId)
+      ? chosen
+      : { ...chosen, category: 'Marketing' },
     malformed: false,
     language: requestedLanguage || chosen.language || 'en_US',
   };

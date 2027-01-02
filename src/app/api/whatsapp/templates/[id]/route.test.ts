@@ -240,6 +240,8 @@ describe('PATCH category changes', () => {
     )
     // Meta has not said it agrees: sync or the webhook will.
     expect(templateUpdates[0]).toMatchObject({ category: 'Marketing', status: 'PENDING' })
+    // Only a sync, a submission or a category event names the account.
+    expect(templateUpdates[0]).not.toHaveProperty('waba_id')
     expect(updateFilters[0]).toContainEqual(['account_id', 'acct-1'])
   })
 

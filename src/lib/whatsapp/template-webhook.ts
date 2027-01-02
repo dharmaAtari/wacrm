@@ -161,6 +161,11 @@ interface TemplateEvent {
   supabase: SupabaseClient
 }
 
+/** Meta's codes use '_'; no two of them differ only by a '-'. */
+function localLanguage(language: string): string {
+  return language.replaceAll('-', '_')
+}
+
 function describeTemplate(event: TemplateEvent): string {
   return `meta_template_id ${event.metaTemplateId} (${event.name ?? 'unnamed'}), WABA ${event.wabaId ?? 'unknown'}`
 }
@@ -214,6 +219,31 @@ function updateTemplateInAccounts(event: TemplateEvent, configs: WabaConfig[]) {
     .select('id')
 }
 
+/**
+ * The event names a template this account holds under another Meta id, so the
+ * local row's category can no longer be relied on.
+ */
+async function demoteOtherRows(event: TemplateEvent, configs: WabaConfig[]) {
+  if (!event.name) return
+  let query = event.supabase
+    .from('message_templates')
+    .update({ category: 'Marketing' })
+    .eq('name', event.name)
+    .neq('meta_template_id', event.metaTemplateId)
+    .in(
+      'account_id',
+      configs.map((config) => config.account_id),
+    )
+  if (event.language) query = query.eq('language', localLanguage(event.language))
+  const { error } = await query
+  if (error) {
+    console.error(
+      `[template-webhook] ${event.kind} for template ${describeTemplate(event)} — could not set another row to Marketing:`,
+      error.code,
+    )
+  }
+}
+
 async function applyTemplateEvent(event: TemplateEvent): Promise<void> {
   const configs = await findConfigsForWaba(event)
   if (configs.length === 0) return
@@ -229,6 +259,8 @@ async function applyTemplateEvent(event: TemplateEvent): Promise<void> {
   }
   if (!data || data.length === 0) {
     await createStubForUnknownTemplate(event, configs)
+  } else if (data.length < configs.length) {
+    await demoteOtherRows(event, configs)
   }
 }
 
@@ -338,7 +370,8 @@ async function handleCategoryUpdate(
     language: value.message_template_language,
     wabaId,
     signer,
-    fields: { category: normalizeCategory(value.new_category) },
+    // The category holds for this WhatsApp Business Account.
+    fields: { category: normalizeCategory(value.new_category), waba_id: wabaId },
     supabase,
   })
 }
@@ -365,6 +398,7 @@ async function createStubForUnknownTemplate(
     return
   }
   if (configs.length > 1) {
+    await demoteOtherRows(event, configs)
     console.warn(
       `[template-webhook] ${kind} for unknown template ${where} — ${configs.length} whatsapp_config rows match that WABA id; not creating a stub. Run "Sync from Meta" for the owning account.`,
     )
@@ -381,8 +415,8 @@ async function createStubForUnknownTemplate(
     user_id: config.user_id,
     meta_template_id: metaTemplateId,
     name,
-    // Meta's codes use '_'; no two of them differ only by a '-'.
-    language: (event.language || DEFAULT_TEMPLATE_LANGUAGE).replaceAll('-', '_'),
+    language: localLanguage(event.language || DEFAULT_TEMPLATE_LANGUAGE),
+    waba_id: event.wabaId,
     body_text: STUB_BODY_TEXT,
     ...event.fields,
   }
@@ -420,6 +454,7 @@ async function createStubForUnknownTemplate(
     return
   }
   if (!data || data.length === 0) {
+    await demoteOtherRows(event, configs)
     console.warn(
       `[template-webhook] ${kind} for unknown template ${where} — a local row with the same name/language exists but is not linked to this meta_template_id; run "Sync from Meta" to link it.`,
     )

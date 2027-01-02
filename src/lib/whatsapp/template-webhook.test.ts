@@ -83,6 +83,16 @@ function makeSupabaseStub(
           return {
             eq(column: string, value: unknown) {
               entry.filter = { column, value };
+              // Setting a same-named row with another Meta id to Marketing.
+              if (column === 'name') {
+                const chain = {
+                  neq: () => chain,
+                  in: () => chain,
+                  eq: () => chain,
+                  then: (resolve: (r: unknown) => unknown) => resolve({ error: null }),
+                };
+                return chain;
+              }
               return {
                 in(accountColumn: string, accountIds: unknown[]) {
                   expect(accountColumn).toBe('account_id');
@@ -370,6 +380,7 @@ describe('handleTemplateWebhookChange — unknown template stub', () => {
     expect(calls[0].select).toBe('*');
     expect(calls[0].filter).toEqual({ column: 'waba_id', value: 'WABA-1' });
     expect(calls[2].insert).toEqual({
+      waba_id: 'WABA-1',
       account_id: 'acc-1',
       user_id: 'admin-1',
       meta_template_id: '555',
@@ -484,6 +495,7 @@ describe('handleTemplateWebhookChange — unknown template stub', () => {
     );
     expect(calls[1].update).toEqual({ quality_score: 'RED' });
     expect(calls[2].insert).toEqual({
+      waba_id: 'WABA-1',
       account_id: 'acc-1',
       user_id: 'admin-1',
       meta_template_id: '559',
@@ -712,7 +724,7 @@ describe('handleTemplateWebhookChange — category update', () => {
 
     await report({ new_category: 'UTILITY', correct_category: 'MARKETING' }, stub);
 
-    expect(calls[1].update).toEqual({ category: 'Utility' });
+    expect(calls[1].update).toEqual({ category: 'Utility', waba_id: 'WABA-1' });
   });
 
   it.each([
@@ -743,5 +755,108 @@ describe('handleTemplateWebhookChange — category update', () => {
     await report({}, stub);
 
     expect(calls).toEqual([]);
+  });
+});
+
+describe('the WhatsApp Business Account of a template', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+  });
+
+  const categoryEvent = {
+    field: 'template_category_update',
+    value: {
+      message_template_id: '9',
+      message_template_name: 'order_update',
+      message_template_language: 'en-US',
+      new_category: 'UTILITY',
+    },
+    wabaId: 'WABA-1',
+    signer: SINGLE_APP,
+  };
+
+  it('is saved with a category change', async () => {
+    const { stub, calls } = makeSupabaseStub();
+    await handleTemplateWebhookChange(categoryEvent, stub);
+
+    expect(calls[1].update).toEqual({ category: 'Utility', waba_id: 'WABA-1' });
+  });
+
+  it('is left alone by a status or quality change', async () => {
+    for (const change of [
+      { field: 'message_template_status_update', value: { event: 'APPROVED', message_template_id: '9' } },
+      { field: 'message_template_quality_update', value: { new_quality_score: 'RED', message_template_id: '9' } },
+    ]) {
+      const { stub, calls } = makeSupabaseStub();
+      await handleTemplateWebhookChange({ ...change, wabaId: 'WABA-1', signer: SINGLE_APP }, stub);
+
+      expect(calls[1].update).not.toHaveProperty('waba_id');
+    }
+  });
+
+  /** Rows that an update really matches and changes. */
+  function tableDb(rows: Record<string, unknown>[]) {
+    const from = (table: string) => {
+      const filters: ((row: Record<string, unknown>) => boolean)[] = [];
+      let patch: Record<string, unknown> | null = null;
+      const query: Record<string, unknown> = {};
+      const filter = (test: (row: Record<string, unknown>) => boolean) => {
+        filters.push(test);
+        return query;
+      };
+      query.select = () => query;
+      query.update = (values: Record<string, unknown>) => ((patch = values), query);
+      query.eq = (column: string, value: unknown) => filter((row) => row[column] === value);
+      query.neq = (column: string, value: unknown) => filter((row) => row[column] != null && row[column] !== value);
+      query.in = (column: string, values: unknown[]) => filter((row) => values.includes(row[column]));
+      query.insert = (row: Record<string, unknown>) => {
+        const taken = rows.some(
+          (r) => r.account_id === row.account_id && r.name === row.name && r.language === row.language,
+        );
+        if (!taken) rows.push(row);
+        return Promise.resolve({ error: taken ? { code: '23505' } : null });
+      };
+      query.maybeSingle = () => Promise.resolve({ data: { status: 'active' }, error: null });
+      query.then = (resolve: (r: unknown) => unknown) => {
+        if (table === 'whatsapp_config') return resolve({ data: [CONFIG], error: null });
+        const hit = rows.filter((row) => filters.every((test) => test(row)));
+        if (patch) for (const row of hit) Object.assign(row, patch);
+        return resolve({ data: hit, error: null });
+      };
+      return query;
+    };
+    return { from } as unknown as SupabaseClient;
+  }
+
+  const stored = (over: Record<string, unknown>) => ({
+    account_id: 'acc-1',
+    name: 'order_update',
+    language: 'en_US',
+    category: 'Utility',
+    meta_template_id: '1',
+    ...over,
+  });
+
+  it('is stored on a stub row', async () => {
+    const rows: Record<string, unknown>[] = [];
+    await handleTemplateWebhookChange(categoryEvent, tableDb(rows));
+
+    expect(rows).toEqual([
+      expect.objectContaining({ meta_template_id: '9', category: 'Utility', waba_id: 'WABA-1' }),
+    ]);
+  });
+
+  it('counts the local row as Marketing when the event names another Meta id for it', async () => {
+    const rows = [
+      stored({}),
+      stored({ language: 'es' }),
+      stored({ account_id: 'acc-2' }),
+      stored({ name: 'other' }),
+    ];
+    await handleTemplateWebhookChange(categoryEvent, tableDb(rows));
+
+    expect(rows.map((r) => r.category)).toEqual(['Marketing', 'Utility', 'Utility', 'Utility']);
+    expect(rows[0].meta_template_id).toBe('1');
   });
 });

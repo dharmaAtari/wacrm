@@ -42,7 +42,7 @@ vi.mock('@/lib/supabase/admin', () => ({
         },
         single: async () => {
           if (table === 'whatsapp_config') {
-            return { data: { phone_number_id: 'pn-1', access_token: 'token' }, error: null }
+            return { data: { phone_number_id: 'pn-1', waba_id: 'waba-1', access_token: 'token' }, error: null }
           }
           return { data: null, error: null }
         },
@@ -79,6 +79,7 @@ const BASE_ROW = {
   user_id: 'u-1',
   name: 'order_update',
   category: 'Utility',
+  waba_id: 'waba-1',
   language: 'en_US',
   meta_template_id: 'meta-1',
   body_text: 'Your order {{1}} ships on {{2}}',

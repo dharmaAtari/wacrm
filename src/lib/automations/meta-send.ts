@@ -138,7 +138,13 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
   // out, we just can't reconstruct the text the customer saw.
   const resolved =
     input.kind === 'template'
-      ? await resolveTemplateRow(db, input.accountId, input.templateName, input.language)
+      ? await resolveTemplateRow(
+          db,
+          input.accountId,
+          input.templateName,
+          input.language,
+          config.waba_id,
+        )
       : null
   const templateRow = resolved?.row ?? null
 

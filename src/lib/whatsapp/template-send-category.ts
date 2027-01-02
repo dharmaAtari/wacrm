@@ -14,3 +14,11 @@ export function templateSendCategory(
   if (!row.meta_template_id || row.language !== language) return 'Marketing';
   return row.category ?? 'Marketing';
 }
+
+/** Whether the row's category was reported for the account's current WABA. */
+export function isSameWaba(
+  rowWabaId: string | null | undefined,
+  wabaId: string | null | undefined
+): boolean {
+  return !!rowWabaId && rowWabaId === wabaId;
+}

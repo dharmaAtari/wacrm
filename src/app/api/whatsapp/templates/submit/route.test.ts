@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { UserFacingError } from '@/lib/errors'
+import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
+import { templateSendCategory } from '@/lib/whatsapp/template-send-category'
 
 type Write = {
   kind: 'insert' | 'update'
@@ -9,6 +12,7 @@ type Write = {
 
 const writes: Write[] = []
 let existingTemplate: Record<string, unknown> | null = null
+let wabaId = 'waba-1'
 /** Makes the local save fail. */
 let saveError: { code: string; message: string } | null = null
 
@@ -26,7 +30,7 @@ function makeSupabaseMock(serviceRole = false) {
         case 'accounts':
           return { data: { id: 'acct-1', name: 'Acme', status: 'active' }, error: null }
         case 'whatsapp_config':
-          return { data: { waba_id: 'waba-1', access_token: 'enc' }, error: null }
+          return { data: { waba_id: wabaId, access_token: 'enc' }, error: null }
         case 'message_templates':
           return write
             ? { data: { id: 'tpl-1', ...write.row }, error: null }
@@ -107,6 +111,7 @@ beforeEach(() => {
   __resetRateLimitForTests()
   writes.length = 0
   existingTemplate = null
+  wabaId = 'waba-1'
   saveError = null
   submitMessageTemplate.mockReset()
   supabaseMock = makeSupabaseMock()
@@ -153,6 +158,47 @@ describe('POST /api/whatsapp/templates/submit', () => {
 
     expect(res.status).toBe(200)
     expect(writes[0].row).toMatchObject({ category: 'Marketing', meta_template_id: 'meta-7' })
+  })
+
+  it('stores the account it submitted to, even when the config changes meanwhile', async () => {
+    vi.stubEnv('WHATSAPP_TEMPLATES_DRY_RUN', 'false')
+    submitMessageTemplate.mockImplementation(async () => {
+      wabaId = 'waba-2'
+      return { id: 'meta-7', status: 'PENDING', category: 'UTILITY' }
+    })
+
+    await submit()
+
+    expect(submitMessageTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ wabaId: 'waba-1' }),
+    )
+    expect(writes[0].row).toMatchObject({ waba_id: 'waba-1', category: 'Utility' })
+    // A send on the new account counts the template as Marketing.
+    const query = {
+      select: () => query,
+      eq: () => query,
+      then: (resolve: (r: unknown) => unknown) => resolve({ data: [{ id: 'tpl-1', ...writes[0].row }] }),
+    }
+    const { row } = await resolveTemplateRow(
+      { from: () => query } as unknown as SupabaseClient,
+      'acct-1', 'order_update', 'en_US', wabaId,
+    )
+    expect(templateSendCategory(row, 'en_US')).toBe('Marketing')
+  })
+
+  it('names no account for a dry run, which is therefore charged as Marketing', async () => {
+    await submit()
+
+    expect(writes[0].row.waba_id).toBeNull()
+  })
+
+  it('stores Marketing when Meta answers with no category', async () => {
+    vi.stubEnv('WHATSAPP_TEMPLATES_DRY_RUN', 'false')
+    submitMessageTemplate.mockResolvedValue({ id: 'meta-7', status: 'PENDING' })
+
+    await submit()
+
+    expect(writes[0].row).toMatchObject({ category: 'Marketing', waba_id: 'waba-1' })
   })
 
   it('refuses to create a template whose name and language already exist linked to Meta', async () => {
@@ -210,6 +256,7 @@ describe('POST /api/whatsapp/templates/submit', () => {
       status: 'DRAFT',
       meta_template_id: null,
       submission_error: 'Meta said no',
+      waba_id: null,
     })
     expect(writes[0].row).not.toHaveProperty('user_id')
     expect(writes[0].filters).toContainEqual(['is', 'meta_template_id', null])

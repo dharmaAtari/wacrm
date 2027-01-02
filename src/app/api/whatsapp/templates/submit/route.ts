@@ -37,6 +37,8 @@ function buildTemplateRow(
     status: 'DRAFT' | string
     metaTemplateId: string | null
     submissionError: string | null
+    /** The one Meta accepted it on; null when nothing was accepted. */
+    wabaId: string | null
   },
 ) {
   return {
@@ -50,6 +52,7 @@ function buildTemplateRow(
     ...templatePayloadColumns(payload),
     status: extras.status,
     meta_template_id: extras.metaTemplateId,
+    waba_id: extras.wabaId,
     submission_error: extras.submissionError,
     // Clear stale rejection_reason whenever we re-submit; the
     // webhook will set it again if Meta still rejects.
@@ -180,6 +183,7 @@ export async function POST(request: Request) {
     let metaTemplateId: string
     let metaStatus: string
     let metaCategory: MessageTemplate['category'] = payload.category
+    let submittedWabaId: string | null = null
 
     if (dryRun) {
       metaTemplateId = `dry-run-${crypto.randomUUID()}`
@@ -212,8 +216,10 @@ export async function POST(request: Request) {
         })
         metaTemplateId = meta.id
         metaStatus = meta.status
-        // Meta may file it under another category than the one asked for.
-        if (meta.category) metaCategory = normalizeCategory(meta.category)
+        submittedWabaId = wabaId
+        // Meta may file it under another category than the one asked for, and
+        // one it does not name is not confirmed.
+        metaCategory = meta.category ? normalizeCategory(meta.category) : 'Marketing'
       } catch (e) {
         const message = publicErrorText(e, t('templates.metaSubmitFailed'))
         // Persist the failure so the user can retry; row stays DRAFT
@@ -225,6 +231,7 @@ export async function POST(request: Request) {
             status: 'DRAFT',
             metaTemplateId: null,
             submissionError: message,
+            wabaId: null,
           }),
         )
         const isRateLimit = /\b429\b/.test(message)
@@ -247,6 +254,7 @@ export async function POST(request: Request) {
           status: normalizeStatus(metaStatus),
           metaTemplateId,
           submissionError: null,
+          wabaId: submittedWabaId,
         }),
         category: metaCategory,
       },

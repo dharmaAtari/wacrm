@@ -562,6 +562,16 @@
       "networkError": "No se pudo conectar con el servidor."
     }
   },
+  "ContactOptOut": {
+    "badge": "Dado de baja",
+    "since": "Desde el {date}",
+    "markButton": "Marcar como dado de baja",
+    "confirmTitle": "¿Marcar este contacto como dado de baja?",
+    "confirmBody": "Dejará de recibir tus mensajes. No puedes deshacerlo. Solo el contacto puede hacerlo, enviando START.",
+    "confirm": "Marcar como dado de baja",
+    "cancel": "Cancelar",
+    "failed": "No se pudo marcar este contacto como dado de baja."
+  },
   "PhoneCountrySelect": {
     "label": "País del teléfono",
     "allCountries": "Todos los países"
@@ -994,7 +1004,7 @@
       "resumeTitle": "Algunos destinatarios necesitan otro intento",
       "resumeStalledTitle": "Esta campaña se detuvo a medio camino",
       "resumeHint": "{count} destinatarios fallaron. Reintentar les vuelve a enviar desde el servidor.",
-      "resumeStalledHint": "{count} destinatarios nunca recibieron el envío: la pestaña del navegador que ejecutaba esta campaña se cerró antes de terminar. Reanudar la completa desde el servidor.",
+      "resumeStalledHint": "La campaña se detuvo antes de enviar a estos destinatarios ({count}). Reanudar la completa desde el servidor.",
       "resumePending": "Reanudar envío ({count})",
       "retryFailed": "Reintentar fallidos ({count})",
       "toastResumeStarted": "Enviando a {count} destinatarios en segundo plano.",

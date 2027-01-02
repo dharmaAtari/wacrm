@@ -562,6 +562,16 @@
       "networkError": "Couldn’t reach the server."
     }
   },
+  "ContactOptOut": {
+    "badge": "Opted out",
+    "since": "Since {date}",
+    "markButton": "Mark as opted out",
+    "confirmTitle": "Mark this contact as opted out?",
+    "confirmBody": "They will stop receiving your messages. You cannot undo this. Only the contact can, by sending START.",
+    "confirm": "Mark as opted out",
+    "cancel": "Cancel",
+    "failed": "Could not mark this contact as opted out."
+  },
   "PhoneCountrySelect": {
     "label": "Phone country",
     "allCountries": "All countries"
@@ -994,7 +1004,7 @@
       "resumeTitle": "Some recipients need another attempt",
       "resumeStalledTitle": "This campaign stopped part-way",
       "resumeHint": "{count} recipients failed. Retrying sends them again from the server.",
-      "resumeStalledHint": "{count} recipients were never sent — the browser tab running this campaign was closed before it finished. Resuming completes it from the server.",
+      "resumeStalledHint": "The campaign stopped before these recipients were sent ({count}). Resuming completes it from the server.",
       "resumePending": "Resume sending ({count})",
       "retryFailed": "Retry failed ({count})",
       "toastResumeStarted": "Sending {count} recipients in the background.",

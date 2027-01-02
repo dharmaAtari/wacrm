@@ -562,6 +562,16 @@
       "networkError": "Não foi possível conectar ao servidor."
     }
   },
+  "ContactOptOut": {
+    "badge": "Descadastrado",
+    "since": "Desde {date}",
+    "markButton": "Marcar como descadastrado",
+    "confirmTitle": "Marcar este contato como descadastrado?",
+    "confirmBody": "Ele deixará de receber suas mensagens. Você não pode desfazer. Somente o contato pode, enviando START.",
+    "confirm": "Marcar como descadastrado",
+    "cancel": "Cancelar",
+    "failed": "Não foi possível marcar este contato como descadastrado."
+  },
   "PhoneCountrySelect": {
     "label": "País do telefone",
     "allCountries": "Todos os países"
@@ -994,7 +1004,7 @@
       "resumeTitle": "Alguns destinatários precisam de outra tentativa",
       "resumeStalledTitle": "Esta campanha parou no meio do caminho",
       "resumeHint": "O envio falhou para {count, plural, =1 {# destinatário} other {# destinatários}}. Tentar novamente reenvia as mensagens pelo servidor.",
-      "resumeStalledHint": "{count} destinatários nunca receberam o envio — a aba do navegador que executava esta campanha foi fechada antes de terminar. Retomar conclui o envio a partir do servidor.",
+      "resumeStalledHint": "A campanha parou antes do envio a estes destinatários ({count}). Retomar conclui o envio a partir do servidor.",
       "resumePending": "Retomar envio ({count})",
       "retryFailed": "Reenviar mensagens com falha ({count})",
       "toastResumeStarted": "Enviando para {count} destinatários em segundo plano.",

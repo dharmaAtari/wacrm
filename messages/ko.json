@@ -562,6 +562,16 @@
       "networkError": "서버에 연결할 수 없습니다."
     }
   },
+  "ContactOptOut": {
+    "badge": "수신 거부",
+    "since": "{date}부터",
+    "markButton": "수신 거부로 표시",
+    "confirmTitle": "이 연락처를 수신 거부로 표시할까요?",
+    "confirmBody": "더 이상 메시지를 받지 않게 됩니다. 되돌릴 수 없으며, 연락처가 직접 START를 보내야만 해제됩니다.",
+    "confirm": "수신 거부로 표시",
+    "cancel": "취소",
+    "failed": "이 연락처를 수신 거부로 표시하지 못했습니다."
+  },
   "PhoneCountrySelect": {
     "label": "전화번호 국가",
     "allCountries": "모든 국가"
@@ -994,7 +1004,7 @@
       "resumeTitle": "일부 수신자는 다시 시도해야 합니다",
       "resumeStalledTitle": "이 캠페인이 중간에 중단되었습니다",
       "resumeHint": "{count}명의 수신자에게 발송이 실패했습니다. 재시도하면 서버에서 다시 발송합니다.",
-      "resumeStalledHint": "{count}명에게 아직 발송되지 않았습니다. 캠페인을 실행하던 브라우저 탭이 완료 전에 닫혔습니다. 이어서 발송하면 서버에서 나머지를 처리합니다.",
+      "resumeStalledHint": "이 수신자들에게 발송하기 전에 캠페인이 중단되었습니다({count}명). 이어서 발송하면 서버에서 나머지를 처리합니다.",
       "resumePending": "이어서 발송 ({count})",
       "retryFailed": "실패 재시도 ({count})",
       "toastResumeStarted": "{count}명에게 백그라운드로 발송 중입니다.",

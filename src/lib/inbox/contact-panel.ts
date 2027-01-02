@@ -6,6 +6,8 @@ export interface ContactPanelData {
   notes: ContactNote[];
   tags: (Tag & { contact_tag_id: string })[];
   allTags: Tag[];
+  /** Read with the panel: the list row the panel was opened from can be old. */
+  optedOutAt: string | null;
 }
 
 /**
@@ -17,7 +19,7 @@ export async function loadContactPanel(
   contactId: string,
 ): Promise<ContactPanelData | null> {
   try {
-    const [deals, notes, tags, allTags] = await Promise.all([
+    const [deals, notes, tags, allTags, contact] = await Promise.all([
       db
         .from("deals")
         .select("*, stage:pipeline_stages(*)")
@@ -30,8 +32,9 @@ export async function loadContactPanel(
         .order("created_at", { ascending: false }),
       db.from("contact_tags").select("id, tag_id, tags(*)").eq("contact_id", contactId),
       db.from("tags").select("*").order("name"),
+      db.from("contacts").select("opted_out_at").eq("id", contactId).single(),
     ]);
-    if (deals.error || notes.error || tags.error || allTags.error) return null;
+    if (deals.error || notes.error || tags.error || allTags.error || contact.error) return null;
 
     return {
       deals: (deals.data ?? []) as Deal[],
@@ -40,6 +43,7 @@ export async function loadContactPanel(
         .filter((row) => row.tags)
         .map((row) => ({ ...(row.tags as Tag), contact_tag_id: row.id as string })),
       allTags: (allTags.data ?? []) as Tag[],
+      optedOutAt: (contact.data?.opted_out_at as string | null | undefined) ?? null,
     };
   } catch {
     return null;

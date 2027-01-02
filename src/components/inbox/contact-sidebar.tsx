@@ -38,6 +38,7 @@ import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
 import { loadContactPanel } from "@/lib/inbox/contact-panel";
 import { errorForLog } from "@/lib/errors";
+import { ContactOptOut } from "@/components/contacts/contact-opt-out";
 
 interface ContactSidebarProps {
   contact: Contact | null;
@@ -64,6 +65,9 @@ function ContactPanel({ contact }: ContactSidebarProps) {
   const [tags, setTags] = useState<(Tag & { contact_tag_id: string })[]>([]);
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [savingTags, setSavingTags] = useState(false);
+  const [optedOutAt, setOptedOutAt] = useState<string | null>(
+    contact?.opted_out_at ?? null,
+  );
   const [newNote, setNewNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -80,6 +84,7 @@ function ContactPanel({ contact }: ContactSidebarProps) {
     setNotes(data.notes);
     setAllTags(data.allTags);
     setTags(data.tags);
+    setOptedOutAt(data.optedOutAt);
     setStatus("ready");
   }, [contact]);
 
@@ -182,6 +187,17 @@ function ContactPanel({ contact }: ContactSidebarProps) {
             </h3>
             {contact.company && (
               <p className="text-xs text-muted-foreground">{contact.company}</p>
+            )}
+            {/* The button waits for the panel's own read, so it is never
+                offered for a contact who has opted out since the list loaded. */}
+            {(status === "ready" || optedOutAt) && (
+              <div className="mt-2 flex justify-center">
+                <ContactOptOut
+                  contactId={contact.id}
+                  optedOutAt={optedOutAt}
+                  onOptedOut={setOptedOutAt}
+                />
+              </div>
             )}
           </div>
 

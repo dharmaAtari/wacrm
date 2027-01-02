@@ -46,6 +46,7 @@ import { planCustomValueWrites } from '@/lib/contacts/custom-value-writes';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import { ContactReferralSourceLine } from '@/components/contacts/contact-referral-source';
+import { ContactOptOut } from '@/components/contacts/contact-opt-out';
 
 interface ContactDetailViewProps {
   open: boolean;
@@ -468,7 +469,7 @@ function ContactDetail({
             />
           </div>
         </div>
-        <div className="mt-3">
+        <div className="mt-3 flex flex-wrap items-start gap-2">
           <Button
             size="sm"
             onClick={onOpenTemplates}
@@ -482,6 +483,15 @@ function ContactDetail({
             )}
             {t('sendTemplateBtn')}
           </Button>
+          <ContactOptOut
+            contactId={contact.id}
+            optedOutAt={contact.opted_out_at ?? null}
+            onOptedOut={(optedOutAt) => {
+              // Patched in place: a refetch would drop unsaved edits.
+              setContact((prev) => prev && { ...prev, opted_out_at: optedOutAt });
+              onUpdated();
+            }}
+          />
         </div>
       </SheetHeader>
 

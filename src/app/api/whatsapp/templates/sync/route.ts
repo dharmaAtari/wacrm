@@ -4,9 +4,13 @@ import {
   UnauthorizedError,
   toErrorResponse,
 } from '@/lib/auth/account'
+import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { metaApiBase } from '@/lib/whatsapp/meta-version'
 import { META_REQUEST_TIMEOUT_MS } from '@/lib/whatsapp/meta-api'
-import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
+import {
+  normalizeCategory,
+  normalizeStatus,
+} from '@/lib/whatsapp/template-status-normalize'
 import type { TemplateButton, TemplateSampleValues } from '@/types'
 import {
   loadWabaCredentials,
@@ -60,15 +64,6 @@ interface MetaTemplate {
   category: string
   components?: MetaTemplateComponent[]
   quality_score?: { score?: string } | string
-}
-
-function normalizeCategory(
-  meta: string,
-): 'Marketing' | 'Utility' | 'Authentication' {
-  const upper = meta.toUpperCase()
-  if (upper === 'UTILITY') return 'Utility'
-  if (upper === 'AUTHENTICATION') return 'Authentication'
-  return 'Marketing'
 }
 
 function normalizeQualityScore(
@@ -250,10 +245,12 @@ export async function POST() {
       }
 
       if (existing?.id) {
-        const { error: updErr } = await supabase
+        // Browser roles may not write templates (migration 089).
+        const { error: updErr } = await supabaseAdmin()
           .from('message_templates')
           .update(row)
           .eq('id', existing.id)
+          .eq('account_id', accountId)
         if (updErr) {
           errors.push({
             name: t.name,
@@ -264,7 +261,7 @@ export async function POST() {
           updated++
         }
       } else {
-        const { error: insErr } = await supabase
+        const { error: insErr } = await supabaseAdmin()
           .from('message_templates')
           .insert({ ...row, user_id: userId })
         if (insErr) {

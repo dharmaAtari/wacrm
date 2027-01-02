@@ -5,6 +5,7 @@ import {
   UnauthorizedError,
   toErrorResponse,
 } from '@/lib/auth/account'
+import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { submitMessageTemplate } from '@/lib/whatsapp/meta-api'
 import {
   validateTemplatePayload,
@@ -12,7 +13,10 @@ import {
 } from '@/lib/whatsapp/template-validators'
 import { buildMetaTemplatePayload } from '@/lib/whatsapp/template-components'
 import { ensureMediaHeaderHandle } from '@/lib/whatsapp/template-header-handle'
-import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
+import {
+  normalizeCategory,
+  normalizeStatus,
+} from '@/lib/whatsapp/template-status-normalize'
 import {
   isTemplatesDryRun,
   loadWabaCredentials,
@@ -22,6 +26,7 @@ import {
 } from '@/lib/whatsapp/template-route-helpers'
 import { getT } from '@/lib/i18n/translate'
 import { errorForLog, publicErrorText } from '@/lib/errors'
+import type { MessageTemplate } from '@/types'
 
 const t = getT('Api')
 
@@ -77,12 +82,16 @@ async function findExistingTemplate(
     .maybeSingle<ExistingTemplate>()
 }
 
+// Browser roles may not write templates (migration 089), so the server does.
+// `row.account_id` is the session's, after requireTemplateAdmin.
 async function saveTemplateRow(
-  supabase: SupabaseClient,
   existingDraftId: string | null,
   userId: string,
-  row: ReturnType<typeof buildTemplateRow>,
+  row: Omit<ReturnType<typeof buildTemplateRow>, 'category'> & {
+    category: MessageTemplate['category']
+  },
 ) {
+  const supabase = supabaseAdmin()
   if (existingDraftId) {
     return supabase
       .from('message_templates')
@@ -170,6 +179,7 @@ export async function POST(request: Request) {
 
     let metaTemplateId: string
     let metaStatus: string
+    let metaCategory: MessageTemplate['category'] = payload.category
 
     if (dryRun) {
       metaTemplateId = `dry-run-${crypto.randomUUID()}`
@@ -202,12 +212,13 @@ export async function POST(request: Request) {
         })
         metaTemplateId = meta.id
         metaStatus = meta.status
+        // Meta may file it under another category than the one asked for.
+        if (meta.category) metaCategory = normalizeCategory(meta.category)
       } catch (e) {
         const message = publicErrorText(e, t('templates.metaSubmitFailed'))
         // Persist the failure so the user can retry; row stays DRAFT
         // until they fix and re-submit.
         await saveTemplateRow(
-          supabase,
           existingDraftId,
           userId,
           buildTemplateRow(accountId, payload, {
@@ -229,14 +240,16 @@ export async function POST(request: Request) {
     }
 
     const { data: row, error: saveErr } = await saveTemplateRow(
-      supabase,
       existingDraftId,
       userId,
-      buildTemplateRow(accountId, payload, {
-        status: normalizeStatus(metaStatus),
-        metaTemplateId,
-        submissionError: null,
-      }),
+      {
+        ...buildTemplateRow(accountId, payload, {
+          status: normalizeStatus(metaStatus),
+          metaTemplateId,
+          submissionError: null,
+        }),
+        category: metaCategory,
+      },
     )
 
     if (saveErr) {

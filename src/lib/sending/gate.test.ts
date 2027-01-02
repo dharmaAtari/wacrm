@@ -514,8 +514,29 @@ describe('withSendPermit', () => {
     },
   )
 
-  const withRow = (category: string | null) =>
-    ({ ...(templateArgs as object), template: { category } }) as never
+  const withRow = (category: string | null, row: object = {}) =>
+    ({
+      ...(templateArgs as object),
+      language: 'en',
+      template: { category, language: 'en', meta_template_id: 'meta-1', ...row },
+    }) as never
+
+  it.each([
+    ['of another language', { language: 'en_US' }],
+    ['Meta never accepted', { meta_template_id: null }],
+  ])('takes a Utility row %s as Marketing', async (_name, row) => {
+    await expect(
+      withSendPermit(ctx({ templateCategory: 'Utility' }), (sender) =>
+        sender.template(withRow('Utility', row)),
+      ),
+    ).rejects.toThrow('category')
+
+    await withSendPermit(ctx({ templateCategory: 'Marketing' }), (sender) =>
+      sender.template(withRow('Utility', row)),
+    )
+
+    expect(h.meta.sendTemplateMessage).toHaveBeenCalledTimes(1)
+  })
 
   it.each([
     ['Marketing', 'Utility'],

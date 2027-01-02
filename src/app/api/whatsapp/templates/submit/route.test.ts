@@ -12,7 +12,11 @@ let existingTemplate: Record<string, unknown> | null = null
 /** Makes the local save fail. */
 let saveError: { code: string; message: string } | null = null
 
-function makeSupabaseMock() {
+// A signed-in browser role may not write templates (migration 089), so the
+// caller's own client refuses and only the service-role one saves.
+const DENIED = { code: '42501', message: 'permission denied for table message_templates' }
+
+function makeSupabaseMock(serviceRole = false) {
   function builder(table: string) {
     let write: Write | null = null
     const result = () => {
@@ -46,9 +50,10 @@ function makeSupabaseMock() {
         return b
       })
     }
-    b.single = vi.fn(async () =>
-      write && saveError ? { data: null, error: saveError } : result(),
-    )
+    b.single = vi.fn(async () => {
+      if (write && !serviceRole) return { data: null, error: DENIED }
+      return write && saveError ? { data: null, error: saveError } : result()
+    })
     b.maybeSingle = vi.fn(async () => result())
     return b
   }
@@ -62,12 +67,13 @@ function makeSupabaseMock() {
 }
 
 let supabaseMock = makeSupabaseMock()
+let adminMock = makeSupabaseMock(true)
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => supabaseMock),
 }))
 
-vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => supabaseMock }))
+vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => adminMock }))
 
 const submitMessageTemplate = vi.fn()
 
@@ -104,6 +110,7 @@ beforeEach(() => {
   saveError = null
   submitMessageTemplate.mockReset()
   supabaseMock = makeSupabaseMock()
+  adminMock = makeSupabaseMock(true)
   vi.stubEnv('WHATSAPP_TEMPLATES_DRY_RUN', 'true')
 })
 
@@ -124,6 +131,28 @@ describe('POST /api/whatsapp/templates/submit', () => {
       name: 'order_update',
       language: 'en_US',
     })
+  })
+
+  it('saves category, status and Meta id for the session account', async () => {
+    const res = await submit()
+
+    expect(res.status).toBe(200)
+    expect(writes[0].row).toMatchObject({
+      account_id: 'acct-1',
+      category: 'Utility',
+      status: 'PENDING',
+      meta_template_id: expect.stringMatching(/^dry-run-/),
+    })
+  })
+
+  it('stores the category Meta answers with, not the one asked for', async () => {
+    vi.stubEnv('WHATSAPP_TEMPLATES_DRY_RUN', 'false')
+    submitMessageTemplate.mockResolvedValue({ id: 'meta-7', status: 'PENDING', category: 'MARKETING' })
+
+    const res = await submit()
+
+    expect(res.status).toBe(200)
+    expect(writes[0].row).toMatchObject({ category: 'Marketing', meta_template_id: 'meta-7' })
   })
 
   it('refuses to create a template whose name and language already exist linked to Meta', async () => {

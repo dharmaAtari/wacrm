@@ -1,4 +1,4 @@
-import type { MessageTemplateStatus } from '@/types'
+import type { MessageTemplate, MessageTemplateStatus } from '@/types'
 
 const ALLOWED: ReadonlyArray<MessageTemplateStatus> = [
   'DRAFT',
@@ -45,4 +45,12 @@ export function templateStatusFromWebhookEvent(
 
 export function clearsRejectionReason(status: MessageTemplateStatus): boolean {
   return status === 'APPROVED' || status === 'PENDING'
+}
+
+/** Meta's category as the database spells it. Anything unknown is Marketing. */
+export function normalizeCategory(raw: string): MessageTemplate['category'] {
+  const upper = (raw ?? '').toUpperCase()
+  if (upper === 'UTILITY') return 'Utility'
+  if (upper === 'AUTHENTICATION') return 'Authentication'
+  return 'Marketing'
 }

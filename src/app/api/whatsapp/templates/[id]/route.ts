@@ -181,7 +181,7 @@ export async function PATCH(request: Request, context: TemplateIdContext) {
         })
       } catch (e) {
         const message = publicErrorText(e, t('templates.metaEditFailed'))
-        await supabase
+        await supabaseAdmin()
           .from('message_templates')
           .update({
             submission_error: message,
@@ -194,7 +194,8 @@ export async function PATCH(request: Request, context: TemplateIdContext) {
     }
 
     // Meta accepted the edit — status flips back to PENDING for review.
-    const { data: row, error: updErr } = await supabase
+    // Browser roles may not write templates (migration 089).
+    const { data: row, error: updErr } = await supabaseAdmin()
       .from('message_templates')
       .update({
         category: payload.category,

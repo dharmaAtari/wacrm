@@ -4,10 +4,16 @@ const templateUpdates: { patch: Record<string, unknown>; id: unknown }[] = []
 const templateInserts: Record<string, unknown>[] = []
 let localTemplates: { id: string }[] = []
 
-function makeSupabaseMock() {
+// A signed-in browser role may not write templates (migration 089), so the
+// caller's own client refuses and only the service-role one saves.
+const DENIED = { code: '42501', message: 'permission denied for table message_templates' }
+const updateFilters: [string, unknown][][] = []
+
+function makeSupabaseMock(serviceRole = false) {
   function builder(table: string) {
     const filters: [string, unknown][] = []
     let pendingUpdate: Record<string, unknown> | null = null
+    let inserting = false
 
     const result = () => {
       switch (table) {
@@ -32,7 +38,8 @@ function makeSupabaseMock() {
     for (const m of ['select', 'order', 'limit']) b[m] = vi.fn(chain)
     b.eq = vi.fn((column: string, value: unknown) => {
       filters.push([column, value])
-      if (pendingUpdate && column === 'id') {
+      if (pendingUpdate && serviceRole && column === 'id') {
+        updateFilters.push(filters)
         templateUpdates.push({ patch: pendingUpdate, id: value })
       }
       return b
@@ -42,7 +49,8 @@ function makeSupabaseMock() {
       return b
     })
     b.insert = vi.fn((row: Record<string, unknown>) => {
-      if (table === 'message_templates') templateInserts.push(row)
+      inserting = true
+      if (table === 'message_templates' && serviceRole) templateInserts.push(row)
       return b
     })
     b.single = vi.fn(async () => result())
@@ -54,8 +62,10 @@ function makeSupabaseMock() {
       }
       return result()
     })
-    b.then = (resolve: (v: unknown) => unknown) =>
-      resolve(pendingUpdate || table !== 'message_templates' ? { data: null, error: null } : result())
+    b.then = (resolve: (v: unknown) => unknown) => {
+      if ((pendingUpdate || inserting) && !serviceRole) return resolve({ data: null, error: DENIED })
+      return resolve(pendingUpdate || table !== 'message_templates' ? { data: null, error: null } : result())
+    }
     return b
   }
 
@@ -68,12 +78,13 @@ function makeSupabaseMock() {
 }
 
 let supabaseMock = makeSupabaseMock()
+let adminMock = makeSupabaseMock(true)
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => supabaseMock),
 }))
 
-vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => supabaseMock }))
+vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => adminMock }))
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: vi.fn(() => 'plaintext-token'),
@@ -97,8 +108,10 @@ beforeEach(() => {
   __resetRateLimitForTests()
   templateUpdates.length = 0
   templateInserts.length = 0
+  updateFilters.length = 0
   localTemplates = []
   supabaseMock = makeSupabaseMock()
+  adminMock = makeSupabaseMock(true)
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => new Response(JSON.stringify({ data: [META_TEMPLATE] }), { status: 200 })),
@@ -124,7 +137,10 @@ describe('POST /api/whatsapp/templates/sync', () => {
       account_id: 'acct-1',
       meta_template_id: 'meta-1',
       status: 'APPROVED',
+      category: 'Utility',
     })
+    // The service role skips row-level security, so the write names the account.
+    expect(updateFilters[0]).toContainEqual(['account_id', 'acct-1'])
   })
 
   it('records the syncing admin as the author of a newly imported row', async () => {

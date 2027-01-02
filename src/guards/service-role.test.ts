@@ -70,7 +70,12 @@ const APPROVED: Record<string, string> = {
   'app/api/whatsapp/health/route.ts': SESSION_CONFIG,
   'app/api/whatsapp/media/[mediaId]/route.ts': SESSION_CONFIG,
   'app/api/whatsapp/react/route.ts': SESSION_CONFIG,
-  'app/api/whatsapp/templates/[id]/route.ts': SESSION_CONFIG,
+  'app/api/whatsapp/templates/[id]/route.ts':
+    'Session route, after requireWritable(\'admin\'): reads WhatsApp settings and saves templates by id and the caller\'s account.',
+  'app/api/whatsapp/templates/submit/route.ts':
+    'Session route, after requireWritable(\'admin\'): only saves templates, with the account of the signed-in caller.',
+  'app/api/whatsapp/templates/sync/route.ts':
+    'Session route, after requireWritable(\'admin\'): only saves Meta\'s templates into the signed-in caller\'s account.',
 
   'app/api/whatsapp/webhook/route.ts':
     'Meta webhook: the account comes from the phone number after the signature check.',

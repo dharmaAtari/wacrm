@@ -26,6 +26,7 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
+import { templateSendCategory } from '@/lib/whatsapp/template-send-category';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import { LEASE_RENEWAL_EVERY } from '@/lib/account-state/load';
@@ -390,9 +391,10 @@ async function sendPlanned(
       .eq('account_id', plan.accountId)
       .eq('status', 'sending');
   };
-  const templateCategory = plan.templateRow
-    ? (plan.templateRow.category ?? 'Marketing')
-    : null;
+  const templateCategory = templateSendCategory(
+    plan.templateRow,
+    plan.templateLanguage
+  );
 
   for (const [index, recipient] of plan.planned.entries()) {
     if (index > 0 && index % LEASE_RENEWAL_EVERY === 0) {

@@ -355,6 +355,10 @@ BEGIN
            AND table_name IN ('contact_opt_outs', 'contact_opt_out_user_ids')) <> 2 THEN
     RAISE EXCEPTION 'the opt-out does not know when a STOP was sent — migration 088 did not apply';
   END IF;
+  IF has_any_column_privilege('authenticated', 'public.message_templates', 'INSERT, UPDATE')
+     OR has_any_column_privilege('anon', 'public.message_templates', 'INSERT, UPDATE') THEN
+    RAISE EXCEPTION 'a browser can write a template category — migration 089 did not apply';
+  END IF;
   IF (
     SELECT COUNT(*) FROM pg_constraint
     WHERE conname IN ('accounts_limit_overrides_valid', 'accounts_features_valid')

@@ -61,4 +61,9 @@ and let some senders skip the opt-out check.
 - An older START never undoes a newer STOP: the two are ordered by the time Meta gives each message (migration 088).
 - With several Meta apps, a delivery whose app cannot be confirmed is dropped with 200, so a STOP in it is lost
   (unchanged behaviour, open for the owner).
+- Browsers read and delete templates but cannot insert or change them; only the server does (migration 089).
+- A template's category counts only when Meta accepted the row (it has a Meta id) and its language is exactly
+  the one sent. Any other send with a row is charged as Marketing, so an `en_US` step that finds only `en` costs a unit.
+- A category change is stored from Meta's `template_category_update` webhook, which must be switched on in the
+  Meta app; without it the change arrives only with "Sync from Meta".
 - `docs/SAAS_ARCHITECTURE.md` sections 4.1, 5.3, 6.3, 6.4, 7.6, 10 and 18 are corrected in this phase.

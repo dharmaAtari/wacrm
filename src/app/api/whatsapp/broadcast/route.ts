@@ -11,6 +11,7 @@ import {
 import { loadPlanLimit, planLimitResponse } from '@/lib/account-state/limits'
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
+import { templateSendCategory } from '@/lib/whatsapp/template-send-category'
 import {
   sanitizePhoneForMeta,
   isValidE164,
@@ -258,9 +259,10 @@ export async function POST(request: Request) {
         ),
       })
     }
-    const templateCategory = templateRow
-      ? (templateRow.category ?? 'Marketing')
-      : null
+    const templateCategory = templateSendCategory(
+      templateRow,
+      resolvedTemplate.language,
+    )
 
     const results: BroadcastResult[] = []
     let sentCount = 0

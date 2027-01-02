@@ -22,6 +22,7 @@ import {
   type MetaSendResult,
 } from '@/lib/whatsapp/meta-api'
 import { phoneVariants } from '@/lib/whatsapp/phone-utils'
+import { templateSendCategory } from '@/lib/whatsapp/template-send-category'
 import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity'
 
 export interface SendContext {
@@ -215,7 +216,10 @@ export async function withSendPermit<T>(
       'template',
       (args: Parameters<typeof sendTemplateMessage>[0]) => {
         // The category decides the charge and the opt-out wording of the gate.
-        if (args.template && (args.template.category ?? 'Marketing') !== asked.templateCategory) {
+        if (
+          args.template &&
+          templateSendCategory(args.template, args.language ?? 'en_US') !== asked.templateCategory
+        ) {
           throw new Error('the template category is not the authorised one')
         }
         return sendTemplateMessage({

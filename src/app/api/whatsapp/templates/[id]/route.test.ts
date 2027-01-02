@@ -34,7 +34,11 @@ let writeError: { code: string; message: string } | null = null
 const templateUpdates: Record<string, unknown>[] = []
 let templateDeletes = 0
 
-function makeSupabaseMock() {
+// A signed-in browser role may not update templates (migration 089).
+const DENIED = { code: '42501', message: 'permission denied for table message_templates' }
+const updateFilters: [string, unknown][][] = []
+
+function makeSupabaseMock(serviceRole = false) {
   function builder(table: string) {
     const result = () => {
       switch (table) {
@@ -66,10 +70,20 @@ function makeSupabaseMock() {
     const b: Record<string, unknown> = {}
     const chain = () => b
     let wrote = false
-    for (const m of ['select', 'eq', 'in', 'order', 'limit']) b[m] = vi.fn(chain)
+    for (const m of ['select', 'in', 'order', 'limit']) b[m] = vi.fn(chain)
+    let updating = false
+    const filters: [string, unknown][] = []
+    b.eq = vi.fn((column: string, value: unknown) => {
+      filters.push([column, value])
+      return b
+    })
     b.update = vi.fn((patch: Record<string, unknown>) => {
       wrote = true
-      if (table === 'message_templates') templateUpdates.push(patch)
+      updating = true
+      if (table === 'message_templates' && serviceRole) {
+        templateUpdates.push(patch)
+        updateFilters.push(filters)
+      }
       return b
     })
     b.delete = vi.fn(() => {
@@ -77,7 +91,10 @@ function makeSupabaseMock() {
       if (table === 'message_templates') templateDeletes += 1
       return b
     })
-    const outcome = () => (wrote && writeError ? { data: null, error: writeError } : result())
+    const outcome = () => {
+      if (updating && !serviceRole) return { data: null, error: DENIED }
+      return wrote && writeError ? { data: null, error: writeError } : result()
+    }
     b.single = vi.fn(async () => outcome())
     b.maybeSingle = vi.fn(async () => result())
     b.then = (resolve: (v: unknown) => unknown) => resolve(outcome())
@@ -96,12 +113,13 @@ function makeSupabaseMock() {
 }
 
 let supabaseMock = makeSupabaseMock()
+let adminMock = makeSupabaseMock(true)
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => supabaseMock),
 }))
 
-vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => supabaseMock }))
+vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => adminMock }))
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: vi.fn(() => 'plaintext-token'),
@@ -144,11 +162,13 @@ function patchTemplate(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   __resetRateLimitForTests()
   templateUpdates.length = 0
+  updateFilters.length = 0
   templateDeletes = 0
   callerRole = 'admin'
   templateRow = TEMPLATE
   writeError = null
   supabaseMock = makeSupabaseMock()
+  adminMock = makeSupabaseMock(true)
   meta.editMessageTemplate.mockClear()
   meta.deleteMessageTemplate.mockClear()
 })
@@ -217,6 +237,7 @@ describe('PATCH category changes', () => {
       expect.objectContaining({ metaTemplateId: 'meta-1', category: 'UTILITY' }),
     )
     expect(templateUpdates[0]).toMatchObject({ category: 'Utility', status: 'PENDING' })
+    expect(updateFilters[0]).toContainEqual(['account_id', 'acct-1'])
   })
 
   it('leaves the category out of the Meta edit when it did not change', async () => {

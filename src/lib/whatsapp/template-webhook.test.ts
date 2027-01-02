@@ -670,3 +670,50 @@ describe('handleTemplateWebhookChange — cancelled account', () => {
     expect(calls.map((c) => c.table)).toEqual(['whatsapp_config']);
   });
 });
+
+describe('handleTemplateWebhookChange — category update', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+  });
+
+  const report = (value: Record<string, unknown>, stub: SupabaseClient) =>
+    handleTemplateWebhookChange(
+      {
+        field: 'template_category_update',
+        value: { message_template_id: 12345, ...value },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
+      },
+      stub,
+    );
+
+  it('is a template field', () => {
+    expect(isTemplateWebhookField('template_category_update')).toBe(true);
+  });
+
+  it.each([
+    ['MARKETING', 'Marketing'],
+    ['UTILITY', 'Utility'],
+    ['AUTHENTICATION', 'Authentication'],
+    ['SOMETHING_NEW', 'Marketing'],
+  ])('stores a new category of %s as %s', async (reported, stored) => {
+    const { stub, calls } = makeSupabaseStub();
+
+    await report({ previous_category: 'UTILITY', new_category: reported }, stub);
+
+    expect(calls[1]).toMatchObject({
+      table: 'message_templates',
+      update: { category: stored },
+      filter: { column: 'meta_template_id', value: '12345' },
+    });
+  });
+
+  it('writes nothing without a new category', async () => {
+    const { stub, calls } = makeSupabaseStub();
+
+    await report({}, stub);
+
+    expect(calls).toEqual([]);
+  });
+});

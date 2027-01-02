@@ -80,6 +80,7 @@ const BASE_ROW = {
   name: 'order_update',
   category: 'Utility',
   language: 'en_US',
+  meta_template_id: 'meta-1',
   body_text: 'Your order {{1}} ships on {{2}}',
   created_at: '2026-01-01T00:00:00Z',
 }
@@ -260,6 +261,18 @@ describe('automation sends — send gate', () => {
       },
     ])
   })
+
+  it.each(['en', 'en_US'])(
+    'charges an en_GB send as Marketing when the only row is %s and Utility',
+    async (language) => {
+      state.templateRows = [{ ...BASE_ROW, language }]
+
+      await engineSendTemplate({ ...SEND_ARGS, language: 'en_GB' })
+
+      expect(state.rpc[0].args).toMatchObject({ p_category: 'Marketing' })
+      expect(sentTemplate().language).toEqual({ code: 'en_GB' })
+    },
+  )
 
   it('authorises automation buttons with source automation', async () => {
     const { accountId, userId, conversationId, contactId, source } = SEND_ARGS

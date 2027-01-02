@@ -128,6 +128,28 @@ describe('deliverBroadcast through the send gate', () => {
     )
   })
 
+  it('sends en_GB with an en_US Utility row, asking the gate as Marketing', async () => {
+    use()
+
+    await deliverBroadcast(
+      fake.db as unknown as SupabaseClient,
+      {
+        ...plan(1),
+        templateRow: {
+          name: 't',
+          category: 'Utility',
+          language: 'en_US',
+          meta_template_id: 'meta-1',
+          body_text: 'Hi',
+        } as MessageTemplate,
+      },
+      async () => true,
+    )
+
+    expect(fake.state.asked[0]).toMatchObject({ p_category: 'Marketing' })
+    expect(recipientWrites()).toEqual([['r-0', 'sent', null]])
+  })
+
   it('marks one who opted out after planning, and gives the unit back', async () => {
     use()
     fake.state.permit = (args) => ({

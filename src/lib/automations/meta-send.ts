@@ -16,6 +16,7 @@ import {
   templateContentText,
   templateHeaderMediaUrl,
 } from '@/lib/whatsapp/template-body'
+import { templateSendCategory } from '@/lib/whatsapp/template-send-category'
 import { supabaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
 import { UserFacingError } from '@/lib/errors'
@@ -173,7 +174,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
       contactId: recipient.contact.id,
       phone: recipient.sendTarget.target,
       kind: input.kind === 'template' ? 'template' : 'session',
-      templateCategory: templateRow ? (templateRow.category ?? 'Marketing') : null,
+      templateCategory: templateSendCategory(templateRow, resolved?.language ?? 'en_US'),
       source: input.source,
     },
     (sender) =>

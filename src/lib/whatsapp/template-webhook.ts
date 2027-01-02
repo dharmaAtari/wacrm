@@ -1,20 +1,21 @@
 /**
  * Handlers for Meta's template-lifecycle webhook events.
  *
- * Meta delivers three template-related webhook fields, each with a
+ * Meta delivers four template-related webhook fields, each with a
  * different `value` shape:
  *
  *   - message_template_status_update      — APPROVED / REJECTED / PAUSED / etc.
  *   - message_template_quality_update     — GREEN / YELLOW / RED quality score
  *   - message_template_components_update  — Meta auto-modified the template
+ *   - template_category_update            — Meta moved it to another category
  *
  * The route handler at /api/whatsapp/webhook receives every change and
- * delegates here when `change.field` starts with `message_template_`.
+ * delegates here when `isTemplateWebhookField` accepts the field.
  *
  * ─── Setup requirement (out-of-band) ──────────────────────────────
  * These fields are NOT subscribed to by default. In Meta App Dashboard
  * → WhatsApp → Configuration → Webhooks, you must explicitly toggle
- * each of the three fields above. There is no API to do this for
+ * each of the four fields above. There is no API to do this for
  * Cloud API apps — it's a one-time manual step per app. Until that's
  * done, status updates only land via the manual "Sync from Meta"
  * button (the legacy fallback, intentionally preserved).
@@ -37,6 +38,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { isSignedByAccountApp, type AppBindingConfig } from './app-binding'
 import {
   clearsRejectionReason,
+  normalizeCategory,
   templateStatusFromWebhookEvent,
 } from './template-status-normalize'
 import type { WebhookSigner } from './webhook-signature'
@@ -46,6 +48,7 @@ const TEMPLATE_WEBHOOK_FIELDS = new Set([
   'message_template_status_update',
   'message_template_quality_update',
   'message_template_components_update',
+  'template_category_update',
 ])
 
 export function isTemplateWebhookField(field: string): boolean {
@@ -72,6 +75,14 @@ interface TemplateComponentsUpdateValue {
   message_template_id?: string | number
   message_template_name?: string
   message_template_language?: string
+}
+
+interface TemplateCategoryUpdateValue {
+  message_template_id?: string | number
+  message_template_name?: string
+  message_template_language?: string
+  previous_category?: string
+  new_category?: string
 }
 
 export interface TemplateWebhookChange {
@@ -120,6 +131,14 @@ export async function handleTemplateWebhookChange(
     case 'message_template_components_update':
       handleComponentsUpdate(
         change.value as TemplateComponentsUpdateValue,
+      )
+      return
+    case 'template_category_update':
+      await handleCategoryUpdate(
+        change.value as TemplateCategoryUpdateValue,
+        supabase,
+        change.wabaId,
+        change.signer,
       )
       return
   }
@@ -292,6 +311,32 @@ async function handleQualityUpdate(
     wabaId,
     signer,
     fields: { quality_score: score },
+    supabase,
+  })
+}
+
+/** The category decides what a send costs, so Meta's change is stored. */
+async function handleCategoryUpdate(
+  value: TemplateCategoryUpdateValue,
+  supabase: SupabaseClient,
+  wabaId: string | undefined,
+  signer: WebhookSigner,
+): Promise<void> {
+  if (value.message_template_id === undefined || !value.new_category) {
+    console.warn(
+      '[template-webhook] category update missing message_template_id or new_category',
+    )
+    return
+  }
+
+  await applyTemplateEvent({
+    kind: 'category update',
+    metaTemplateId: String(value.message_template_id),
+    name: value.message_template_name,
+    language: value.message_template_language,
+    wabaId,
+    signer,
+    fields: { category: normalizeCategory(value.new_category) },
     supabase,
   })
 }

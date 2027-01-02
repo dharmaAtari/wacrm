@@ -48,6 +48,7 @@ import {
   templateContentText,
   templateHeaderMediaUrl,
 } from '@/lib/whatsapp/template-body';
+import { templateSendCategory } from '@/lib/whatsapp/template-send-category';
 import { UserFacingError, errorForLog, publicErrorText, MetaUnknownDeliveryError } from '@/lib/errors'
 import { getT } from '@/lib/i18n/translate'
 
@@ -432,9 +433,7 @@ export async function sendMessageToConversation(
         contactId: contact.id,
         phone: sendTarget,
         kind: messageType === 'template' ? 'template' : 'session',
-        templateCategory: templateRow
-          ? (templateRow.category ?? 'Marketing')
-          : null,
+        templateCategory: templateSendCategory(templateRow, sendLanguage),
         source,
       },
       async (sender) => {

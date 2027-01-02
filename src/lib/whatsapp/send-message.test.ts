@@ -311,6 +311,7 @@ const TEMPLATE_ROW = {
   name: 'order_update',
   category: 'Utility',
   language: 'en',
+  meta_template_id: 'meta-1',
   body_text: 'Your order {{1}} ships on {{2}}',
   created_at: '2026-01-01T00:00:00Z',
 };
@@ -841,6 +842,29 @@ describe('sendMessageToConversation — the send gate', () => {
     expect(sendTemplateMessage).not.toHaveBeenCalled();
     expect(authorisations()[0][1]).toMatchObject({ p_category: 'Marketing' });
   });
+
+  it.each([
+    ['inbox', 'en_GB', TEMPLATE_ROW, 'Marketing'],
+    ['api', 'en_GB', TEMPLATE_ROW, 'Marketing'],
+    ['api', 'en_GB', { ...TEMPLATE_ROW, language: 'en_US' }, 'Marketing'],
+    ['api', 'en', TEMPLATE_ROW, 'Utility'],
+    ['api', 'en', { ...TEMPLATE_ROW, meta_template_id: null }, 'Marketing'],
+  ] as const)(
+    'from %s, sending %s authorises the row %o as %s',
+    async (source, templateLanguage, templateRow, category) => {
+      await meta();
+
+      await sendMessageToConversation(sendPathDb([templateRow], {}), 'acct-1', {
+        ...template(source),
+        templateLanguage,
+      });
+
+      expect(authorisations()[0][1]).toMatchObject({ p_category: category });
+      expect(sendTemplateMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ language: templateLanguage })
+      );
+    }
+  );
 
   it.each([
     ['the row category', [TEMPLATE_ROW], 'Utility'],

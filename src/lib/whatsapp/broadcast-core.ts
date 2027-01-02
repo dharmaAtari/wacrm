@@ -28,7 +28,7 @@ import {
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
-import { STATUS_RECHECK_EVERY } from '@/lib/account-state/load';
+import { LEASE_RENEWAL_EVERY } from '@/lib/account-state/load';
 import {
   releaseBroadcastQuota,
   reserveBroadcastQuota,
@@ -395,7 +395,7 @@ async function sendPlanned(
     : null;
 
   for (const [index, recipient] of plan.planned.entries()) {
-    if (index > 0 && index % STATUS_RECHECK_EVERY === 0) {
+    if (index > 0 && index % LEASE_RENEWAL_EVERY === 0) {
       if (!(await keepLock())) return;
     }
 

@@ -231,12 +231,33 @@ export async function POST(request: Request) {
         recipients.length - handed,
       )
 
-    const contactIds = await contactIdsByPhone(
-      accountId,
-      recipients.flatMap((r) =>
-        typeof r?.phone === 'string' ? [sanitizePhoneForMeta(r.phone)] : [],
-      ),
-    )
+    let contactIds: Map<string, string>
+    try {
+      contactIds = await contactIdsByPhone(
+        accountId,
+        recipients.flatMap((r) =>
+          typeof r?.phone === 'string' ? [sanitizePhoneForMeta(r.phone)] : [],
+        ),
+      )
+    } catch (error) {
+      // Nothing has reached Meta: everyone stays pending, and the
+      // reservation is given back.
+      console.error('Broadcast contact lookup failed:', errorForLog(error))
+      const reason = t('common.internalServerError')
+      return NextResponse.json({
+        success: true,
+        total: recipients.length,
+        sent: 0,
+        failed: 0,
+        results: recipients.map(
+          (r): BroadcastResult => ({
+            phone: r?.phone,
+            status: 'not_sent',
+            error: reason,
+          }),
+        ),
+      })
+    }
     const templateCategory = templateRow
       ? (templateRow.category ?? 'Marketing')
       : null

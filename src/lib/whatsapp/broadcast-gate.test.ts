@@ -215,25 +215,54 @@ describe('planBroadcastResume and opted-out contacts', () => {
     expect(fake.state.updateFilters[0]).toEqual([['id', ['r2']]])
   })
 
-  it('settles a campaign whose last rows had all opted out', async () => {
-    const rows = [row('r1', '2027-01-01')]
-    const db = use(tables(rows))
-    // Once the row is marked, nothing is pending.
+  /** Recipient rows that keep their status, unlike the fixed rows of the fake. */
+  const statefulRows = (rows: Record<string, unknown>[]) => {
     const from = fake.db.from
     fake.db.from = (table: string) => {
-      const chain = from(table)
-      const update = chain.update as (values: Record<string, unknown>) => unknown
-      chain.update = (values: Record<string, unknown>) => {
-        if (table === 'broadcast_recipients') rows.length = 0
-        return update(values)
+      if (table !== 'broadcast_recipients') return from(table)
+      const wanted: ((row: Record<string, unknown>) => boolean)[] = []
+      let patch: Record<string, unknown> | null = null
+      const chain: Record<string, unknown> = {}
+      for (const name of ['select', 'or', 'order', 'range']) chain[name] = () => chain
+      chain.eq = (column: string, value: unknown) => {
+        if (column === 'status') wanted.push((row) => row.status === value)
+        return chain
+      }
+      chain.in = (column: string, values: unknown[]) => {
+        wanted.push((row) => values.includes(row[column]))
+        return chain
+      }
+      chain.update = (values: Record<string, unknown>) => ((patch = values), chain)
+      chain.then = (resolve: (r: unknown) => unknown) => {
+        const hit = rows.filter((row) => wanted.every((test) => test(row)))
+        if (patch) for (const row of hit) Object.assign(row, patch)
+        return resolve({ data: hit, count: hit.length, error: null })
       }
       return chain
     }
+  }
+
+  const pending = (id: string, opted_out_at: string | null) => ({
+    ...row(id, opted_out_at),
+    status: 'pending',
+  })
+  const noPhone = (id: string) => ({ ...pending(id, null), contact: null })
+  const sent = { ...row('r0', null), status: 'sent' }
+
+  it.each<[string, Record<string, unknown>[], string]>([
+    ['had all opted out', [pending('r1', '2027-01-01')], 'failed'],
+    ['had no usable phone', [noPhone('r1')], 'failed'],
+    ['opted out, after others were sent', [sent, pending('r1', '2027-01-01')], 'sent'],
+    ['had no usable phone, after others were sent', [sent, noPhone('r1')], 'sent'],
+  ])('settles a campaign whose last rows %s', async (_name, rows, status) => {
+    const stored = rows.map((r) => ({ ...r }))
+    const db = use(tables([]))
+    statefulRows(stored)
 
     await expect(planBroadcastResume(db, 'acc-1', 'b-1', 'pending')).rejects.toMatchObject({
       code: 'nothing_to_resume',
     })
 
-    expect(broadcastWrites()).toHaveLength(1)
+    expect(broadcastWrites()).toEqual([status])
   })
 })

@@ -80,6 +80,41 @@ describe('POST /api/whatsapp/broadcast through the send gate', () => {
     expect(fake.state.asked.map((a) => a.p_contact_id)).toEqual(['c1', null])
   })
 
+  it.each([
+    [
+      'answers an error',
+      async () => ({ data: null, error: { code: '57014', message: 'secret_table' } }),
+    ],
+    [
+      'throws',
+      async () => {
+        throw new Error('secret_table')
+      },
+    ],
+  ])('reports everyone as not sent when the contact lookup %s', async (_name, answer) => {
+    const from = fake.db.from
+    fake.db.from = (table: string) => {
+      const chain = from(table)
+      // The lookup ends at its `in`.
+      if (table === 'contacts') chain.in = () => answer()
+      return chain
+    }
+
+    const res = await send(['+15550000001', '+15550000002'])
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body).toMatchObject({ total: 2, sent: 0, failed: 0 })
+    expect(body.results.map((r: { phone: string; status: string }) => [r.phone, r.status])).toEqual([
+      ['+15550000001', 'not_sent'],
+      ['+15550000002', 'not_sent'],
+    ])
+    expect(JSON.stringify(body)).not.toContain('secret')
+    expect(h.send).not.toHaveBeenCalled()
+    expect(fake.state.asked).toEqual([])
+    expect(fake.state.released).toEqual([releasedArgs('acc-1', 2)])
+  })
+
   it('stops as not sent when the gate cannot answer, without naming the error', async () => {
     fake.state.permit = () => {
       if (fake.state.asked.length > 1) throw new Error('secret database text')

@@ -7,8 +7,9 @@ import { runtimeImports, sourceFiles, target, TREE_TIMEOUT } from './source-impo
 // src/lib/sending/ may load meta-api's send functions.
 //
 // What this does NOT show: a computed import (service-role.test.ts refuses
-// those), a function handed on by code inside src/lib/sending/, or a request
-// built to Meta without meta-api.
+// those), a function handed on by code inside src/lib/sending/, a request
+// built to Meta without meta-api, or a load through another name for
+// `require`: an alias, `module['require']` or `createRequire`.
 const META = "'@/lib/whatsapp/meta-api'"
 
 const SENDS = [

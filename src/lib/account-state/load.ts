@@ -48,8 +48,8 @@ export function accountStoppedMessage(status: string | null): string {
   return getT('LibErrors.auth')(STATE_MESSAGE_KEYS[code])
 }
 
-/** A send loop asks for the status again after this many recipients. */
-export const STATUS_RECHECK_EVERY = 25
+/** A broadcast pass renews its delivery lock after this many recipients. */
+export const LEASE_RENEWAL_EVERY = 25
 
 /** The accounts among `accountIds` that may write, for the cron sweeps. */
 export async function writableAccountIds(

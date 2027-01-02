@@ -23,6 +23,9 @@ const h = vi.hoisted(() => ({
   failUpdate: 0,
   broadcastError: null as { message: string } | null,
   lease: { status: 'held', lease: 'lease-1' } as Record<string, string>,
+  renewal: { status: 'held', lease: 'lease-1' } as Record<string, string>,
+  /** What `/api/account/state` reads; null when it cannot be read. */
+  accountStatus: 'active' as string | null,
 }))
 
 vi.mock('react', async (importOriginal) => ({
@@ -45,7 +48,7 @@ vi.mock('@/lib/broadcast-audience', () => ({
 }))
 vi.mock('@/lib/whatsapp/broadcast-delivery-lease', () => ({
   acquireWizardDeliveryLease: async () => h.lease,
-  renewWizardDeliveryLease: async () => ({ status: 'held', lease: 'lease-1' }),
+  renewWizardDeliveryLease: async () => h.renewal,
 }))
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
@@ -120,6 +123,8 @@ beforeEach(() => {
   h.failUpdate = 0
   h.broadcastError = null
   h.lease = { status: 'held', lease: 'lease-1' }
+  h.renewal = { status: 'held', lease: 'lease-1' }
+  h.accountStatus = 'active'
   vi.useFakeTimers()
   let sends = 0
   vi.stubGlobal('fetch', async (url: string, init?: { body?: string }) => {
@@ -127,6 +132,11 @@ beforeEach(() => {
     if (url === '/api/account/usage') {
       return h.usage
         ? new Response(JSON.stringify(h.usage))
+        : new Response('{}', { status: 500 })
+    }
+    if (url === '/api/account/state') {
+      return h.accountStatus
+        ? new Response(JSON.stringify({ status: h.accountStatus }))
         : new Response('{}', { status: 500 })
     }
     const status = h.sendStatus[sends++] ?? 200
@@ -552,5 +562,74 @@ describe('the broadcast wizard and the send gate', () => {
     await vi.runAllTimersAsync()
 
     await expect(outcome).resolves.toMatchObject({ refusalMessage: null })
+  })
+})
+
+describe('the broadcast wizard when the account stops between batches', () => {
+  const lastBroadcastUpdate = () =>
+    h.writes.filter((w) => w.table === 'broadcasts' && w.op === 'update').at(-1)?.values
+
+  it.each(['account_suspended', 'account_cancelled', 'account_pending'])(
+    'stops at a 403 %s and leaves the rest pending',
+    async (code) => {
+      const ok = globalThis.fetch
+      let sends = 0
+      vi.stubGlobal('fetch', async (url: string, init?: { body?: string }) => {
+        if (url === '/api/whatsapp/broadcast' && ++sends === 2) {
+          h.requests.push(url)
+          return Response.json({ error: 'Stopped.', code }, { status: 403 })
+        }
+        return ok(url, init)
+      })
+
+      const outcome = await run()
+
+      expect(outcome.refusalMessage).toBe('Stopped.')
+      expect(sendCalls()).toBe(2)
+      expect(recipientUpdates()).toHaveLength(10)
+      expect(lastBroadcastUpdate()).toEqual({ delivery_lease_until: null })
+    },
+  )
+
+  it('records a 403 for another reason as before', async () => {
+    const ok = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: { body?: string }) =>
+      url === '/api/whatsapp/broadcast'
+        ? Response.json({ error: 'Your role cannot do this.' }, { status: 403 })
+        : ok(url, init),
+    )
+    h.contacts = h.contacts.slice(0, 2)
+
+    const outcome = await run()
+
+    expect(outcome.refusalMessage).toBeNull()
+    expect(recipientUpdates()).toHaveLength(2)
+  })
+
+  it.each([
+    ['suspended', en.LibErrors.auth.accountSuspended],
+    ['cancelled', en.LibErrors.auth.accountCancelled],
+  ])('gives the account as the reason of a lost lease when it is %s', async (status, reason) => {
+    h.renewal = { status: 'lost' }
+    h.accountStatus = status
+
+    const outcome = await run()
+
+    expect(outcome).toMatchObject({ interruption: null, refusalMessage: reason })
+    expect(sendCalls()).toBe(1)
+    expect(recipientUpdates()).toHaveLength(10)
+    expect(lastBroadcastUpdate()).toEqual({ delivery_lease_until: null })
+  })
+
+  it.each([
+    ['writable', 'active'],
+    ['unreadable', null],
+  ])('still reports another delivery when the account is %s', async (_name, status) => {
+    h.renewal = { status: 'lost' }
+    h.accountStatus = status
+
+    const outcome = await run()
+
+    expect(outcome).toMatchObject({ interruption: 'lease_lost', refusalMessage: null })
   })
 })

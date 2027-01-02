@@ -295,8 +295,10 @@ export async function planBroadcastResume(
   const remaining = sendable.length - slice.length + unloaded;
 
   if (slice.length === 0 && remaining === 0) {
-    // No pass will run to settle a campaign whose last rows just opted out.
-    if (optedOut.length > 0) await finalizeBroadcastStatus(db, broadcastId);
+    // No pass will run to settle a campaign whose last rows were just failed.
+    if (optedOut.length + unsendable.length > 0) {
+      await finalizeBroadcastStatus(db, broadcastId);
+    }
     throw new BroadcastError(
       'nothing_to_resume',
       scope === 'failed'

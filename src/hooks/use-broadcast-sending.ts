@@ -23,6 +23,11 @@ import {
   fetchAccountUsage,
   remainingBroadcastQuota,
 } from '@/lib/account-state/usage';
+import {
+  STATE_MESSAGE_KEYS,
+  writeRefusalCode,
+} from '@/lib/account-state/status';
+import { fetchAccountState } from '@/lib/account-state/view';
 import { normalizeKey } from '@/lib/contacts/dedupe';
 import { contactVariableValue } from '@/lib/broadcast-variables';
 import {
@@ -137,6 +142,17 @@ function quotaCheck() {
       broadcastQuotaMessage(current.broadcast_recipients.limit, remaining),
     );
   };
+}
+
+/**
+ * Why the account may not send, or null when it may or that cannot be read.
+ * A stopped account loses its delivery lease too.
+ */
+async function accountStopReason(): Promise<string | null> {
+  const load = await fetchAccountState();
+  if (load.kind !== 'ok') return null;
+  const code = writeRefusalCode(load.state.status);
+  return code && getT('LibErrors.auth')(STATE_MESSAGE_KEYS[code]);
 }
 
 /** The send route refused a batch; the message is its answer to the user. */
@@ -517,6 +533,12 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       };
       let interruption: BroadcastSendInterruption | null = null;
       let refusalMessage: string | null = null;
+      const leaseEnded = async (ended: BroadcastSendInterruption) => {
+        const reason =
+          ended === 'lease_lost' ? await accountStopReason() : null;
+        if (reason) refusalMessage = reason;
+        else interruption = ended;
+      };
 
       for (let i = 0; i < recipients.length; i += SEND_BATCH_SIZE) {
         const batch = recipients.slice(i, i + SEND_BATCH_SIZE);
@@ -537,7 +559,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           await keepDeliveryLease();
         } catch (err) {
           if (!(err instanceof DeliveryLeaseInterrupted)) throw err;
-          interruption = err.interruption;
+          await leaseEnded(err.interruption);
           break;
         }
 
@@ -585,6 +607,12 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
                     'plan_limit_broadcast_recipients',
                   limit: null,
                 });
+              break;
+            }
+
+            // The account may not send: the same for every later batch.
+            if (res.status === 403 && data.code?.startsWith('account_')) {
+              refusalMessage = data.error || t('apiRequestFailed');
               break;
             }
 
@@ -660,7 +688,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           if (refusalMessage) break;
         } catch (err) {
           if (err instanceof DeliveryLeaseInterrupted) {
-            interruption = err.interruption;
+            await leaseEnded(err.interruption);
             break;
           }
           // Only text written for the user is stored: it is shown and

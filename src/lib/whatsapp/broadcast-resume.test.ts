@@ -460,7 +460,7 @@ describe('planBroadcastResume', () => {
   });
 
   it.each(['pending', 'failed', 'all'] as const)(
-    'never picks a recipient of unknown delivery (%s)',
+    'never picks a recipient of unknown delivery or opted out (%s)',
     async (scope) => {
       const { plan } = await planBroadcastResume(
         planDb({
@@ -471,6 +471,10 @@ describe('planBroadcastResume', () => {
             {
               ...recipient('r2', '+15559876543'),
               error_message: UNKNOWN_DELIVERY_ERROR,
+            },
+            {
+              ...recipient('r3', '+15550000003'),
+              error_message: OPTED_OUT_ERROR,
             },
           ],
         }),

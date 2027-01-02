@@ -45,8 +45,8 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 
 | ID | Finding | Verdict | Reason |
 | --- | --- | --- | --- |
-| M1 | A run resumed by a reply can stay "running" for good after a crash | Fixed (phase R, task 8) | The claim sets `claimed_at` and keeps the reply. Not tried against a database |
-| M2 | A crash part way through a resumed run sends its messages again | Later (phase 6) | Needs progress saved per step, which belongs with the worker |
+| M1 | A run resumed by a reply can stay "running" for good after a crash | Fixed (phase R, task 8) | A reply claim is timed and keeps the reply; stale runs are requeued one by one. A run stuck before this change stays stuck. Not tried against a database |
+| M2 | A crash part way through a resumed run sends its messages again | Later (phase 6) | Needs progress saved per step, which belongs with the worker. Since the M1 fix this covers runs resumed by a reply too |
 | M3 | A delivery status can be missed for bot, flow and AI messages | Later (phase 5) | Apply parked statuses when these senders move to the send gate |
 | M4 | A retried public API send can create a duplicate | Later (phase 6) | Needs an idempotency key and intent recorded before sending |
 | M5 | Public API broadcasts look up contacts one at a time inside the request | Later (phase 6) | The create route is rewritten there |

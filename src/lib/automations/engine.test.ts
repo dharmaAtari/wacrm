@@ -36,6 +36,8 @@ const h = vi.hoisted(() => ({
     pendingInsertErrorsOnce: [] as { message: string; code?: string }[],
     /** Fails every query of one kind: "<table>:<type>" or "<table>:<columns>". */
     failOn: null as string | null,
+    /** Fails the update of this one pending row. */
+    failUpdateOfPending: null as string | null,
   },
 }));
 
@@ -67,6 +69,7 @@ vi.mock("./admin-client", () => {
     filters: Filter[];
     single: boolean;
     columns?: string;
+    newestFirst?: string;
   }) {
     const { table, type } = ops;
     if (state.failOn === `${table}:${type}` || state.failOn === `${table}:${ops.columns}`) {
@@ -88,7 +91,19 @@ vi.mock("./admin-client", () => {
       if (type === "insert" && state.pendingInsertErrorsOnce.length > 0) {
         return { data: null, error: state.pendingInsertErrorsOnce.shift() };
       }
+      // uq_automation_pending_wait_per_contact_step (migration 065): one
+      // pending row per key. NULLs never collide, and a statement that
+      // breaks it changes nothing.
+      const collides = (rows: Record<string, unknown>[]) => {
+        const keys = rows
+          .filter((r) => r.status === "pending")
+          .filter((r) => r.automation_id && r.contact_id && r.parked_step_id)
+          .map((r) => `${r.automation_id}|${r.contact_id}|${r.parked_step_id}`);
+        return new Set(keys).size !== keys.length;
+      };
+      const duplicate = { data: null, error: { code: "23505", message: "duplicate key" } };
       if (type === "insert") {
+        if (collides([...state.pending, ops.payload as Record<string, unknown>])) return duplicate;
         const row = {
           id: `p${state.pending.length + 1}`,
           created_at: new Date(Date.now() + state.pending.length).toISOString(),
@@ -101,7 +116,18 @@ vi.mock("./admin-client", () => {
         return { data: null, error: state.pendingUpdateError };
       }
       const hit = state.pending.filter((r) => matches(r, ops.filters));
+      if (ops.newestFirst) {
+        const k = ops.newestFirst;
+        hit.sort((a, b) => String(b[k]).localeCompare(String(a[k])));
+      }
       if (type === "update") {
+        if (hit.some((r) => r.id === state.failUpdateOfPending)) {
+          return { data: null, error: { code: "XX002", message: "secret row text" } };
+        }
+        const after = state.pending.map((r) =>
+          hit.includes(r) ? { ...r, ...(ops.payload as Record<string, unknown>) } : r,
+        );
+        if (collides(after)) return duplicate;
         hit.forEach((r) => Object.assign(r, ops.payload as Record<string, unknown>));
       }
       return { data: one(hit), error: null };
@@ -163,6 +189,7 @@ vi.mock("./admin-client", () => {
       filters: [] as [string, string, unknown][],
       single: false,
       columns: undefined as string | undefined,
+      newestFirst: undefined as string | undefined,
     };
     const b: Record<string, unknown> = {
       select: (c?: string) => ((ops.columns = c), b),
@@ -177,7 +204,9 @@ vi.mock("./admin-client", () => {
       gt: (k: string, v: unknown) => (ops.filters.push(["gt", k, v]), b),
       lte: (k: string, v: unknown) => (ops.filters.push(["lte", k, v]), b),
       lt: (k: string, v: unknown) => (ops.filters.push(["lt", k, v]), b),
-      order: () => b,
+      order: (k: string, o?: { ascending?: boolean }) => (
+        (ops.newestFirst = o?.ascending === false ? k : undefined), b
+      ),
       limit: () => b,
       single: () => ((ops.single = true), Promise.resolve(resolve(ops))),
       maybeSingle: () => ((ops.single = true), Promise.resolve(resolve(ops))),
@@ -250,6 +279,7 @@ beforeEach(() => {
   h.state.pendingInsertError = null;
   h.state.pendingInsertErrorsOnce = [];
   h.state.failOn = null;
+  h.state.failUpdateOfPending = null;
   vi.clearAllMocks();
 });
 
@@ -1357,6 +1387,147 @@ describe("wait_for_reply", () => {
       expect(h.state.pending[0].status).toBe("running");
     });
 
+    const staleRow = (id: string, age: number, extra: Record<string, unknown> = {}) => ({
+      id,
+      account_id: ACCOUNT,
+      automation_id: "a1",
+      contact_id: "c1",
+      parked_step_id: "btn",
+      log_id: `log-${id}`,
+      status: "running",
+      claimed_at: "2026-01-01T00:00:00.000Z",
+      created_at: new Date(Date.UTC(2026, 0, 1) - age * 1000).toISOString(),
+      ...extra,
+    });
+    const statusOf = (id: string) => h.state.pending.find((r) => r.id === id)!.status;
+    const superseded = {
+      error_message: en.LibErrors.engine.supersededByNewerRun,
+    };
+
+    it("requeues the newest of two stale rows for one key, and every other account's", async () => {
+      h.state.pending.push(
+        staleRow("older", 60),
+        staleRow("newer", 0),
+        staleRow("other", 30, { account_id: "acct-2", contact_id: "c2" }),
+      );
+
+      expect(await requeueStalledExecutions()).toBe(2);
+
+      expect(statusOf("newer")).toBe("pending");
+      expect(statusOf("other")).toBe("pending");
+      expect(statusOf("older")).toBe("superseded");
+      expect(h.state.logUpdates).toEqual([superseded]);
+    });
+
+    it("supersedes a stale row beside a pending one and goes on", async () => {
+      h.state.pending.push(
+        staleRow("waiting", 0, { status: "pending", claimed_at: null }),
+        staleRow("stale", 10),
+        staleRow("other", 30, { account_id: "acct-2", contact_id: "c2" }),
+      );
+
+      expect(await requeueStalledExecutions()).toBe(1);
+
+      expect(statusOf("waiting")).toBe("pending");
+      expect(statusOf("stale")).toBe("superseded");
+      expect(statusOf("other")).toBe("pending");
+      expect(h.state.logUpdates).toEqual([superseded]);
+    });
+
+    it("logs the code of a row that cannot be requeued and goes on", async () => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      h.state.pending.push(
+        staleRow("broken", 0),
+        staleRow("fine", 10, { contact_id: "c2" }),
+      );
+      h.state.failUpdateOfPending = "broken";
+
+      expect(await requeueStalledExecutions()).toBe(1);
+
+      expect(statusOf("fine")).toBe("pending");
+      expect(statusOf("broken")).toBe("running");
+      expect(log).toHaveBeenCalledWith(expect.any(String), "XX002");
+      expect(JSON.stringify(log.mock.calls)).not.toContain("secret row text");
+      log.mockRestore();
+    });
+
+    it("supersedes a released run that a pending one has replaced", async () => {
+      h.state.pending.push(
+        staleRow("claimed", 10),
+        staleRow("waiting", 0, { status: "pending", claimed_at: null }),
+      );
+      h.state.accountLoadFails = true;
+
+      await resumeDue(0);
+
+      expect(statusOf("claimed")).toBe("superseded");
+      expect(h.state.logUpdates).toEqual([superseded]);
+    });
+
+    it("logs the code when a reply cannot claim its run", async () => {
+      h.state.steps = userMenu();
+      await trigger("Hii");
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      h.state.failUpdateOfPending = "p1";
+
+      expect(await reply("Website", "web")).toBe(false);
+
+      expect(log).toHaveBeenCalledWith(expect.any(String), "XX002");
+      expect(engineSendText).not.toHaveBeenCalled();
+      log.mockRestore();
+    });
+
+    // Three sends of ten minutes each: longer than the stall window in
+    // all, shorter for any one step.
+    async function requeuedWhileRunning(run: () => Promise<unknown>) {
+      const requeued: number[] = [];
+      const slowSend = async () => {
+        vi.setSystemTime(new Date(Date.now() + 10 * 60 * 1000));
+        requeued.push(await requeueStalledExecutions());
+        return { whatsapp_message_id: "m1" };
+      };
+      vi.mocked(engineSendText)
+        .mockImplementationOnce(slowSend)
+        .mockImplementationOnce(slowSend)
+        .mockImplementationOnce(slowSend);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        await run();
+      } finally {
+        vi.useRealTimers();
+      }
+      return requeued;
+    }
+    const threeSends = (first: ReturnType<typeof step>) => [
+      first,
+      step("s1", "send_message", 1, say("one")),
+      step("s2", "send_message", 2, say("two")),
+      step("s3", "send_message", 3, say("three")),
+    ];
+
+    it("does not requeue a wait run that is still running", async () => {
+      h.state.steps = threeSends(step("wait", "wait", 0, wait));
+      await trigger("Hii");
+
+      const requeued = await requeuedWhileRunning(async () => {
+        await claimPendingExecution("p1");
+        await resumeDue();
+      });
+
+      expect(requeued).toEqual([0, 0, 0]);
+      expect(h.state.pending[0].status).toBe("done");
+    });
+
+    it("does not requeue a reply run that is still running", async () => {
+      h.state.steps = threeSends(step("btn", "send_buttons", 0, buttons(true)));
+      await trigger("Hii");
+
+      const requeued = await requeuedWhileRunning(() => reply("Website", "web"));
+
+      expect(requeued).toEqual([0, 0, 0]);
+      expect(h.state.pending[0].status).toBe("done");
+    });
+
     it("stores claimed_at and the reply when a reply claims a run, so a crash requeues it", async () => {
       h.state.steps = userMenu();
       await trigger("Hii");
@@ -1672,6 +1843,27 @@ describe("account status", () => {
 });
 
 describe("a step whose database write fails", () => {
+  it("stops the steps after it", async () => {
+    h.state.owned = { id: "c1" };
+    h.state.ownedConversation = { id: "conv-1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [
+      updateStep(),
+      { ...updateStep(), id: "s2", position: 1, step_type: "send_message", step_config: { text: "no" } },
+    ];
+    h.state.failOn = "contacts:update";
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: { conversation_id: "conv-1" },
+    });
+
+    expect(engineSendText).not.toHaveBeenCalled();
+    expect(h.state.logUpdates.at(-1)!.steps_executed).toHaveLength(1);
+  });
+
   const cases: [string, string, Record<string, unknown>, string][] = [
     ["remove_tag", "remove_tag", { tag_id: "t1" }, "contact_tags:delete"],
     ["assign_conversation", "assign_conversation", { mode: "specific", agent_id: "u2" }, "conversations:update"],

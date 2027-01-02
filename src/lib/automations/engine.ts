@@ -183,7 +183,7 @@ export async function resumePendingExecution(pending: {
   if (!account.writable) {
     // A status that cannot be loaded may be fine next run, so the wait
     // goes back in the queue. A known one ends it: it must not fire late.
-    if (account.status === null) await releasePending(pending.id)
+    if (account.status === null) await requeueRun({ id: pending.id, log_id: pending.log_id })
     else await markPending(pending.id, 'expired')
     return
   }
@@ -220,6 +220,7 @@ export async function resumePendingExecution(pending: {
       ...resumePoint,
       logId: pending.log_id,
       triggerEvent: 'resumed_wait',
+      pendingId: pending.id,
     })
     await markPending(pending.id, 'done')
   } catch (err) {
@@ -288,13 +289,14 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
     // the same parked run can't both resume it. If this process dies,
     // the run is requeued: due at once, and still holding the reply.
     const claimedAt = new Date().toISOString()
-    const { data: claim } = await db
+    const { data: claim, error: claimError } = await db
       .from('automation_pending_executions')
       .update({ status: 'running', claimed_at: claimedAt, run_at: claimedAt, context })
       .eq('id', pending.id)
       .eq('status', 'awaiting_reply')
       .select('id')
       .maybeSingle()
+    if (claimError) console.error('[automations] awaiting-reply claim failed:', claimError.code)
     if (!claim) return false
     claimedId = pending.id
 
@@ -326,6 +328,7 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
       ...resumePoint,
       logId: pending.log_id,
       triggerEvent: 'resumed_reply',
+      pendingId: pending.id,
     })
     await markPending(pending.id, 'done')
     return true
@@ -434,33 +437,64 @@ export async function claimPendingExecution(id: string, now: Date = new Date()):
   return Boolean(data)
 }
 
+/**
+ * Puts runs whose claim went stale back in the queue, one at a time: one
+ * that cannot go back must not hold up the others.
+ */
 export async function requeueStalledExecutions(now: Date = new Date()): Promise<number> {
   const db = supabaseAdmin()
   const stalledBefore = new Date(now.getTime() - STALLED_CLAIM_MS).toISOString()
   const { data: stalled, error: stalledError } = await db
     .from('automation_pending_executions')
-    .select('account_id')
+    .select('id, account_id, log_id, claimed_at')
     .eq('status', 'running')
     .lt('claimed_at', stalledBefore)
+    // Newest first: of two runs for one step, the newer one is kept.
+    .order('created_at', { ascending: false })
   if (stalledError) {
     console.error('[automations] requeue stalled executions failed:', stalledError.code)
     return 0
   }
-  const accountIds = await writableAmong(stalled)
-  if (accountIds.length === 0) return 0
-
-  const { data, error } = await db
-    .from('automation_pending_executions')
-    .update({ status: 'pending', claimed_at: null })
-    .eq('status', 'running')
-    .lt('claimed_at', stalledBefore)
-    .in('account_id', accountIds)
-    .select('id')
-  if (error) {
-    console.error('[automations] requeue stalled executions failed:', error?.code)
-    return 0
+  const accountIds = new Set(await writableAmong(stalled))
+  let requeued = 0
+  for (const row of (stalled ?? []) as (ClaimedRun & { account_id: string })[]) {
+    if (accountIds.has(row.account_id) && (await requeueRun(row))) requeued++
   }
-  return (data ?? []).length
+  return requeued
+}
+
+interface ClaimedRun {
+  id: string
+  log_id: string | null
+  /** Given, the run is only moved if nobody has refreshed its claim. */
+  claimed_at?: string
+}
+
+/**
+ * Put one claimed run back in the queue. Only one run per automation,
+ * contact and step may be pending (migration 065): if another already
+ * is, this one is superseded. True when the run was requeued.
+ */
+async function requeueRun(run: ClaimedRun): Promise<boolean> {
+  const settle = (values: { status: 'pending' | 'superseded'; claimed_at?: null }) => {
+    const update = supabaseAdmin()
+      .from('automation_pending_executions')
+      .update(values)
+      .eq('id', run.id)
+      .eq('status', 'running')
+    return (run.claimed_at ? update.eq('claimed_at', run.claimed_at) : update).select('id')
+  }
+
+  let result = await settle({ status: 'pending', claimed_at: null })
+  const replaced = result.error?.code === UNIQUE_VIOLATION
+  if (replaced) result = await settle({ status: 'superseded' })
+  if (result.error) {
+    console.error('[automations] requeue run failed:', result.error.code)
+    return false
+  }
+  const moved = (result.data ?? []).length > 0
+  if (moved && replaced) await setLogError(run.log_id, tErr('supersededByNewerRun'))
+  return moved && !replaced
 }
 
 /** The accounts of these parked rows that may still act. */
@@ -541,6 +575,8 @@ interface ExecuteArgs {
   startPosition: number
   logId: string | null
   triggerEvent: string
+  /** The claimed row of a resumed run. */
+  pendingId?: string
   scopeChain?: readonly string[]
 }
 
@@ -585,6 +621,8 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
   let errorMessage: string | null = null
 
   for (const step of steps as AutomationStep[]) {
+    if (args.pendingId) await refreshClaim(args.pendingId)
+
     // `wait` is the suspension point: enqueue and stop processing this
     // scope. The cron endpoint will pick it up later.
     if (step.step_type === 'wait') {
@@ -686,6 +724,19 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
     await appendResults(args.logId, results, null, errorMessage)
   }
   return status === 'failed' ? 'failed' : 'completed'
+}
+
+/**
+ * Keep a running run's claim young, so that only one that has stopped
+ * goes stale and is requeued.
+ */
+async function refreshClaim(id: string): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from('automation_pending_executions')
+    .update({ claimed_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('status', 'running')
+  if (error) console.error('[automations] claim refresh failed:', error.code)
 }
 
 /** Record a parked scope's results and report the suspension upward. */
@@ -1387,13 +1438,4 @@ async function markPending(id: string, status: 'done' | 'failed' | 'expired') {
     .update({ status })
     .eq('id', id)
     .in('status', ['pending', 'running'])
-}
-
-/** Puts a claimed run back in the queue. */
-async function releasePending(id: string) {
-  await supabaseAdmin()
-    .from('automation_pending_executions')
-    .update({ status: 'pending', claimed_at: null })
-    .eq('id', id)
-    .eq('status', 'running')
 }

@@ -164,6 +164,8 @@
 
 **Files:** `docs/SAAS_ARCHITECTURE.md` (sections 4.1, 5.3, 6.3, 6.4, 7.6, 10, 18 match record 0007), `docs/reviews/README.md` (M3 fixed; M10 moved to "Later (no phase yet)" because which automatic sender wins is a product choice for the owner; frontend M13 fixed; the suspension follow-up fixed), `docs/phase.md` (tick what is built; say the exit check has not been run against a live account).
 
+Also `docs/public-api.md`: `POST /api/v1/messages` can answer 402 `plan_limit_broadcast_recipients` and 409 `contact_opted_out`; the broadcast response gains `opted_out`.
+
 **Done when:** no section still describes `authorize_send` or `sendGated` in the old shape.
 
 ## Owner items (not built here)

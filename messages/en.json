@@ -1147,6 +1147,7 @@
       "insertRecipientBatchFailed": "Failed to insert recipient batch {batch}.",
       "fetchRecipientsFailed": "Failed to fetch broadcast recipients",
       "apiRequestFailed": "Broadcast API request failed",
+      "sendResultUnknown": "WhatsApp did not confirm the last batch, so sending stopped. Those messages may have been delivered. The other recipients are still pending: open the broadcast and select Resume sending.",
       "noPhoneOnContact": "No phone number on contact",
       "unknownError": "Unknown error"
     }
@@ -2742,6 +2743,7 @@
       "stepRemovedWhileWaiting": "the step this run was waiting at was removed or moved out of its branch",
       "stepCycle": "automation steps form a loop",
       "scheduleWaitFailed": "could not schedule the wait",
+      "stalledTooOften": "the run stopped too many times and was given up",
       "supersededByNewerRun": "superseded by a newer run of this automation for the same contact",
       "destinationNotAllowed": "send_webhook: destination not allowed",
       "webhookPlanNoApi": "send_webhook: your plan does not include API access",

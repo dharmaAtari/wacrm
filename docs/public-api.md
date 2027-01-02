@@ -199,9 +199,10 @@ Domain error codes beyond the table above: `whatsapp_not_configured`
 send), `meta_timeout` (504 — WhatsApp did not confirm the send, so the
 message may have been delivered), `template_malformed` (500).
 
-Do not retry a `meta_timeout` blindly: the recipient may get the message
-twice. Check first, for example through the delivery status webhooks or
-the phone, and send again only when you know it did not arrive.
+After a `meta_timeout` the message may have been delivered, so do not
+resend it blindly: the recipient may get it twice. No delivery status
+webhook arrives for such a send. Check with the recipient or on their
+phone, and send again only when you know it did not arrive.
 
 ### `GET /api/v1/contacts`
 

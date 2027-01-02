@@ -37,8 +37,12 @@ export function PipelineCard({
     .filter((s) => s.pipelineId === pipelineId)
     .map((s) => ({ ...s, amounts: amountTotals(s.totalValue, currency) }))
   const amounts = stages.flatMap((s) => s.amounts)
+  // A stage with no deals has no currency of its own to add to the total.
   const openTotals = totalsByCurrency(
-    amounts.map((a) => ({ currency: a.currency, value: a.total })),
+    stages
+      .filter((s) => s.dealCount > 0)
+      .flatMap((s) => s.amounts)
+      .map((a) => ({ currency: a.currency, value: a.total })),
     currency,
   )
   // A bar is only compared with bars of the same currency.

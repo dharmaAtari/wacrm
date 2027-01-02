@@ -38,6 +38,8 @@ const h = vi.hoisted(() => ({
     failOn: null as string | null,
     /** Fails the update of this one pending row. */
     failUpdateOfPending: null as string | null,
+    /** Fails this many updates that would set this status on a pending row. */
+    failStatusWrite: null as { status: string; times: number } | null,
   },
 }));
 
@@ -121,6 +123,11 @@ vi.mock("./admin-client", () => {
         hit.sort((a, b) => String(b[k]).localeCompare(String(a[k])));
       }
       if (type === "update") {
+        const failing = state.failStatusWrite;
+        if (failing && failing.times > 0 && (ops.payload as { status?: string }).status === failing.status) {
+          failing.times--;
+          return { data: null, error: { code: "XX002", message: "secret row text" } };
+        }
         if (hit.some((r) => r.id === state.failUpdateOfPending)) {
           return { data: null, error: { code: "XX002", message: "secret row text" } };
         }
@@ -280,6 +287,7 @@ beforeEach(() => {
   h.state.pendingInsertErrorsOnce = [];
   h.state.failOn = null;
   h.state.failUpdateOfPending = null;
+  h.state.failStatusWrite = null;
   vi.clearAllMocks();
 });
 
@@ -1551,6 +1559,170 @@ describe("wait_for_reply", () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe("a run that keeps stalling", () => {
+    const stale = () => ({
+      id: "r1",
+      account_id: ACCOUNT,
+      log_id: "log1",
+      status: "running",
+      claimed_at: "2026-01-01T00:00:00.000Z",
+      context: { message_text: "x" },
+    });
+
+    it("is requeued 3 times, keeping its context, then settled as failed", async () => {
+      h.state.pending.push(stale());
+      const row = h.state.pending[0];
+      const stall = () =>
+        Object.assign(row, { status: "running", claimed_at: "2026-01-01T00:00:00.000Z" });
+
+      for (let i = 0; i < 3; i++) {
+        stall();
+        expect(await requeueStalledExecutions()).toBe(1);
+        expect(row.status).toBe("pending");
+      }
+      expect(row.context).toMatchObject({ message_text: "x" });
+      expect(h.state.logUpdates).toEqual([]);
+
+      stall();
+      expect(await requeueStalledExecutions()).toBe(0);
+
+      expect(row.status).toBe("failed");
+      expect(h.state.logUpdates).toEqual([
+        { status: "failed", error_message: en.LibErrors.engine.stalledTooOften },
+      ]);
+    });
+
+    it("keeps the count out of the run, so a later wait starts afresh", async () => {
+      h.state.steps = [
+        step("w1", "wait", 0, { amount: 1, unit: "hours" }),
+        step("w2", "wait", 1, { amount: 1, unit: "hours" }),
+      ];
+      await trigger("Hii");
+      h.state.pending[0].context = { message_text: "Hii", requeue_count: 2 };
+      await claimPendingExecution("p1");
+      const row = h.state.pending[0];
+
+      await resumePendingExecution({
+        id: "p1",
+        automation_id: "a1",
+        account_id: ACCOUNT,
+        user_id: "u1",
+        contact_id: "c1",
+        log_id: "log1",
+        parent_step_id: null,
+        branch: null,
+        next_step_position: 1,
+        parked_step_id: "w1",
+        context: row.context as Record<string, unknown>,
+      });
+
+      expect(h.state.pending[1].context).toEqual({ message_text: "Hii" });
+    });
+  });
+
+  describe("a final status write that fails", () => {
+    async function resumeWait(failures: number) {
+      h.state.steps = [
+        step("w", "wait", 0, { amount: 1, unit: "hours" }),
+        step("after", "send_message", 1, say("after wait")),
+      ];
+      await trigger("Hii");
+      await claimPendingExecution("p1");
+      h.state.failStatusWrite = { status: "done", times: failures };
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      const row = h.state.pending[0];
+      await resumePendingExecution({
+        id: "p1",
+        automation_id: "a1",
+        account_id: ACCOUNT,
+        user_id: "u1",
+        contact_id: "c1",
+        log_id: "log1",
+        parent_step_id: null,
+        branch: null,
+        next_step_position: 1,
+        parked_step_id: "w",
+        context: row.context as Record<string, unknown>,
+      });
+      const calls = [...log.mock.calls];
+      log.mockRestore();
+      return { row, calls };
+    }
+
+    it("is tried again", async () => {
+      const { row, calls } = await resumeWait(1);
+
+      expect(row.status).toBe("done");
+      expect(calls).toContainEqual([expect.any(String), "XX002"]);
+    });
+
+    it("takes the claim off the run, so that it is not replayed", async () => {
+      const { row, calls } = await resumeWait(2);
+
+      expect(row).toMatchObject({ status: "running", claimed_at: null });
+      expect(JSON.stringify(calls)).not.toContain("secret row text");
+      expect(await requeueStalledExecutions(new Date(Date.now() + 2 * STALLED_CLAIM_MS))).toBe(0);
+    });
+  });
+
+  describe("a condition the database cannot answer", () => {
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    const branches = (cfg: Record<string, unknown>) => [
+      step("cond", "condition", 0, cfg),
+      step("yes1", "send_message", 0, say("yes"), { id: "cond", branch: "yes" }),
+      step("no1", "send_message", 0, say("no"), { id: "cond", branch: "no" }),
+    ];
+
+    it.each([
+      ["a tag", "contact_tags:select", { subject: "tag_presence", operand: "t1" }],
+      ["a contact field", "contacts:company", { subject: "contact_field", operand: "company", value: "Acme" }],
+    ])("fails the step on %s, taking neither branch", async (_name, failOn, cfg) => {
+      h.state.steps = branches(cfg);
+      h.state.failOn = failOn;
+
+      await trigger("hi");
+
+      expect(sentTexts()).toEqual([]);
+      expect(h.state.logUpdates).toContainEqual(
+        expect.objectContaining({
+          status: "failed",
+          error_message: en.Validation.automations.stepFailed,
+        }),
+      );
+    });
+
+    it("fails a resumed run when the parent condition cannot be looked up", async () => {
+      h.state.steps = [
+        step("hii", "condition", 0, contains("Hii")),
+        step("inBranch", "send_message", 0, say("in branch"), { id: "hii", branch: "yes" }),
+      ];
+      h.state.pending.push({ id: "p1", status: "running" });
+      h.state.failOn = "automation_steps:id, parent_step_id, branch, position";
+
+      await resumePendingExecution({
+        id: "p1",
+        automation_id: "a1",
+        account_id: ACCOUNT,
+        user_id: "u1",
+        contact_id: "c1",
+        log_id: "log1",
+        parent_step_id: "hii",
+        branch: "yes",
+        next_step_position: 0,
+        context: { conversation_id: "conv1" },
+      });
+
+      expect(h.state.pending[0].status).toBe("failed");
+      expect(h.state.logUpdates.at(-1)).toEqual({
+        status: "failed",
+        error_message: en.Validation.automations.stepFailed,
+      });
     });
   });
 

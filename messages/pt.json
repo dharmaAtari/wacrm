@@ -1147,6 +1147,7 @@
       "insertRecipientBatchFailed": "Falha ao inserir o lote de destinatários {batch}.",
       "fetchRecipientsFailed": "Falha ao buscar os destinatários do disparo",
       "apiRequestFailed": "Falha na requisição à API de disparo",
+      "sendResultUnknown": "O WhatsApp não confirmou o último lote, por isso o envio parou. Essas mensagens podem ter sido entregues. Os outros destinatários continuam pendentes: abra a transmissão e selecione Retomar envio.",
       "noPhoneOnContact": "O contato não tem número de telefone",
       "unknownError": "Erro desconhecido"
     }
@@ -2742,6 +2743,7 @@
       "stepRemovedWhileWaiting": "a etapa em que esta execução aguardava foi removida ou saiu do seu ramo",
       "stepCycle": "as etapas da automação formam um laço",
       "scheduleWaitFailed": "não foi possível agendar a espera",
+      "stalledTooOften": "a execução parou vezes demais e foi abandonada",
       "supersededByNewerRun": "substituída por uma execução mais recente desta automação para o mesmo contato",
       "destinationNotAllowed": "send_webhook: destino não permitido",
       "webhookPlanNoApi": "send_webhook: seu plano não inclui acesso à API",

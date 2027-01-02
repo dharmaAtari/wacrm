@@ -264,6 +264,64 @@ describe('the broadcast wizard and the plan quota', () => {
   })
 })
 
+describe('the broadcast wizard after a batch with an unknown result', () => {
+  const lastBroadcastUpdate = () =>
+    h.writes.filter((w) => w.table === 'broadcasts' && w.op === 'update').at(-1)?.values
+
+  const secondSend = (fail: () => Promise<Response>) => {
+    const ok = globalThis.fetch
+    let sends = 0
+    vi.stubGlobal('fetch', async (url: string, init?: { body?: string }) => {
+      if (url === '/api/whatsapp/broadcast' && ++sends === 2) {
+        h.requests.push(url)
+        return fail()
+      }
+      return ok(url, init)
+    })
+  }
+
+  it.each([
+    ['the answer is lost', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the server answers 500', async () => Response.json({ error: 'x' }, { status: 500 })],
+    ['a gateway times out', async () => new Response('<html>504</html>', { status: 504 })],
+  ])('sends no further batch when %s, and leaves the rest pending', async (_name, fail) => {
+    secondSend(fail as () => Promise<Response>)
+
+    const outcome = await run()
+
+    expect(sendCalls()).toBe(2)
+    // Ten sent, ten unknown; the last ten are not touched.
+    expect(recipientUpdates().map((w) => w.id)).toEqual(
+      Array.from({ length: 20 }, (_, i) => `r-c${i}`),
+    )
+    expect(outcome.refusalMessage).toBe(en.Broadcasts.sending.sendResultUnknown)
+    // The lease is given back and the campaign stays open for Resume.
+    expect(lastBroadcastUpdate()).toEqual({ delivery_lease_until: null })
+  })
+
+  it('closes the campaign when the unknown batch was the last one', async () => {
+    h.contacts = h.contacts.slice(0, 20)
+    secondSend(() => Promise.reject(new TypeError('Failed to fetch')))
+
+    const outcome = await run()
+
+    expect(outcome.refusalMessage).toBeNull()
+    expect(lastBroadcastUpdate()).toEqual({ status: 'sent', delivery_lease_until: null })
+  })
+
+  it('goes on after a batch the server refused', async () => {
+    h.sendStatus = [200, 400]
+
+    await run()
+
+    expect(sendCalls()).toBe(3)
+  })
+
+  it.each([en, es, pt, ko])('has the message in every language', (messages) => {
+    expect(messages.Broadcasts.sending.sendResultUnknown).toBeTruthy()
+  })
+})
+
 describe('the broadcast wizard and the chosen header media', () => {
   const url = 'https://cdn.example.com/offer.jpg'
 

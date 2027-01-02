@@ -27,7 +27,7 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 | Deleting a contact deletes the whole chat history without saying so | frontend M10 | Fixed: 9df8b43 (the warning now says so) |
 | CSV export can run a formula in Excel from a customer's profile name | security M1 | Fixed: d7a8774, 7231fda, 785b5db, 071d0cd |
 | One bad item drops the rest of a webhook batch; most Meta calls have no timeout | backend H2, H6 | Fixed: 68578e9, bed8d9e, 4dbe792 |
-| Out-of-office can be 5.5 hours off; deals in different currencies are added together | backend M9, M16 | M16 fixed (8842308, migration 086). M9 **partly fixed** (8842308, 184700e): see below |
+| Out-of-office can be 5.5 hours off; deals in different currencies are added together | backend M9, M16 | M16 fixed (8842308, migration 086, 0b26c61). M9 **partly fixed** (8842308, 184700e): see below |
 | Nothing calls the scheduled jobs, so wait steps never resume | backend M13 | Fixed: fb828c6. Docker not run |
 
 ## Medium findings: triage
@@ -36,8 +36,8 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 
 | Verdict | Backend | Security | Screens | Total |
 | --- | --- | --- | --- | --- |
-| Fixed | 3 | 3 | 7 | 13 |
-| Fix now | 1 | 0 | 0 | 1 |
+| Fixed | 4 | 3 | 7 | 14 |
+| Fix now | 0 | 0 | 0 | 0 |
 | Later | 14 | 2 | 8 | 24 |
 | Accept | 0 | 0 | 0 | 0 |
 
@@ -51,7 +51,7 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 | M4 | A retried public API send can create a duplicate | Later (phase 6) | Needs an idempotency key and intent recorded before sending |
 | M5 | Public API broadcasts look up contacts one at a time inside the request | Later (phase 6) | The create route is rewritten there |
 | M6 | Broadcasts do not slow down for Meta's rate limit, and recipient writes are unchecked | Later (phase 6) | Server-side sending replaces both loops |
-| M7 | Some automation steps report success when the database write failed | Fixed (phase R, task 8) | The step and the run log show "failed" and later steps do not run |
+| M7 | Some automation steps report success when the database write failed | Fixed (phase R, task 8) | A database error now fails the step and later steps do not run; this includes a failed `create_deal`, and a condition that cannot be read. Limits: an update that matches no row, "no agent resolved" and a field that is not writable still show success, and writes to the run log itself are not checked |
 | M8 | "Round robin" always picks the same person | Later (no phase yet) | Wrong behaviour but nothing is lost; choose one person in the meantime |
 | M9 | Business hours can be evaluated in UTC | Later (no phase yet) | **Partly fixed** (8842308, 184700e): new template and builder conditions store a zone. A condition stored without one, or sent to the API without one, still runs in UTC. The owner decides |
 | M10 | One message automation turns AI reply off for the whole account | Later (phase 5) | Settle which automatic sender wins when the send paths are reworked |
@@ -60,7 +60,7 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 | M13 | Nothing calls the scheduled jobs | Fixed (fb828c6) | A `ticker` service; not run in docker. Without Compose it must be started by hand |
 | M14 | Outgoing webhooks get one attempt | Later (phase 6) | Task 6.5 moves them to the queue |
 | M15 | No index on `broadcast_recipients(contact_id)` | Later (phase 6) | Add it with migration 088, or sooner with any migration |
-| M16 | Deals in different currencies are added together | Fix now | Fixed: 8842308 (pipeline board and analytics) and migration `086` (dashboard), which has to be applied |
+| M16 | Deals in different currencies are added together | Fixed (8842308, phase R task 10) | Pipeline board, analytics and dashboard. The dashboard needs migration `086` applied |
 | M17 | The dashboard scans all messages on every load | Later (phase 12) | Suspected only; measure with real volume |
 | M18 | Rate limits are counted per process | Later (phase 12) | Task 12.1; consider before hosting |
 
@@ -110,6 +110,10 @@ Until phase 6, a broadcast can still stop part way or send a message twice.
 | Finding | When |
 | --- | --- |
 | A few screens and toasts can still show raw database error text (broadcast list and wizard, paged lookups) | Next change to those screens |
+| Reply runs left "running" with no `claimed_at` before the backend M1 fix stay stuck; they need a one-off repair in the database | Before hosting |
+| A failed `create_deal` step now stops the steps after it, where before they ran | Accepted with the M7 fix; tell users of existing automations |
+| The inbox keeps no record of a send that WhatsApp did not confirm | Later |
+| No opt-out for marketing broadcasts is still open (screens M13) | Phase 5, before the pilot |
 | A stored media upload kept because its send may still arrive is never cleaned up | Later |
 | The send-failure toast does not name the customer | Later |
 | One stray Backspace in the embeddings key field marks the saved key for removal | Later |
@@ -127,7 +131,7 @@ Until phase 6, a broadcast can still stop part way or send a message twice.
 | A foreign id can be saved inside automation or flow settings (engines do not act on it) | Before a second business |
 | Media lookup at Meta does not send `phone_number_id`; needs a live test | Before a second business |
 | `messages.media_url` has no index | Next migration that touches messages |
-| ~~Log lines print a database `error.message` or a whole error~~ | Fixed: every log line prints a code or `errorForLog`, and `src/guards/route-errors.test.ts` fails on a new one |
+| ~~Log lines print a database `error.message` or a whole error~~ | Fixed: log lines print a code or `errorForLog`. `src/guards/route-errors.test.ts` fails on a new one, but it reads `src/` only and does not follow an error copied to another variable |
 | Automation PATCH counts steps after checking their ids | Later |
 | Rows written before phase 1 may hold database error text in automation and flow logs | Later |
 | Guard tests do not cover every form; extend the row-level security check to views before adding one | Later |
@@ -161,14 +165,13 @@ Until phase 6, a broadcast can still stop part way or send a message twice.
 
 | Finding | When |
 | --- | --- |
-| A send to Meta has no timeout, and the broadcast delivery lease is renewed by count of sends, not by time, so a send that hangs for 30 minutes can still be sent twice | Before hosting |
 | Default grants still give `service_role` `TRUNCATE`, `REFERENCES`, `TRIGGER` and `MAINTAIN` on tables, and new tables start with privileges for `authenticated` | Before hosting |
 | The launcher in `docker-compose.supabase.yml` likely cannot mount the recovery email template (found by reading, not run); `README.md`, `docs/docker.md` and the `local-stack` skill now say to use the CLI on the host, and the launcher itself is not fixed | Later |
 | `/reset-password` does not show which account's password is being changed; it should show the account's email | Fixed in phase 3 |
 
 ## Open follow-ups from the phase 3 final review (2 January 2027)
 
-The Meta send timeout and the leftover default grants are in the table above and are also needed before hosting.
+The leftover default grants are in the table above and are also needed before hosting.
 
 | Finding | When |
 | --- | --- |

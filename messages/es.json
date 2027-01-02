@@ -1147,6 +1147,7 @@
       "insertRecipientBatchFailed": "No se pudo insertar el lote de destinatarios {batch}.",
       "fetchRecipientsFailed": "No se pudieron obtener los destinatarios de la difusión",
       "apiRequestFailed": "Falló la solicitud a la API de difusión",
+      "sendResultUnknown": "WhatsApp no confirmó el último lote, así que el envío se detuvo. Es posible que esos mensajes se hayan entregado. Los demás destinatarios siguen pendientes: abre la difusión y selecciona Reanudar envío.",
       "noPhoneOnContact": "El contacto no tiene número de teléfono",
       "unknownError": "Error desconocido"
     }
@@ -2742,6 +2743,7 @@
       "stepRemovedWhileWaiting": "el paso en el que esperaba esta ejecución se eliminó o salió de su rama",
       "stepCycle": "los pasos de la automatización forman un bucle",
       "scheduleWaitFailed": "no se pudo programar la espera",
+      "stalledTooOften": "la ejecución se detuvo demasiadas veces y se abandonó",
       "supersededByNewerRun": "reemplazada por una ejecución más reciente de esta automatización para el mismo contacto",
       "destinationNotAllowed": "send_webhook: destino no permitido",
       "webhookPlanNoApi": "send_webhook: tu plan no incluye acceso a la API",

@@ -151,6 +151,29 @@ Automation Wait steps and flow timeouts only move when
   `app`, `localhost` or `127.0.0.1`.
 - Run one ticker per deployment.
 
+### Before you start the ticker for the first time
+
+Waits that fell due while nothing called the routes run at once, and can
+message customers long after the fact. Count them first, in the Supabase
+SQL editor:
+
+```sql
+select count(*), min(run_at)
+from automation_pending_executions
+where status = 'pending' and run_at < now();
+```
+
+Decide which to drop, and expire those before you start the ticker (put
+your own cut-off time in place of the example):
+
+```sql
+update automation_pending_executions
+set status = 'expired'
+where status = 'pending' and run_at < '2027-01-01T00:00:00Z';
+```
+
+Then start one ticker, and only one.
+
 Without Compose, run `node scripts/ticker.mjs` with those two variables,
 or point an external scheduler at the two routes. Both answer 503 until
 `AUTOMATION_CRON_SECRET` is set.

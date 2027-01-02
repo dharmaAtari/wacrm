@@ -62,6 +62,18 @@ describe('dashboard totals in two currencies', () => {
   })
 })
 
+describe('a stage with no deals beside a stage in another currency', () => {
+  const data = overview([{ currency: 'USD', value: 500 }])
+  data.pipeline.stages.push({ ...data.pipeline.stages[0], id: 's2', dealCount: 0, totalValue: [] })
+
+  it('adds no zero total in the account currency', () => {
+    const html = renderToStaticMarkup(<PipelineCard data={data} currency="INR" />)
+    // The empty stage's own row only, not the open total.
+    expect(html.split(`>${formatCurrency(0, 'INR')}<`)).toHaveLength(2)
+    expect(html.split(`>${usd}<`)).toHaveLength(3)
+  })
+})
+
 describe('dashboard before migration 086', () => {
   it('shows a plain number in the account currency', () => {
     expect(kpis(1000)).toContain(`>${inr}<`)

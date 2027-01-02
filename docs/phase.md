@@ -52,7 +52,7 @@ Not tried (2 January 2027): no browser, so the chat switching flows (R.1, R.3) a
 Still open:
 
 - **R.8** the dashboard keeps currencies apart only after migration `086` is applied. Out-of-office conditions stored without a time zone still run in UTC (backend M9).
-- The five "fix now" findings in the triage are not done and have no R task yet.
+- The five "fix now" findings in the triage are done (phase R, tasks 8 to 10). Their limits are in the [triage](reviews/README.md#medium-findings-triage).
 
 ---
 

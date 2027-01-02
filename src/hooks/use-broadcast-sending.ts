@@ -71,7 +71,10 @@ export type BroadcastSendInterruption = 'lease_lost' | 'lease_error';
 export interface BroadcastSendOutcome {
   broadcastId: string;
   interruption: BroadcastSendInterruption | null;
-  /** The plan's refusal that stopped the send part way; the rest stay pending. */
+  /**
+   * Why the send stopped part way (the plan's refusal, or a batch with an
+   * unknown result); the rest stay pending.
+   */
   refusalMessage: string | null;
 }
 
@@ -536,6 +539,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         }
 
         let mayHaveSent = false;
+        // The server said what it did with this batch.
+        let answered = false;
         // Rows of this batch that already say what happened to them.
         const recorded = new Set<string>();
         try {
@@ -562,7 +567,10 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
 
             data = await res.json();
             mayHaveSent = res.ok || res.status >= 500;
-            if (res.ok) break;
+            if (res.ok) {
+              answered = true;
+              break;
+            }
 
             // Over the plan's quota: no later batch will fit either. Nothing
             // of this one reached Meta, so it stays pending for Resume.
@@ -661,6 +669,16 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
               })
               .eq('id', recipient.id);
           }
+          // A lost answer or a server error: later batches could go the same
+          // way, and each would be one more that nobody can resend.
+          if (
+            mayHaveSent &&
+            !answered &&
+            i + SEND_BATCH_SIZE < recipients.length
+          ) {
+            refusalMessage = t('sendResultUnknown');
+            break;
+          }
         }
 
         const progressPct =
@@ -677,7 +695,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       // 003); we only flip the final status here.
       setProgress(95);
       if (!interruption) {
-        // A refused campaign stays 'sending' with pending recipients, which
+        // A stopped campaign stays 'sending' with pending recipients, which
         // the detail page offers to resume; only the lease is given back.
         const finalStatus = failedCount === totalRecipients ? 'failed' : 'sent';
         const finalize = supabase

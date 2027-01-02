@@ -52,6 +52,8 @@ export interface AutomationContext {
   agent_id?: string
   /** Button / list-row id the customer tapped, for interactive_reply. */
   interactive_reply_id?: string
+  /** How often the parked row was requeued after stalling. Never part of a run. */
+  requeue_count?: number
 }
 
 export interface DispatchInput {
@@ -216,7 +218,7 @@ export async function resumePendingExecution(pending: {
     await runResumed({
       automation: automation as Automation,
       contactId: pending.contact_id,
-      context: pending.context ?? {},
+      context: runContext(pending.context),
       ...resumePoint,
       logId: pending.log_id,
       triggerEvent: 'resumed_wait',
@@ -426,6 +428,15 @@ async function resolveResumePoint(
 
 export const STALLED_CLAIM_MS = 15 * 60 * 1000
 
+/** A run that still stalls after this many requeues is settled as failed. */
+const MAX_STALLED_REQUEUES = 3
+
+function runContext(stored: AutomationContext | null | undefined): AutomationContext {
+  const context = { ...stored }
+  delete context.requeue_count
+  return context
+}
+
 export async function claimPendingExecution(id: string, now: Date = new Date()): Promise<boolean> {
   const { data } = await supabaseAdmin()
     .from('automation_pending_executions')
@@ -446,7 +457,7 @@ export async function requeueStalledExecutions(now: Date = new Date()): Promise<
   const stalledBefore = new Date(now.getTime() - STALLED_CLAIM_MS).toISOString()
   const { data: stalled, error: stalledError } = await db
     .from('automation_pending_executions')
-    .select('id, account_id, log_id, claimed_at')
+    .select('id, account_id, log_id, claimed_at, context')
     .eq('status', 'running')
     .lt('claimed_at', stalledBefore)
     // Newest first: of two runs for one step, the newer one is kept.
@@ -458,7 +469,13 @@ export async function requeueStalledExecutions(now: Date = new Date()): Promise<
   const accountIds = new Set(await writableAmong(stalled))
   let requeued = 0
   for (const row of (stalled ?? []) as (ClaimedRun & { account_id: string })[]) {
-    if (accountIds.has(row.account_id) && (await requeueRun(row))) requeued++
+    if (!accountIds.has(row.account_id)) continue
+    const count = row.context?.requeue_count ?? 0
+    if (count >= MAX_STALLED_REQUEUES) {
+      await failStalledRun(row)
+    } else if (await requeueRun({ ...row, context: { ...row.context, requeue_count: count + 1 } })) {
+      requeued++
+    }
   }
   return requeued
 }
@@ -468,6 +485,34 @@ interface ClaimedRun {
   log_id: string | null
   /** Given, the run is only moved if nobody has refreshed its claim. */
   claimed_at?: string
+  /** Given, stored on the row as it goes back in the queue. */
+  context?: AutomationContext | null
+}
+
+/** Move a claimed run on, if it is still claimed as it was read. */
+function moveClaimedRun(
+  run: ClaimedRun,
+  values: {
+    status: 'pending' | 'superseded' | 'failed'
+    claimed_at?: null
+    context?: AutomationContext
+  },
+) {
+  const update = supabaseAdmin()
+    .from('automation_pending_executions')
+    .update(values)
+    .eq('id', run.id)
+    .eq('status', 'running')
+  return (run.claimed_at ? update.eq('claimed_at', run.claimed_at) : update).select('id')
+}
+
+async function failStalledRun(run: ClaimedRun): Promise<void> {
+  const { data, error } = await moveClaimedRun(run, { status: 'failed' })
+  if (error) {
+    console.error('[automations] fail stalled run failed:', error.code)
+    return
+  }
+  if ((data ?? []).length > 0) await finalizeLog(run.log_id, 'failed', tErr('stalledTooOften'))
 }
 
 /**
@@ -476,18 +521,13 @@ interface ClaimedRun {
  * is, this one is superseded. True when the run was requeued.
  */
 async function requeueRun(run: ClaimedRun): Promise<boolean> {
-  const settle = (values: { status: 'pending' | 'superseded'; claimed_at?: null }) => {
-    const update = supabaseAdmin()
-      .from('automation_pending_executions')
-      .update(values)
-      .eq('id', run.id)
-      .eq('status', 'running')
-    return (run.claimed_at ? update.eq('claimed_at', run.claimed_at) : update).select('id')
-  }
-
-  let result = await settle({ status: 'pending', claimed_at: null })
+  let result = await moveClaimedRun(run, {
+    status: 'pending',
+    claimed_at: null,
+    ...(run.context ? { context: run.context } : {}),
+  })
   const replaced = result.error?.code === UNIQUE_VIOLATION
-  if (replaced) result = await settle({ status: 'superseded' })
+  if (replaced) result = await moveClaimedRun(run, { status: 'superseded' })
   if (result.error) {
     console.error('[automations] requeue run failed:', result.error.code)
     return false
@@ -546,7 +586,7 @@ async function executeAutomation(automation: Automation, input: DispatchInput) {
   await executeStepsFrom({
     automation,
     contactId: input.contactId ?? null,
-    context: input.context ?? {},
+    context: runContext(input.context),
     parentStepId: null,
     branch: null,
     startPosition: 0,
@@ -773,12 +813,17 @@ async function runResumed(args: ExecuteArgs): Promise<void> {
       return
     }
     climbed.add(owner)
-    const { data: cond } = await db
+    const { data: cond, error: condError } = await db
       .from('automation_steps')
       .select('id, parent_step_id, branch, position')
       .eq('id', owner)
       .eq('automation_id', args.automation.id)
       .maybeSingle()
+    if (condError) {
+      // Not the same as a deleted condition: the steps after it were not run.
+      await finalizeLog(args.logId, 'failed', tAuto('stepFailed'))
+      assertStepQuery(condError)
+    }
     if (!cond) {
       // The condition was deleted while the run was parked — nothing
       // left to climb into. What did run, ran successfully.
@@ -1328,23 +1373,25 @@ async function evaluateCondition(cfg: ConditionStepConfig, args: ExecuteArgs): P
       // contact_tags has no account_id column (its RLS keys off the parent
       // contact), so tenant scoping here relies on the contact-ownership
       // guard in runAutomationsForTrigger.
-      const { count } = await db
+      const { count, error } = await db
         .from('contact_tags')
         .select('id', { count: 'exact', head: true })
         .eq('contact_id', args.contactId)
         .eq('tag_id', cfg.operand)
+      assertStepQuery(error)
       return (count ?? 0) > 0
     }
     case 'contact_field': {
       if (!args.contactId || !cfg.operand || !(cfg.value ?? '').trim()) return false
       // Scope to the account so the condition can't be turned into a
       // cross-tenant read oracle via the service-role client.
-      const { data } = await db
+      const { data, error } = await db
         .from('contacts')
         .select(cfg.operand)
         .eq('id', args.contactId)
         .eq('account_id', args.automation.account_id)
         .maybeSingle()
+      assertStepQuery(error)
       const v = (data as Record<string, unknown> | null)?.[cfg.operand]
       return v != null && String(v) === String(cfg.value)
     }
@@ -1433,9 +1480,21 @@ async function setLogError(logId: string | null, errorMessage: string) {
 
 /** Settles a run. One that account_transition expired meanwhile stays expired. */
 async function markPending(id: string, status: 'done' | 'failed' | 'expired') {
-  await supabaseAdmin()
+  const db = supabaseAdmin()
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { error } = await db
+      .from('automation_pending_executions')
+      .update({ status })
+      .eq('id', id)
+      .in('status', ['pending', 'running'])
+    if (!error) return
+    console.error('[automations] settle run failed:', error.code)
+  }
+  // A running run with no claim time is never requeued, so it is not replayed.
+  const { error } = await db
     .from('automation_pending_executions')
-    .update({ status })
+    .update({ claimed_at: null })
     .eq('id', id)
-    .in('status', ['pending', 'running'])
+    .eq('status', 'running')
+  if (error) console.error('[automations] claim release failed:', error.code)
 }

@@ -229,7 +229,11 @@ export default function BroadcastDetailPage() {
       r.sent_at ?? '',
       r.delivered_at ?? '',
       r.read_at ?? '',
-      recipientErrorText(r.error_message, t('deliveryUnknown')) ?? '',
+      recipientErrorText(
+        r.error_message,
+        t('deliveryUnknown'),
+        t('contactOptedOut'),
+      ) ?? '',
     ]);
     const csv = toCsv([header, ...rows]);
     const safeName = broadcast.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
@@ -631,6 +635,7 @@ export default function BroadcastDetailPage() {
                         {recipientErrorText(
                           recipient.error_message,
                           t('deliveryUnknown'),
+                          t('contactOptedOut'),
                         ) ?? '-'}
                       </TableCell>
                     </TableRow>

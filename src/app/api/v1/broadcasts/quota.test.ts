@@ -15,6 +15,7 @@ vi.mock('next/server', async (original) => ({
 vi.mock('@/lib/auth/api-context', () => ({
   requireApiKey: async () => ({ accountId: 'acc-1', supabase: h.db }),
 }))
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => h.db }))
 vi.mock('@/lib/api/v1/contacts', async (original) => ({
   ...(await original<typeof import('@/lib/api/v1/contacts')>()),
   resolveAuditUserId: async () => 'user-1',
@@ -26,7 +27,10 @@ vi.mock('@/lib/whatsapp/broadcast-resume', () => ({
   renewBroadcastDelivery: vi.fn(),
 }))
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => v }))
-vi.mock('@/lib/whatsapp/meta-api', () => ({ sendTemplateMessage: h.send }))
+vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/meta-api')>()),
+  sendTemplateMessage: h.send,
+}))
 
 import { POST } from './route'
 

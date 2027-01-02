@@ -19,7 +19,10 @@
 //
 // Response (202):
 //   { "data": { "broadcast_id", "status": "sending",
-//               "total_recipients", "accepted", "rejected" } }
+//               "total_recipients", "accepted", "rejected",
+//               "duplicates", "opted_out" } }
+// `opted_out` counts recipients left out, and not charged, because they
+// have opted out. A request with nobody else left is a 400.
 // `status` is "pending" when this request could not start the delivery.
 // ============================================================
 
@@ -134,6 +137,7 @@ export async function POST(request: Request) {
         accepted: plan.planned.length,
         rejected: plan.rejected,
         duplicates: plan.duplicates,
+        opted_out: plan.optedOut,
       },
       202
     );

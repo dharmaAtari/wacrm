@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   createBroadcast,
@@ -13,7 +13,8 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: () => 'plain-access-token',
 }));
 const sendTemplate = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/whatsapp/meta-api', () => ({
+vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/meta-api')>()),
   sendTemplateMessage: sendTemplate,
 }));
 vi.mock('@/lib/api/v1/contacts', () => ({
@@ -23,6 +24,31 @@ vi.mock('@/lib/api/v1/contacts', () => ({
 // These assertions all fire in the pure validation prologue, before
 // any Supabase call — a bare stub is enough.
 const db = {} as SupabaseClient;
+
+// The send gate asks through the service role; each answer is the next status.
+const gate = vi.hoisted(() => ({
+  statuses: ['active'] as (string | null)[],
+  asked: 0,
+}));
+vi.mock('@/lib/supabase/admin', () => ({
+  supabaseAdmin: () => ({
+    rpc: async () => {
+      const status =
+        gate.statuses[Math.min(gate.asked++, gate.statuses.length - 1)];
+      return {
+        data: {
+          result: status === 'active' ? 'ok' : 'account_not_writable',
+          status,
+        },
+        error: null,
+      };
+    },
+  }),
+}));
+beforeEach(() => {
+  gate.statuses = ['active'];
+  gate.asked = 0;
+});
 
 const keptLock = async () => true;
 
@@ -80,6 +106,16 @@ function makeDb(rpcResult: { data: unknown; error: unknown }) {
           }),
         };
       }
+      if (table === 'contacts') {
+        // Nobody has opted out.
+        const chain: Record<string, unknown> = {
+          select: () => chain,
+          eq: () => chain,
+          in: () => chain,
+          not: () => Promise.resolve({ data: [], error: null }),
+        };
+        return chain;
+      }
       if (table === 'message_templates') {
         const chain: Record<string, unknown> = {
           select: () => chain,
@@ -132,7 +168,7 @@ describe('createBroadcast recipient validation', () => {
 
     expect(plan.rejected).toBe(2);
     expect(plan.planned).toEqual([
-      { recipientRowId: 'r-1', phone: '14155550123', params: [] },
+      { recipientRowId: 'r-1', contactId: 'c1', phone: '14155550123', params: [] },
     ]);
   });
 
@@ -154,7 +190,7 @@ describe('createBroadcast recipient validation', () => {
     expect(plan.rejected).toBe(1);
     expect(plan.duplicates).toBe(1);
     expect(plan.planned).toEqual([
-      { recipientRowId: 'r-1', phone: '14155550123', params: ['first'] },
+      { recipientRowId: 'r-1', contactId: 'c1', phone: '14155550123', params: ['first'] },
     ]);
   });
 
@@ -187,7 +223,7 @@ describe('createBroadcast atomicity', () => {
     expect(calls.usedDirectInsert).toBe(0);
     expect(plan.broadcastId).toBe('b-1');
     expect(plan.planned).toEqual([
-      { recipientRowId: 'r-1', phone: '14155550123', params: [] },
+      { recipientRowId: 'r-1', contactId: 'c1', phone: '14155550123', params: [] },
     ]);
   });
 
@@ -341,8 +377,6 @@ describe('deliverBroadcast — account status', () => {
           select: () => b,
           eq: (column: string, value: unknown) => (filters.push([column, value]), b),
           update: (row: Record<string, unknown>) => (writes.push({ table, row, filters }), b),
-          maybeSingle: () =>
-            Promise.resolve({ data: { status: 'suspended' }, error: null }),
           then: (resolve: (r: { count: number; error: null }) => unknown) =>
             resolve({ count: 0, error: null }),
         };
@@ -351,6 +385,7 @@ describe('deliverBroadcast — account status', () => {
     } as unknown as SupabaseClient;
     sendTemplate.mockReset();
     sendTemplate.mockResolvedValue({ messageId: 'wamid.1' });
+    gate.statuses = ['suspended'];
 
     await deliverBroadcast(db, {
       broadcastId: 'b-1',
@@ -360,7 +395,7 @@ describe('deliverBroadcast — account status', () => {
       phoneNumberId: 'pn-1',
       accessToken: 'token',
       templateRow: null,
-      planned: [{ recipientRowId: 'r-1', phone: '14155550123', params: [] }],
+      planned: [{ recipientRowId: 'r-1', contactId: 'c1', phone: '14155550123', params: [] }],
       rejected: 0,
     }, keptLock);
 
@@ -378,17 +413,13 @@ describe('deliverBroadcast — account status', () => {
 describe('deliverBroadcast — status changes during a pass', () => {
   function runningDb(statuses: (string | null)[]) {
     const writes: { table: string; row: Record<string, unknown> }[] = [];
-    let loads = 0;
+    gate.statuses = statuses;
     const db = {
       from(table: string) {
         const b: Record<string, unknown> = {
           select: () => b,
           eq: () => b,
           update: (row: Record<string, unknown>) => (writes.push({ table, row }), b),
-          maybeSingle: () => {
-            const status = statuses[Math.min(loads++, statuses.length - 1)];
-            return Promise.resolve({ data: status ? { status } : null, error: null });
-          },
           then: (resolve: (r: { count: number; error: null }) => unknown) =>
             resolve({ count: 0, error: null }),
         };
@@ -408,6 +439,7 @@ describe('deliverBroadcast — status changes during a pass', () => {
     templateRow: null,
     planned: Array.from({ length: count }, (_, i) => ({
       recipientRowId: `r-${i}`,
+      contactId: `c-${i}`,
       phone: '14155550123',
       params: [],
     })),
@@ -415,33 +447,26 @@ describe('deliverBroadcast — status changes during a pass', () => {
   });
 
   it.each([['suspended'], [null]])(
-    'stops after 25 sends once the status reads %s',
+    'stops at the send the gate refuses, status %s',
     async (later) => {
       sendTemplate.mockReset();
       sendTemplate.mockResolvedValue({ messageId: 'wamid.1' });
-      const { db, writes } = runningDb(['active', later]);
+      const { db, writes } = runningDb([
+        ...Array<string>(30).fill('active'),
+        later as string,
+      ]);
 
       await deliverBroadcast(db, plan(60), keptLock);
 
-      expect(sendTemplate).toHaveBeenCalledTimes(25);
+      expect(sendTemplate).toHaveBeenCalledTimes(30);
       // The rest stay pending for a later resume; the campaign is stopped,
       // not settled.
-      expect(writes.filter((w) => w.table === 'broadcast_recipients')).toHaveLength(25);
+      expect(writes.filter((w) => w.table === 'broadcast_recipients')).toHaveLength(30);
       expect(
         writes.filter((w) => w.table === 'broadcasts').map((w) => w.row.status),
       ).toEqual(['failed']);
     },
   );
-
-  it('asks again every 25 recipients', async () => {
-    sendTemplate.mockReset();
-    sendTemplate.mockResolvedValue({ messageId: 'wamid.1' });
-    const { db } = runningDb(['active', 'active', 'suspended']);
-
-    await deliverBroadcast(db, plan(80), keptLock);
-
-    expect(sendTemplate).toHaveBeenCalledTimes(50);
-  });
 
   it('lost lease stops the pass', async () => {
     sendTemplate.mockReset();

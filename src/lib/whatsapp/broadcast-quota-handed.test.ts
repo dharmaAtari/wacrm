@@ -12,10 +12,7 @@ import {
 } from './quota-fake.test-helper'
 
 // The real meta-api, so that "handed to Meta" is decided where it happens.
-vi.mock('@/lib/account-state/load', async (original) => ({
-  ...(await original<typeof import('@/lib/account-state/load')>()),
-  loadAccountState: async () => ({ writable: true }),
-}))
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => fake.db }))
 
 let fake: ReturnType<typeof quotaFake>
 const fetchMock = vi.fn()
@@ -32,8 +29,8 @@ const deliver = (params: string[]) =>
       accessToken: 'token',
       templateRow: oneVariableTemplate as MessageTemplate,
       planned: [
-        { recipientRowId: 'r-1', phone: '15550000001', params },
-        { recipientRowId: 'r-2', phone: '15550000002', params },
+        { recipientRowId: 'r-1', contactId: 'c1', phone: '15550000001', params },
+        { recipientRowId: 'r-2', contactId: 'c2', phone: '15550000002', params },
       ],
       rejected: 0,
       quotaPeriod: PERIOD,

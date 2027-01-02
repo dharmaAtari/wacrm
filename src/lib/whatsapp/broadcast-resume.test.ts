@@ -10,7 +10,7 @@ import {
   RESUME_MAX_PER_REQUEST,
   RESUME_MAX_SCAN_PAGES,
 } from './broadcast-resume';
-import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry';
+import { OPTED_OUT_ERROR, UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry';
 import { MetaUnknownDeliveryError } from '@/lib/errors';
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
@@ -18,8 +18,16 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
 }));
 
 const sendTemplate = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/whatsapp/meta-api', () => ({
+vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/meta-api')>()),
   sendTemplateMessage: sendTemplate,
+}));
+
+// The send gate: every message is allowed here.
+vi.mock('@/lib/supabase/admin', () => ({
+  supabaseAdmin: () => ({
+    rpc: async () => ({ data: { result: 'ok' }, error: null }),
+  }),
 }));
 
 let lastPlanFx: { config?: unknown } | null = null;
@@ -246,6 +254,7 @@ describe('releaseBroadcastDelivery', () => {
         templateRow: null,
         planned: Array.from({ length: 30 }, (_, i) => ({
           recipientRowId: `r-${i}`,
+          contactId: `c-${i}`,
           phone: '14155550123',
           params: [],
         })),
@@ -281,6 +290,9 @@ interface PlanWrites {
   recipientUpdate?: Record<string, unknown>;
   ranges?: [number, number][];
 }
+
+const SKIPPED_FILTER =
+  `error_message.is.null,error_message.not.in.(${UNKNOWN_DELIVERY_ERROR},${OPTED_OUT_ERROR})`;
 
 function planDb(fx: PlanFixture, writes: PlanWrites = {}): SupabaseClient {
   lastPlanFx = fx;
@@ -328,9 +340,9 @@ function planDb(fx: PlanFixture, writes: PlanWrites = {}): SupabaseClient {
           if (table === 'broadcast_recipients') {
             const all = (fx.recipients ?? []).filter(
               (r) =>
-                writes.orFilter !==
-                  `error_message.is.null,error_message.neq.${UNKNOWN_DELIVERY_ERROR}` ||
-                r.error_message !== UNKNOWN_DELIVERY_ERROR,
+                writes.orFilter !== SKIPPED_FILTER ||
+                (r.error_message !== UNKNOWN_DELIVERY_ERROR &&
+                  r.error_message !== OPTED_OUT_ERROR),
             );
             return resolve({
               data: range ? all.slice(range[0], range[1] + 1) : all,
@@ -364,6 +376,7 @@ function recipient(
 ) {
   return {
     id,
+    contact_id: `c-${id}`,
     template_params: params,
     contact: phone ? { phone } : null,
   };
@@ -396,11 +409,13 @@ describe('planBroadcastResume', () => {
     expect(plan.planned).toEqual([
       {
         recipientRowId: 'r1',
+        contactId: 'c-r1',
         phone: '15551234567',
         params: ['A123', 'Friday'],
       },
       {
         recipientRowId: 'r2',
+        contactId: 'c-r2',
         phone: '15559876543',
         params: ['B456', 'Monday'],
       },
@@ -488,7 +503,7 @@ describe('planBroadcastResume', () => {
         accessToken: 'token',
         templateRow: null,
         // A trunk zero, so there is another variant it could have tried.
-        planned: [{ recipientRowId: 'r1', phone: '4915112345678', params: [] }],
+        planned: [{ recipientRowId: 'r1', contactId: 'c1', phone: '4915112345678', params: [] }],
         rejected: 0,
         quotaPeriod: '2027-01-01',
       },

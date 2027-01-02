@@ -4,32 +4,29 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createBroadcast, deliverBroadcast, type BroadcastPlan } from './broadcast-core'
 import { PERIOD, quotaFake, releasedArgs } from './quota-fake.test-helper'
 
-const h = vi.hoisted(() => ({ send: vi.fn(), load: vi.fn() }))
-vi.mock('@/lib/account-state/load', async (original) => ({
-  ...(await original<typeof import('@/lib/account-state/load')>()),
-  loadAccountState: h.load,
-}))
+const h = vi.hoisted(() => ({ send: vi.fn(), db: null as unknown }))
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => h.db }))
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => v }))
-vi.mock('@/lib/whatsapp/meta-api', () => ({ sendTemplateMessage: h.send }))
+vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/meta-api')>()),
+  sendTemplateMessage: h.send,
+}))
 vi.mock('@/lib/api/v1/contacts', () => ({
   findOrCreateContact: async (_db: unknown, _a: string, _u: string, c: { phone: string }) => ({
     id: c.phone,
   }),
 }))
 
-const writable = { writable: true }
-const suspended = { writable: false }
-
 let fake: ReturnType<typeof quotaFake>
 const db = () => fake.db as unknown as SupabaseClient
 
 beforeEach(() => {
   fake = quotaFake({ whatsapp_config: { phone_number_id: '1', access_token: 'x' } })
+  h.db = fake.db
   h.send.mockReset().mockImplementation(async ({ onRequest }) => {
     onRequest()
     return { messageId: 'wamid.1' }
   })
-  h.load.mockReset().mockResolvedValue(writable)
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -100,6 +97,7 @@ describe('deliverBroadcast quota', () => {
     templateRow: null,
     planned: Array.from({ length: count }, (_, i) => ({
       recipientRowId: `r-${i}`,
+      contactId: `c-${i}`,
       phone: '14155550123',
       params: [],
     })),
@@ -120,7 +118,7 @@ describe('deliverBroadcast quota', () => {
   })
 
   it('gives everything back when suspended before the first send', async () => {
-    h.load.mockResolvedValue(suspended)
+    fake.state.permit = () => ({ result: 'account_not_writable', status: 'suspended' })
 
     await deliverBroadcast(db(), plan(3), kept)
 
@@ -128,7 +126,10 @@ describe('deliverBroadcast quota', () => {
   })
 
   it('gives back the rest when suspended during the pass', async () => {
-    h.load.mockResolvedValueOnce(writable).mockResolvedValue(suspended)
+    fake.state.permit = () =>
+      fake.state.asked.length > 25
+        ? { result: 'account_not_writable', status: 'suspended' }
+        : { result: 'ok' }
 
     await deliverBroadcast(db(), plan(60), kept)
 

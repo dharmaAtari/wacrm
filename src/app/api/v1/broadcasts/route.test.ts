@@ -33,6 +33,7 @@ vi.mock('@/lib/whatsapp/broadcast-core', () => ({
       planned: [{}],
       rejected: 0,
       duplicates: 0,
+      optedOut: 2,
     }
   },
   deliverBroadcast: state.deliver,
@@ -121,6 +122,14 @@ describe('POST /api/v1/broadcasts delivery lock', () => {
     expect(state.tasks).toHaveLength(0)
     expect(state.deliver).not.toHaveBeenCalled()
     expect(state.release).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/v1/broadcasts and opted-out contacts', () => {
+  it('counts them in the response', async () => {
+    const res = await create()
+
+    expect((await res.json()).data).toMatchObject({ opted_out: 2, accepted: 1 })
   })
 })
 

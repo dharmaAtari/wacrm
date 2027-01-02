@@ -1,12 +1,8 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { requireWritable, toErrorResponse } from '@/lib/auth/account'
-import { sendTemplateMessage } from '@/lib/whatsapp/meta-api'
+import { SendRefusedError, withSendPermit } from '@/lib/sending/gate'
 import { decrypt } from '@/lib/whatsapp/encryption'
-import {
-  loadAccountState,
-  STATUS_RECHECK_EVERY,
-} from '@/lib/account-state/load'
 import { MAX_RECIPIENTS } from '@/lib/whatsapp/broadcast-core'
 import {
   releaseBroadcastQuota,
@@ -28,13 +24,36 @@ import {
 } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
 import { errorForLog, MetaUnknownDeliveryError, publicErrorText } from '@/lib/errors'
-import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry'
+import { OPTED_OUT_ERROR, UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry'
+import { chunk } from '@/lib/supabase/paged-query'
 
 const t = getT('Api')
 
+/**
+ * The account's contacts holding these numbers, for the send gate. A number
+ * with no contact row is still checked against the opt-out list by itself.
+ */
+async function contactIdsByPhone(
+  accountId: string,
+  phones: string[],
+): Promise<Map<string, string>> {
+  const ids = new Map<string, string>()
+  for (const slice of chunk([...new Set(phones)])) {
+    const { data, error } = await supabaseAdmin()
+      .from('contacts')
+      .select('id, phone_normalized')
+      .eq('account_id', accountId)
+      .in('phone_normalized', slice)
+    if (error) throw new Error(`contact lookup failed: ${error.code}`)
+    for (const row of data ?? []) ids.set(row.phone_normalized, row.id)
+  }
+  return ids
+}
+
 interface BroadcastResult {
   phone: string
-  status: 'sent' | 'failed'
+  /** 'not_sent': nothing was tried; the recipient stays pending. */
+  status: 'sent' | 'failed' | 'not_sent'
   whatsapp_message_id?: string
   error?: string
 }
@@ -96,7 +115,8 @@ export async function POST(request: Request) {
 
     // Per-user broadcast budget. Note: this limits how often a user
     // can *start* a campaign, not how many messages go out inside
-    // one — the fan-out loop below runs without additional gating.
+    // one: each of those asks the send gate, which checks the account and
+    // the opt-out.
     const limit = checkRateLimit(`broadcast:${userId}`, RATE_LIMITS.broadcast)
     if (!limit.success) {
       return rateLimitResponse(limit)
@@ -211,26 +231,21 @@ export async function POST(request: Request) {
         recipients.length - handed,
       )
 
+    const contactIds = await contactIdsByPhone(
+      accountId,
+      recipients.flatMap((r) =>
+        typeof r?.phone === 'string' ? [sanitizePhoneForMeta(r.phone)] : [],
+      ),
+    )
+    const templateCategory = templateRow
+      ? (templateRow.category ?? 'Marketing')
+      : null
+
     const results: BroadcastResult[] = []
     let sentCount = 0
     let failedCount = 0
 
     for (const [index, recipient] of recipients.entries()) {
-      // A suspension during the request stops the rest of it. A status
-      // that cannot be loaded counts as not writable.
-      if (
-        index > 0 &&
-        index % STATUS_RECHECK_EVERY === 0 &&
-        !(await loadAccountState(supabaseAdmin(), accountId)).writable
-      ) {
-        const error = getT('LibErrors.send')('accountNotWritable')
-        for (const unsent of recipients.slice(index)) {
-          results.push({ phone: unsent.phone, status: 'failed', error })
-          failedCount++
-        }
-        break
-      }
-
       const sanitized = sanitizePhoneForMeta(recipient.phone)
 
       if (!isValidE164(sanitized)) {
@@ -243,9 +258,6 @@ export async function POST(request: Request) {
         continue
       }
 
-      // Retry with phone variants on "not in allowed list" so numbers
-      // that differ only in a trunk-prefix 0 still reach recipients.
-      const variants = phoneVariants(sanitized)
       let sentMessageId: string | null = null
       let lastError: string | null = null
       let lastFailure = ''
@@ -255,38 +267,75 @@ export async function POST(request: Request) {
         if (!requested) handed++
         requested = true
       }
-      for (const variant of variants) {
-        try {
-          const result = await sendTemplateMessage({
-            phoneNumberId: config.phone_number_id,
-            accessToken,
-            to: variant,
+      let permitted = false
+      try {
+        await withSendPermit(
+          {
             accountId,
-            templateName: template_name,
-            language: resolvedTemplate.language,
-            template: templateRow ?? undefined,
-            messageParams: recipient.messageParams,
-            params: recipient.params ?? [],
-            onRequest,
-          })
-          sentMessageId = result.messageId
-          lastError = null
+            contactId: contactIds.get(sanitized) ?? null,
+            phone: sanitized,
+            kind: 'template',
+            templateCategory,
+            source: 'broadcast',
+            prepaid: true,
+          },
+          async (sender) => {
+            permitted = true
+            // Retry with phone variants on "not in allowed list" so numbers
+            // that differ only in a trunk-prefix 0 still reach recipients.
+            for (const variant of phoneVariants(sanitized)) {
+              try {
+                const result = await sender.template({
+                  phoneNumberId: config.phone_number_id,
+                  accessToken,
+                  to: variant,
+                  accountId,
+                  templateName: templateRow?.name ?? template_name,
+                  language: resolvedTemplate.language,
+                  template: templateRow ?? undefined,
+                  messageParams: recipient.messageParams,
+                  params: recipient.params ?? [],
+                  onRequest,
+                })
+                sentMessageId = result.messageId
+                lastError = null
+                break
+              } catch (error) {
+                lastFailure = errorForLog(error)
+                // Never resent: the customer may already have it.
+                if (error instanceof MetaUnknownDeliveryError) {
+                  lastError = UNKNOWN_DELIVERY_ERROR
+                  break
+                }
+                const errorMessage = publicErrorText(error, t('common.unknownError'))
+                if (!isRecipientNotAllowedError(errorMessage)) {
+                  lastError = errorMessage
+                  break
+                }
+                lastError = errorMessage
+                // retry with next variant
+              }
+            }
+          },
+        )
+      } catch (error) {
+        if (permitted) throw error
+        const refused = error instanceof SendRefusedError ? error : null
+        if (!refused || refused.code.startsWith('account_')) {
+          // The account may not send, or the gate could not answer: this
+          // one and the rest were not tried.
+          if (!refused) {
+            console.error('Broadcast send gate failed:', errorForLog(error))
+          }
+          const reason = refused?.message ?? t('common.internalServerError')
+          for (const unsent of recipients.slice(index)) {
+            results.push({ phone: unsent.phone, status: 'not_sent', error: reason })
+          }
           break
-        } catch (error) {
-          lastFailure = errorForLog(error)
-          // Never resent: the customer may already have it.
-          if (error instanceof MetaUnknownDeliveryError) {
-            lastError = UNKNOWN_DELIVERY_ERROR
-            break
-          }
-          const errorMessage = publicErrorText(error, t('common.unknownError'))
-          if (!isRecipientNotAllowedError(errorMessage)) {
-            lastError = errorMessage
-            break
-          }
-          lastError = errorMessage
-          // retry with next variant
         }
+        lastFailure = refused.code
+        lastError =
+          refused.code === 'contact_opted_out' ? OPTED_OUT_ERROR : refused.message
       }
 
       if (sentMessageId) {

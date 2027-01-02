@@ -1,5 +1,6 @@
 // A fake database for the broadcast quota: `reserve_quota`, `release_quota`
-// and the reads behind a refusal, plus fixed rows for any other table.
+// and the reads behind a refusal, plus fixed rows for any other table and the
+// send gate's `authorize_send`.
 
 export const PERIOD = '2027-01-01'
 
@@ -14,6 +15,14 @@ export function quotaFake(tables: Record<string, unknown> = {}) {
     /** Calls of any other database function. */
     rpcs: [] as string[],
     updates: [] as { table: string; row: Record<string, unknown> }[],
+    /** The `eq` and `in` filters of each update, in the order of `updates`. */
+    updateFilters: [] as unknown[][][],
+    /** What each `authorize_send` call was asked. */
+    asked: [] as Record<string, unknown>[],
+    /** The gate's answer to one call; throw to make it unable to answer. */
+    permit: (() => ({ result: 'ok', status: 'active', period: null })) as (
+      args: Record<string, unknown>,
+    ) => unknown,
     rpcResult: { data: null as unknown, error: null as unknown },
   }
 
@@ -29,11 +38,19 @@ export function quotaFake(tables: Record<string, unknown> = {}) {
       count: Array.isArray(rows) ? rows.length : 0,
     })
     const chain: Record<string, unknown> = {}
-    for (const name of ['select', 'eq', 'in', 'or', 'is', 'order', 'range']) {
+    const filters: unknown[][] = []
+    for (const name of ['select', 'or', 'is', 'not', 'order', 'range']) {
       chain[name] = () => chain
+    }
+    for (const name of ['eq', 'in']) {
+      chain[name] = (column: string, value: unknown) => {
+        filters.push([column, value])
+        return chain
+      }
     }
     chain.update = (row: Record<string, unknown>) => {
       state.updates.push({ table, row })
+      state.updateFilters.push(filters)
       return chain
     }
     chain.single = chain.maybeSingle = async () => {
@@ -45,6 +62,10 @@ export function quotaFake(tables: Record<string, unknown> = {}) {
   }
 
   const rpc = async (name: string, args: unknown) => {
+    if (name === 'authorize_send') {
+      state.asked.push(args as Record<string, unknown>)
+      return { data: state.permit(args as Record<string, unknown>), error: null }
+    }
     if (name === 'reserve_quota') {
       state.reserved.push(args)
       if (state.reserveThrows) throw new Error('connect ECONNREFUSED')

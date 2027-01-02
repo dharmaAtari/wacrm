@@ -16,16 +16,16 @@ vi.mock('@/lib/auth/account', async (original) => ({
   requireWritable: async () => ({ accountId: 'acc-1', userId: 'user-1', supabase: h.db }),
 }))
 vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => h.db }))
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => h.db }))
 vi.mock('@/lib/rate-limit', async (original) => ({
   ...(await original<typeof import('@/lib/rate-limit')>()),
   checkRateLimit: () => ({ success: true }),
 }))
-vi.mock('@/lib/account-state/load', async (original) => ({
-  ...(await original<typeof import('@/lib/account-state/load')>()),
-  loadAccountState: async () => ({ writable: true }),
-}))
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => v }))
-vi.mock('@/lib/whatsapp/meta-api', () => ({ sendTemplateMessage: h.send }))
+vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/meta-api')>()),
+  sendTemplateMessage: h.send,
+}))
 
 import { POST } from './route'
 
@@ -33,7 +33,12 @@ let fake: ReturnType<typeof quotaFake>
 
 // Rows as the dashboard wizard inserts them from the browser: nothing was
 // reserved for them when they were written.
-const recipient = (id: string) => ({ id, template_params: [], contact: { phone: '+14155550123' } })
+const recipient = (id: string) => ({
+  id,
+  contact_id: `c-${id}`,
+  template_params: [],
+  contact: { phone: '+14155550123' },
+})
 
 const setUp = (recipients: unknown[]) => {
   fake = quotaFake({

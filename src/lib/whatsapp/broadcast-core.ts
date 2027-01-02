@@ -7,9 +7,9 @@
 //   createBroadcast()  — validate, resolve contacts, insert the
 //                        `broadcasts` row + `broadcast_recipients`
 //                        rows (status 'pending'), return a plan.
-//   deliverBroadcast() — send each recipient's template via Meta
-//                        (phone-variant retry), stamp each recipient
-//                        row + the aggregate counts, finalize status.
+//   deliverBroadcast() — send each recipient's template through the
+//                        send gate (phone-variant retry), stamp each
+//                        recipient row, finalize status.
 //
 // Recipient rows carry `whatsapp_message_id`, so the inbound webhook's
 // status handler (which matches on that column) updates delivered/read
@@ -18,7 +18,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
+import { SendRefusedError, withSendPermit } from '@/lib/sending/gate';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import {
   parseInternationalPhone,
@@ -28,17 +28,15 @@ import {
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
-import {
-  loadAccountState,
-  STATUS_RECHECK_EVERY,
-} from '@/lib/account-state/load';
+import { STATUS_RECHECK_EVERY } from '@/lib/account-state/load';
 import {
   releaseBroadcastQuota,
   reserveBroadcastQuota,
 } from '@/lib/whatsapp/broadcast-quota';
 import { loadPlanLimit, planLimitMessage } from '@/lib/account-state/limits';
-import { MetaUnknownDeliveryError, UserFacingError, publicErrorText } from '@/lib/errors'
-import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry'
+import { MetaUnknownDeliveryError, UserFacingError, errorForLog, publicErrorText } from '@/lib/errors'
+import { OPTED_OUT_ERROR, UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry'
+import { chunk } from '@/lib/supabase/paged-query'
 import { getT } from '@/lib/i18n/translate'
 
 /** Thrown by createBroadcast on a caller-visible failure; route maps it. */
@@ -69,6 +67,7 @@ export interface CreateBroadcastParams {
 
 interface PlannedRecipient {
   recipientRowId: string;
+  contactId: string;
   phone: string;
   params: string[];
 }
@@ -95,6 +94,8 @@ export interface BroadcastPlan {
 
 export interface CreatedBroadcastPlan extends BroadcastPlan {
   duplicates: number;
+  /** Recipients left out because they have opted out. */
+  optedOut: number;
 }
 
 export const MAX_RECIPIENTS = 1000;
@@ -211,8 +212,24 @@ export async function createBroadcast(
     );
   }
 
+  // Opted-out contacts are dropped before anything is charged. The send
+  // gate asks again for each one, which also covers a later opt-out.
+  const optedOut = await fetchOptedOut(
+    db,
+    accountId,
+    deduped.map((r) => r.contactId)
+  );
+  const wanted = deduped.filter((r) => !optedOut.has(r.contactId));
+  if (wanted.length === 0) {
+    throw new BroadcastError(
+      'bad_request',
+      getT('LibErrors.send')('allRecipientsOptedOut'),
+      400
+    );
+  }
+
   // Reserve before anything is stored or sent.
-  const quotaPeriod = await reserveBroadcastQuota(db, accountId, deduped.length);
+  const quotaPeriod = await reserveBroadcastQuota(db, accountId, wanted.length);
   if (quotaPeriod === null) {
     const refusal = await loadPlanLimit(
       db,
@@ -244,11 +261,11 @@ export async function createBroadcast(
       p_name: name || `API broadcast (${templateName})`,
       p_template_name: templateName,
       p_template_language: resolvedTemplate.language,
-      p_total_recipients: deduped.length,
-      p_contact_ids: deduped.map((r) => r.contactId),
+      p_total_recipients: wanted.length,
+      p_contact_ids: wanted.map((r) => r.contactId),
       // Frozen per-recipient params (migration 038) — without them a
       // resume of this broadcast has no way to reconstruct {{1}}.
-      p_template_params: deduped.map((r) => r.params),
+      p_template_params: wanted.map((r) => r.params),
     });
     if (error || !data || data.length === 0) {
       console.error('[broadcast-core] create broadcast error:', error?.code);
@@ -257,7 +274,7 @@ export async function createBroadcast(
     return data;
   };
   const createdRows = await insert().catch(async (err) => {
-    await releaseBroadcastQuota(db, accountId, quotaPeriod, deduped.length);
+    await releaseBroadcastQuota(db, accountId, quotaPeriod, wanted.length);
     throw err;
   });
 
@@ -265,11 +282,16 @@ export async function createBroadcast(
 
   // Pair each inserted recipient row back to its phone/params by
   // contact_id — unambiguous now that duplicates are collapsed.
-  const byContact = new Map(deduped.map((r) => [r.contactId, r]));
+  const byContact = new Map(wanted.map((r) => [r.contactId, r]));
   const planned: PlannedRecipient[] = createdRows.map(
     (row: { recipient_id: string; contact_id: string }) => {
       const r = byContact.get(row.contact_id)!;
-      return { recipientRowId: row.recipient_id, phone: r.phone, params: r.params };
+      return {
+        recipientRowId: row.recipient_id,
+        contactId: row.contact_id,
+        phone: r.phone,
+        params: r.params,
+      };
     }
   );
 
@@ -285,14 +307,39 @@ export async function createBroadcast(
     rejected,
     quotaPeriod,
     duplicates: resolved.length - deduped.length,
+    optedOut: optedOut.size,
   };
+}
+
+/** Which of these contacts of the account have opted out. */
+async function fetchOptedOut(
+  db: SupabaseClient,
+  accountId: string,
+  contactIds: string[]
+): Promise<Set<string>> {
+  const found = new Set<string>();
+  for (const ids of chunk(contactIds)) {
+    const { data, error } = await db
+      .from('contacts')
+      .select('id')
+      .eq('account_id', accountId)
+      .in('id', ids)
+      .not('opted_out_at', 'is', null);
+    if (error) {
+      console.error('[broadcast-core] opt-out read failed:', error.code);
+      throw new BroadcastError('internal', 'Failed to create broadcast', 500);
+    }
+    for (const row of data ?? []) found.add(row.id);
+  }
+  return found;
 }
 
 /**
  * Fan out a {@link BroadcastPlan}: send each recipient's template
- * (phone-variant retry) and stamp its `broadcast_recipients` row.
- * Best-effort per recipient — one failure never aborts the rest.
- * Designed to run inside `after()`.
+ * (one send permit each, with phone-variant retry) and stamp its
+ * `broadcast_recipients` row. One recipient's failure never aborts the
+ * rest; a refused account, or a gate that cannot answer, stops the pass
+ * and leaves the rest pending. Designed to run inside `after()`.
  *
  * `keepLock` renews the caller's delivery lock during the pass; when it
  * answers false the pass stops and leaves the campaign to its new owner.
@@ -333,28 +380,25 @@ async function sendPlanned(
   keepLock: () => Promise<boolean>,
   onHanded: () => void
 ): Promise<void> {
-  // Asked at the start and again during the pass. Stopping mirrors
-  // account_transition: unsent recipients stay 'pending', so the campaign
-  // can be resumed later.
-  const stopIfNotWritable = async (): Promise<boolean> => {
-    if ((await loadAccountState(db, plan.accountId)).writable) return false;
+  // Mirrors account_transition: unsent recipients stay 'pending', so the
+  // campaign can be resumed later.
+  const markStopped = async () => {
     await db
       .from('broadcasts')
       .update({ status: 'failed', updated_at: new Date().toISOString() })
       .eq('id', plan.broadcastId)
       .eq('account_id', plan.accountId)
       .eq('status', 'sending');
-    return true;
   };
-  if (await stopIfNotWritable()) return;
+  const templateCategory = plan.templateRow
+    ? (plan.templateRow.category ?? 'Marketing')
+    : null;
 
   for (const [index, recipient] of plan.planned.entries()) {
     if (index > 0 && index % STATUS_RECHECK_EVERY === 0) {
-      if (await stopIfNotWritable()) return;
       if (!(await keepLock())) return;
     }
 
-    const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
     let lastError: string | null = null;
     // Counted once, however many variants are tried.
@@ -363,38 +407,70 @@ async function sendPlanned(
       if (!requested) onHanded();
       requested = true;
     };
-    for (const variant of variants) {
-      try {
-        const result = await sendTemplateMessage({
-          phoneNumberId: plan.phoneNumberId,
-          accessToken: plan.accessToken,
-          to: variant,
+    let permitted = false;
+    try {
+      await withSendPermit(
+        {
           accountId: plan.accountId,
-          templateName: plan.templateName,
-          language: plan.templateLanguage,
-          template: plan.templateRow ?? undefined,
-          params: recipient.params,
-          messageParams: plan.headerMediaUrl
-            ? { headerMediaUrl: plan.headerMediaUrl }
-            : undefined,
-          onRequest,
-        });
-        sentMessageId = result.messageId;
-        lastError = null;
-        break;
-      } catch (error) {
-        const message = publicErrorText(
-          error,
-          getT('LibErrors.send')('requestFailed')
-        );
-        lastError = message;
-        if (error instanceof MetaUnknownDeliveryError) {
-          lastError = UNKNOWN_DELIVERY_ERROR;
-          break;
+          contactId: recipient.contactId,
+          phone: recipient.phone,
+          kind: 'template',
+          templateCategory,
+          source: 'broadcast',
+          prepaid: true,
+        },
+        async (sender) => {
+          permitted = true;
+          for (const variant of phoneVariants(recipient.phone)) {
+            try {
+              const result = await sender.template({
+                phoneNumberId: plan.phoneNumberId,
+                accessToken: plan.accessToken,
+                to: variant,
+                accountId: plan.accountId,
+                templateName: plan.templateRow?.name ?? plan.templateName,
+                language: plan.templateLanguage,
+                template: plan.templateRow ?? undefined,
+                params: recipient.params,
+                messageParams: plan.headerMediaUrl
+                  ? { headerMediaUrl: plan.headerMediaUrl }
+                  : undefined,
+                onRequest,
+              });
+              sentMessageId = result.messageId;
+              lastError = null;
+              break;
+            } catch (error) {
+              const message = publicErrorText(
+                error,
+                getT('LibErrors.send')('requestFailed')
+              );
+              lastError = message;
+              if (error instanceof MetaUnknownDeliveryError) {
+                lastError = UNKNOWN_DELIVERY_ERROR;
+                break;
+              }
+              // Only a "recipient not allowed" error is worth another variant.
+              if (!isRecipientNotAllowedError(message)) break;
+            }
+          }
         }
-        // Only a "recipient not allowed" error is worth another variant.
-        if (!isRecipientNotAllowedError(message)) break;
+      );
+    } catch (error) {
+      if (permitted) throw error;
+      if (!(error instanceof SendRefusedError)) {
+        // The gate could not answer: this one and the rest stay pending.
+        console.error('[broadcast-core] send gate failed:', errorForLog(error));
+        return;
       }
+      if (error.code.startsWith('account_')) {
+        await markStopped();
+        return;
+      }
+      lastError =
+        error.code === 'contact_opted_out'
+          ? OPTED_OUT_ERROR
+          : publicErrorText(error, getT('LibErrors.send')('requestFailed'));
     }
 
     if (sentMessageId) {

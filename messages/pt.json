@@ -953,6 +953,7 @@
     },
     "detail": {
       "deliveryUnknown": "Entrega desconhecida: o WhatsApp não confirmou a mensagem. Ela pode ter sido entregue.",
+      "contactOptedOut": "Optou por não receber mensagens",
       "backToBroadcasts": "Voltar aos disparos",
       "notFound": "Disparo não encontrado",
       "template": "Modelo: {name}",
@@ -2728,7 +2729,8 @@
       "requestFailed": "a solicitação ao WhatsApp falhou",
       "metaUnreachable": "Não foi possível acessar a Graph API da Meta. Verifique se este servidor tem acesso à internet para graph.facebook.com e tente novamente.",
       "accountNotWritable": "Esta conta não pode enviar mensagens no momento",
-      "contactOptedOut": "Este contato pediu para não receber mensagens"
+      "contactOptedOut": "Este contato pediu para não receber mensagens",
+      "allRecipientsOptedOut": "Todos os destinatários optaram por não receber mensagens"
     },
     "engine": {
       "needsContact": "{step} precisa de um contato",

@@ -19,8 +19,12 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => v }));
+vi.mock('@/lib/supabase/admin', async () => ({
+  supabaseAdmin: (await import('@/lib/flows/admin-client')).supabaseAdmin,
+}));
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({
+    rpc: async () => ({ data: { result: 'ok' }, error: null }),
     from: () => {
       const b: Record<string, unknown> = {
         select: () => b,

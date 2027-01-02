@@ -11,11 +11,13 @@ import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry'
 // hook can be called as a plain function.
 const h = vi.hoisted(() => ({
   contacts: [] as { id: string; phone: string }[],
+  /** Answers of the send route, by phone; 'sent' for the rest. */
+  answers: {} as Record<string, { status: string; error?: string }>,
   writes: [] as { table: string; op: string; values: unknown; id?: unknown }[],
   requests: [] as string[],
   usage: null as unknown,
   sendStatus: [] as number[],
-  existing: [] as { id: string; phone: string }[],
+  existing: [] as { id: string; phone: string; opted_out_at?: string }[],
   excluded: new Set<string>(),
   /** Makes this recipient update throw, counting from 1. */
   failUpdate: 0,
@@ -110,6 +112,7 @@ beforeEach(() => {
   h.contacts = Array.from({ length: 30 }, (_, i) => ({ id: `c${i}`, phone: `+1555${i}` }))
   h.writes = []
   h.requests = []
+  h.answers = {}
   h.usage = usageBody()
   h.sendStatus = []
   h.existing = []
@@ -131,7 +134,12 @@ beforeEach(() => {
     return new Response(
       JSON.stringify(
         status === 200
-          ? { results: recipients.map((r) => ({ phone: r.phone, status: 'sent' })) }
+          ? {
+              results: recipients.map((r) => ({
+                phone: r.phone,
+                ...(h.answers[r.phone] ?? { status: 'sent' }),
+              })),
+            }
           : { error: refusal, code: 'plan_limit_broadcast_recipients' },
       ),
       { status },
@@ -494,5 +502,55 @@ describe('the broadcast wizard when the delivery lease fails', () => {
     expect(log).toHaveBeenCalled()
     expect(log.mock.calls.flat().join(' ')).not.toContain('secret value')
     log.mockRestore()
+  })
+})
+
+describe('the broadcast wizard and the send gate', () => {
+  const reason = 'Your organization is suspended.'
+
+  it('leaves recipients that were not sent pending, stops and says why', async () => {
+    for (let i = 5; i < 10; i++) h.answers[`+1555${i}`] = { status: 'not_sent', error: reason }
+
+    const outcome = await run()
+
+    expect(outcome.refusalMessage).toBe(reason)
+    expect(sendCalls()).toBe(1)
+    expect(recipientUpdates().map((w) => w.id)).toEqual(
+      Array.from({ length: 5 }, (_, i) => `r-c${i}`),
+    )
+    const last = h.writes.filter((w) => w.table === 'broadcasts' && w.op === 'update').at(-1)
+    expect(last?.values).toEqual({ delivery_lease_until: null })
+  })
+
+  it('stores the opt-out code of a refused recipient', async () => {
+    h.contacts = h.contacts.slice(0, 2)
+    h.answers['+15550'] = { status: 'failed', error: 'contact_opted_out' }
+
+    await run()
+
+    expect(recipientUpdates()[0].values).toMatchObject({
+      status: 'failed',
+      error_message: 'contact_opted_out',
+    })
+  })
+
+  it('does not count a CSV contact that has opted out', async () => {
+    h.existing = [
+      { id: 'a', phone: '+15550001', opted_out_at: '2027-01-01' },
+      { id: 'b', phone: '+15550002' },
+    ]
+    h.excluded = new Set(['a'])
+    h.usage = usageBody({ broadcast_recipients: { used: 499, limit: 500, period: 'month' } })
+
+    const outcome = broadcastSending().createAndSendBroadcast({
+      name: 'Launch',
+      template: { name: 'hello', language: 'en_US' } as never,
+      audience: { type: 'csv', csvContacts: [{ phone: '+15550001' }, { phone: '+15550002' }] },
+      variables: {},
+    })
+    outcome.catch(() => {})
+    await vi.runAllTimersAsync()
+
+    await expect(outcome).resolves.toMatchObject({ refusalMessage: null })
   })
 })

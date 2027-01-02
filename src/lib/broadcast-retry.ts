@@ -44,6 +44,12 @@ export function batchRetryDelayMs(
  */
 export const UNKNOWN_DELIVERY_ERROR = 'delivery_unknown';
 
+/**
+ * Stored in `broadcast_recipients.error_message` when the recipient has opted
+ * out. Never retried or resumed; the screen shows a translated sentence.
+ */
+export const OPTED_OUT_ERROR = 'contact_opted_out';
+
 /** True for a recipient that "Retry failed" may message again. */
 export function isRetryableRecipient(recipient: {
   status: string;
@@ -51,7 +57,8 @@ export function isRetryableRecipient(recipient: {
 }): boolean {
   return (
     recipient.status === 'failed' &&
-    recipient.error_message !== UNKNOWN_DELIVERY_ERROR
+    recipient.error_message !== UNKNOWN_DELIVERY_ERROR &&
+    recipient.error_message !== OPTED_OUT_ERROR
   );
 }
 
@@ -59,7 +66,9 @@ export function isRetryableRecipient(recipient: {
 export function recipientErrorText(
   errorMessage: string | null | undefined,
   unknownDeliveryText: string,
+  optedOutText: string,
 ): string | null {
   if (errorMessage === UNKNOWN_DELIVERY_ERROR) return unknownDeliveryText;
+  if (errorMessage === OPTED_OUT_ERROR) return optedOutText;
   return errorMessage ?? null;
 }

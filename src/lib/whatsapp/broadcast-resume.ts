@@ -19,10 +19,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 
-import { BroadcastError, type BroadcastPlan } from '@/lib/whatsapp/broadcast-core';
+import {
+  BroadcastError,
+  finalizeBroadcastStatus,
+  type BroadcastPlan,
+} from '@/lib/whatsapp/broadcast-core';
 import { DELIVERY_LOCK_STALE_MS } from '@/lib/whatsapp/broadcast-delivery-lease';
 import { chunk } from '@/lib/supabase/paged-query';
-import { UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry';
+import { OPTED_OUT_ERROR, UNKNOWN_DELIVERY_ERROR } from '@/lib/broadcast-retry';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
@@ -165,14 +169,23 @@ export interface ResumePlan {
 
 interface RecipientRow {
   id: string;
+  contact_id: string;
   template_params: unknown;
-  contact: { phone?: string | null } | { phone?: string | null }[] | null;
+  contact: ContactFields | ContactFields[] | null;
+}
+
+interface ContactFields {
+  phone?: string | null;
+  opted_out_at?: string | null;
 }
 
 /** Supabase renders an embedded to-one join as an object or a 1-array. */
+function contactOf(row: RecipientRow): ContactFields | null {
+  return (Array.isArray(row.contact) ? row.contact[0] : row.contact) ?? null;
+}
+
 function contactPhone(row: RecipientRow): string | null {
-  const c = Array.isArray(row.contact) ? row.contact[0] : row.contact;
-  return c?.phone ?? null;
+  return contactOf(row)?.phone ?? null;
 }
 
 /**
@@ -206,6 +219,7 @@ export async function planBroadcastResume(
   const statuses = scopeStatuses(scope);
   const sendable: RecipientRow[] = [];
   const unsendable: string[] = [];
+  const optedOut: string[] = [];
   let inScopeCount: number | null = null;
   let scanned = 0;
 
@@ -221,11 +235,16 @@ export async function planBroadcastResume(
       error: recError,
     } = await db
       .from('broadcast_recipients')
-      .select('id, template_params, contact:contacts(phone)', { count: 'exact' })
+      .select('id, contact_id, template_params, contact:contacts(phone, opted_out_at)', {
+        count: 'exact',
+      })
       .eq('broadcast_id', broadcastId)
       .in('status', statuses)
-      // No scope resends a message the customer may already have.
-      .or(`error_message.is.null,error_message.neq.${UNKNOWN_DELIVERY_ERROR}`)
+      // No scope resends a message the customer may already have, or one to
+      // a recipient who opted out.
+      .or(
+        `error_message.is.null,error_message.not.in.(${UNKNOWN_DELIVERY_ERROR},${OPTED_OUT_ERROR})`
+      )
       // Oldest first, so repeated capped passes chew through the backlog
       // in a stable order instead of re-picking the same slice.
       .order('created_at', { ascending: true })
@@ -246,7 +265,8 @@ export async function planBroadcastResume(
     // 'sending' forever, which is the very symptom being fixed.
     for (const row of rows) {
       const sanitized = sanitizePhoneForMeta(contactPhone(row) ?? '');
-      if (isValidE164(sanitized)) sendable.push(row);
+      if (contactOf(row)?.opted_out_at) optedOut.push(row.id);
+      else if (isValidE164(sanitized)) sendable.push(row);
       else unsendable.push(row.id);
     }
 
@@ -263,11 +283,20 @@ export async function planBroadcastResume(
       .in('id', ids);
   }
 
+  for (const ids of chunk(optedOut)) {
+    await db
+      .from('broadcast_recipients')
+      .update({ status: 'failed', error_message: OPTED_OUT_ERROR })
+      .in('id', ids);
+  }
+
   const slice = sendable.slice(0, RESUME_MAX_PER_REQUEST);
   const unloaded = Math.max(0, (inScopeCount ?? scanned) - scanned);
   const remaining = sendable.length - slice.length + unloaded;
 
   if (slice.length === 0 && remaining === 0) {
+    // No pass will run to settle a campaign whose last rows just opted out.
+    if (optedOut.length > 0) await finalizeBroadcastStatus(db, broadcastId);
     throw new BroadcastError(
       'nothing_to_resume',
       scope === 'failed'
@@ -316,6 +345,7 @@ export async function planBroadcastResume(
     headerMediaUrl: broadcast.header_media_url ?? undefined,
     planned: slice.map((row) => ({
       recipientRowId: row.id,
+      contactId: row.contact_id,
       phone: sanitizePhoneForMeta(contactPhone(row) ?? ''),
       params: Array.isArray(row.template_params)
         ? row.template_params.filter((p): p is string => typeof p === 'string')

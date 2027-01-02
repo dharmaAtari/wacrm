@@ -2,12 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
   send: vi.fn(),
-  load: vi.fn(),
+  rpc: vi.fn(),
 }))
-vi.mock('@/lib/account-state/load', async (original) => ({
-  ...(await original<typeof import('@/lib/account-state/load')>()),
-  loadAccountState: state.load,
-}))
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ rpc: state.rpc }) }))
 
 vi.mock('@/lib/auth/account', () => ({
   requireWritable: async () => ({
@@ -23,6 +20,8 @@ vi.mock('@/lib/flows/admin-client', () => ({
       from: () => b,
       select: () => b,
       eq: () => b,
+      // No recipient has a contact row.
+      in: async () => ({ data: [], error: null }),
       // The quota has its own tests (quota.test.ts).
       rpc: async () => ({ data: '2027-01-01', error: null }),
       single: async () => ({
@@ -37,7 +36,8 @@ vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => v }))
 vi.mock('@/lib/whatsapp/template-body', () => ({
   resolveTemplateRow: async () => ({ row: null, language: 'en_US' }),
 }))
-vi.mock('@/lib/whatsapp/meta-api', () => ({
+vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/meta-api')>()),
   sendTemplateMessage: state.send,
 }))
 
@@ -57,15 +57,16 @@ function send(phones: string[]) {
 const phones = (count: number) =>
   Array.from({ length: count }, (_, i) => `+1555${String(i).padStart(7, '0')}`)
 
-const writable = { status: 'active', writable: true, readable: true }
-const suspended = { status: 'suspended', writable: false, readable: true }
-const unknown = { status: null, writable: false, readable: false }
+const permit = (result: string, status = 'active') => ({
+  data: { result, status },
+  error: null,
+})
 
 beforeEach(() => {
   state.send.mockReset()
   state.send.mockResolvedValue({ messageId: 'wamid.1' })
-  state.load.mockReset()
-  state.load.mockResolvedValue(writable)
+  state.rpc.mockReset()
+  state.rpc.mockResolvedValue(permit('ok'))
 })
 
 describe('POST /api/whatsapp/broadcast limits', () => {
@@ -84,30 +85,26 @@ describe('POST /api/whatsapp/broadcast limits', () => {
     expect(state.send).toHaveBeenCalledTimes(1000)
   })
 
-  it.each([
-    ['suspended', suspended],
-    ['of unknown status', unknown],
-  ])('stops after 25 sends when the account is found %s', async (_, found) => {
-    state.load.mockResolvedValue(found)
+  it.each(['suspended', 'cancelled'])(
+    'stops when the gate says the account is %s, and reports the rest as not sent',
+    async (status) => {
+      let asked = 0
+      state.rpc.mockImplementation(async () =>
+        ++asked > 25 ? permit('account_not_writable', status) : permit('ok'),
+      )
 
-    const res = await send(phones(60))
-    const body = await res.json()
+      const body = await (await send(phones(60))).json()
 
-    expect(state.load).toHaveBeenCalledWith(expect.anything(), 'acc-1')
-    expect(state.send).toHaveBeenCalledTimes(25)
-    expect(body).toMatchObject({ total: 60, sent: 25, failed: 35 })
-    expect(body.results).toHaveLength(60)
-    expect(body.results[25]).toMatchObject({ status: 'failed' })
-    expect(body.results[25].error).toBeTruthy()
-  })
-
-  it('asks again every 25 recipients', async () => {
-    state.load.mockResolvedValueOnce(writable).mockResolvedValue(suspended)
-
-    await send(phones(80))
-
-    expect(state.send).toHaveBeenCalledTimes(50)
-  })
+      expect(asked).toBe(26)
+      expect(state.send).toHaveBeenCalledTimes(25)
+      expect(body).toMatchObject({ total: 60, sent: 25, failed: 0 })
+      expect(body.results).toHaveLength(60)
+      for (const result of body.results.slice(25)) {
+        expect(result.status).toBe('not_sent')
+        expect(result.error).toContain(status)
+      }
+    },
+  )
 })
 
 describe('POST /api/whatsapp/broadcast logs', () => {

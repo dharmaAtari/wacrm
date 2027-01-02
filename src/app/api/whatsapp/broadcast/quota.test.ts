@@ -4,13 +4,9 @@ import { quotaFake, releasedArgs } from '@/lib/whatsapp/quota-fake.test-helper'
 
 const h = vi.hoisted(() => ({
   send: vi.fn(),
-  load: vi.fn(),
   db: null as unknown,
 }))
-vi.mock('@/lib/account-state/load', async (original) => ({
-  ...(await original<typeof import('@/lib/account-state/load')>()),
-  loadAccountState: h.load,
-}))
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => h.db }))
 vi.mock('@/lib/auth/account', async (original) => ({
   ...(await original<typeof import('@/lib/auth/account')>()),
   requireWritable: async () => ({ accountId: 'acc-1', userId: 'user-1', supabase: h.db }),
@@ -21,7 +17,10 @@ vi.mock('@/lib/rate-limit', async (original) => ({
   checkRateLimit: () => ({ success: true }),
 }))
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => v }))
-vi.mock('@/lib/whatsapp/meta-api', () => ({ sendTemplateMessage: h.send }))
+vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/meta-api')>()),
+  sendTemplateMessage: h.send,
+}))
 
 import { POST } from './route'
 
@@ -38,9 +37,6 @@ const send = (recipients: unknown[]) =>
 const people = (count: number) =>
   Array.from({ length: count }, (_, i) => ({ phone: `+1555${String(i).padStart(7, '0')}` }))
 
-const writable = { status: 'active', writable: true, readable: true }
-const suspended = { status: 'suspended', writable: false, readable: true }
-
 beforeEach(() => {
   fake = quotaFake({ whatsapp_config: { phone_number_id: '1', access_token: 'x' } })
   h.db = fake.db
@@ -48,7 +44,6 @@ beforeEach(() => {
     onRequest()
     return { messageId: 'wamid.1' }
   })
-  h.load.mockReset().mockResolvedValue(writable)
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -101,7 +96,10 @@ describe('POST /api/whatsapp/broadcast quota', () => {
   })
 
   it('gives back the recipients a suspension stopped', async () => {
-    h.load.mockResolvedValue(suspended)
+    fake.state.permit = () =>
+      fake.state.asked.length > 25
+        ? { result: 'account_not_writable', status: 'suspended' }
+        : { result: 'ok' }
 
     await send(people(60))
 

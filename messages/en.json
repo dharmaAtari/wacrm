@@ -953,6 +953,7 @@
     },
     "detail": {
       "deliveryUnknown": "Delivery unknown: WhatsApp did not confirm the message. It may have been delivered.",
+      "contactOptedOut": "Opted out of messages",
       "backToBroadcasts": "Back to Broadcasts",
       "notFound": "Broadcast not found",
       "template": "Template: {name}",
@@ -2728,7 +2729,8 @@
       "requestFailed": "the request to WhatsApp failed",
       "metaUnreachable": "Could not reach the Meta Graph API. Check that this server has outbound internet access to graph.facebook.com and try again.",
       "accountNotWritable": "This account cannot send messages at the moment",
-      "contactOptedOut": "This contact has opted out of messages"
+      "contactOptedOut": "This contact has opted out of messages",
+      "allRecipientsOptedOut": "All recipients have opted out of messages"
     },
     "engine": {
       "needsContact": "{step} needs a contact",

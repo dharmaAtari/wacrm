@@ -58,6 +58,14 @@ function cappedPostgrest(tables: Record<string, Row[]>) {
           );
           return builder;
         },
+        is(col: string, value: null) {
+          filters.push((row) => (row[col] ?? null) === value);
+          return builder;
+        },
+        not(col: string, _operator: 'is', value: null) {
+          filters.push((row) => (row[col] ?? null) !== value);
+          return builder;
+        },
         in(col: string, values: readonly unknown[]) {
           inValues += values.length;
           inChars += values.reduce<number>(
@@ -424,7 +432,11 @@ describe('countAudience', () => {
   it('counts "all" with a head request', async () => {
     const { db, requests } = cappedPostgrest({ contacts: contacts(2812) });
     expect(await countAudience(db, { type: 'all' })).toBe(2812);
-    expect(requests).toEqual([{ table: 'contacts', inValues: 0, head: true }]);
+    // The count, and the list of who has opted out: no contact row is loaded.
+    expect(requests).toEqual([
+      { table: 'contacts', inValues: 0, head: true },
+      { table: 'contacts', inValues: 0, head: false },
+    ]);
   });
 
   it('subtracts a large exclude list from "all"', async () => {
@@ -497,5 +509,57 @@ describe('countAudience', () => {
       }),
     ).toBeNull();
     expect(await countAudience(db, { type: 'csv' })).toBeNull();
+  });
+});
+
+describe('opted-out contacts', () => {
+  const all = mixedCountryContacts(3).map((c, i) =>
+    i === 0 || i === 1 ? { ...c, opted_out_at: '2027-01-01T00:00:00Z' } : c,
+  );
+  const tables = {
+    contacts: all,
+    contact_tags: [
+      ...tagRows(all, 'tag-all', 't'),
+      // One of the opted out is also excluded by tag: counted out once.
+      ...tagRows(all.slice(0, 1), 'tag-out', 'x'),
+    ],
+    contact_custom_values: all.map((c, i) => ({
+      id: uuid('v', i),
+      contact_id: c.id,
+      custom_field_id: 'f',
+      value: 'yes',
+    })),
+  };
+
+  it.each<[string, AudienceConfig, number]>([
+    ['all', { type: 'all' }, all.length - 2],
+    ['all, with an excluded tag', { type: 'all', excludeTagIds: ['tag-out'] }, all.length - 2],
+    ['a country', { type: 'all', countryCode: '91' }, 1],
+    ['tags', { type: 'tags', tagIds: ['tag-all'] }, all.length - 2],
+    [
+      'a custom field',
+      { type: 'custom_field', customField: { fieldId: 'f', operator: 'is', value: 'yes' } },
+      all.length - 2,
+    ],
+  ])('are left out of the count and the send for %s', async (_name, audience, size) => {
+    const { db } = cappedPostgrest(tables);
+
+    const resolved = await resolveAudienceContacts(db, audience, noCsv);
+
+    expect(resolved).toHaveLength(size);
+    expect(resolved.map((c) => c.id)).not.toContain(all[1].id);
+    expect(await countAudience(db, audience)).toBe(size);
+  });
+
+  it('are left out of a CSV send, even one added by this upload', async () => {
+    const { db } = cappedPostgrest({});
+
+    const resolved = await resolveAudienceContacts(
+      db,
+      { type: 'csv', csvContacts: [{ phone: '+1' }] },
+      async () => all as unknown as Contact[],
+    );
+
+    expect(resolved).toHaveLength(all.length - 2);
   });
 });

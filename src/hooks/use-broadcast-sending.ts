@@ -72,8 +72,8 @@ export interface BroadcastSendOutcome {
   broadcastId: string;
   interruption: BroadcastSendInterruption | null;
   /**
-   * Why the send stopped part way (the plan's refusal, or a batch with an
-   * unknown result); the rest stay pending.
+   * Why the send stopped part way (the plan's or the account's refusal, or a
+   * batch with an unknown result); the rest stay pending.
    */
   refusalMessage: string | null;
 }
@@ -144,7 +144,7 @@ class BatchRefused extends Error {}
 
 interface BroadcastApiResult {
   phone: string;
-  status: 'sent' | 'failed';
+  status: 'sent' | 'failed' | 'not_sent';
   whatsapp_message_id?: string;
   error?: string;
 }
@@ -316,7 +316,10 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
     const excluded = excludeTagIds?.length
       ? await fetchTaggedContactIds(supabase, excludeTagIds)
       : new Set<string>();
-    const known = [...byKey.values()].filter((c) => !excluded.has(c.id));
+    // Opted-out contacts are left out of the send too.
+    const known = [...byKey.values()].filter(
+      (c) => !excluded.has(c.id) && !c.opted_out_at,
+    );
     await checkQuota(known.length + missing.length);
 
     const INSERT_CHUNK = 200;
@@ -624,6 +627,14 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
               continue;
             }
 
+            // The server did not try this one: it stays pending, and no
+            // further batch is sent.
+            if (result.status === 'not_sent') {
+              refusalMessage = result.error ?? t('unknownError');
+              recorded.add(recipient.id);
+              continue;
+            }
+
             if (result.status === 'sent') {
               await supabase
                 .from('broadcast_recipients')
@@ -646,6 +657,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             }
             recorded.add(recipient.id);
           }
+          if (refusalMessage) break;
         } catch (err) {
           if (err instanceof DeliveryLeaseInterrupted) {
             interruption = err.interruption;

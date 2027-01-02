@@ -953,6 +953,7 @@
     },
     "detail": {
       "deliveryUnknown": "전달 여부 알 수 없음: WhatsApp이 메시지를 확인해 주지 않았습니다. 전달되었을 수 있습니다.",
+      "contactOptedOut": "메시지 수신을 거부함",
       "backToBroadcasts": "브로드캐스트로 돌아가기",
       "notFound": "브로드캐스트를 찾을 수 없습니다",
       "template": "템플릿: {name}",
@@ -2728,7 +2729,8 @@
       "requestFailed": "WhatsApp 요청에 실패했습니다",
       "metaUnreachable": "Meta Graph API에 연결할 수 없습니다. 이 서버에서 graph.facebook.com으로 인터넷 접속이 가능한지 확인한 후 다시 시도하세요.",
       "accountNotWritable": "현재 이 계정은 메시지를 보낼 수 없습니다",
-      "contactOptedOut": "이 연락처는 메시지 수신을 거부했습니다"
+      "contactOptedOut": "이 연락처는 메시지 수신을 거부했습니다",
+      "allRecipientsOptedOut": "모든 수신자가 메시지 수신을 거부했습니다"
     },
     "engine": {
       "needsContact": "{step}에는 연락처가 필요합니다",

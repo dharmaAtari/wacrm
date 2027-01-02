@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MetaUnknownDeliveryError, UserFacingError } from '@/lib/errors'
 
-import { SendRefusedError, withSendPermit, type SendContext } from './gate'
+import {
+  SendRefusedError,
+  withSendPermit,
+  type SendContext,
+  type Sender,
+} from './gate'
 
 const h = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -291,7 +296,7 @@ describe('withSendPermit', () => {
     ['media', 'session', 'sendMediaMessage', 'acc-2'],
     ['media', 'session', 'sendMediaMessage', undefined],
   ] as const)(
-    'sender.%s refuses the account %s permit without calling Meta (%s, %s)',
+    'sender.%s on a %s permit (%s) refuses account %s without calling Meta',
     async (method, kind, metaName, accountId) => {
       await expect(
         withSendPermit(ctx({ kind }), (sender) =>
@@ -344,5 +349,199 @@ describe('withSendPermit', () => {
     await withSendPermit(ctx(), (sender) => sender.template(templateArgs))
 
     expect(releases()).toEqual([])
+  })
+  const textArgs = { to: '919800000001' } as never
+
+  /** A promise and the function that settles it. */
+  const held = () => {
+    let open!: () => void
+    const wait = new Promise<void>((resolve) => (open = resolve))
+    return { wait, open }
+  }
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it.each([
+    ['returned', false],
+    ['thrown', true],
+  ])('refuses every method once the work has %s', async (_name, fail) => {
+    for (const [method, kind, metaName] of METHODS) {
+      let kept!: Sender
+
+      await withSendPermit(ctx({ kind }), async (sender) => {
+        kept = sender
+        if (fail) throw new Error('failed')
+      }).catch(() => {})
+
+      await expect(
+        kept[method]({ accountId: 'acc-1', to: '919800000001' } as never),
+      ).rejects.toThrow('closed')
+      expect(h.meta[metaName]).not.toHaveBeenCalled()
+    }
+  })
+
+  it('stops a template still being prepared when the work ends, and gives the unit back', async () => {
+    const preparing = held()
+    const request = vi.fn()
+    h.meta.sendTemplateMessage.mockImplementation(async ({ onRequest }) => {
+      await preparing.wait
+      onRequest()
+      request()
+      return { messageId: 'wamid.1' }
+    })
+    const settled = vi.fn()
+
+    // Not awaited, and its promise is dropped.
+    const run = withSendPermit(ctx(), async (sender) => {
+      void sender.template(templateArgs)
+    }).then(settled)
+    await tick()
+
+    expect(settled).not.toHaveBeenCalled()
+    expect(releases()).toEqual([])
+    preparing.open()
+    await run
+
+    expect(request).not.toHaveBeenCalled()
+    expect(releases()).toHaveLength(1)
+  })
+
+  it('waits for a template already handed to Meta, and keeps the unit', async () => {
+    const answering = held()
+    h.meta.sendTemplateMessage.mockImplementation(async ({ onRequest }) => {
+      onRequest()
+      await answering.wait
+      throw new Error('Meta said no')
+    })
+    const settled = vi.fn()
+
+    const run = withSendPermit(ctx(), async (sender) => {
+      void sender.template(templateArgs)
+      throw new Error('work failed')
+    }).catch(settled)
+    await tick()
+
+    expect(settled).not.toHaveBeenCalled()
+    answering.open()
+    await run
+
+    expect(settled).toHaveBeenCalledWith(new Error('work failed'))
+    expect(releases()).toEqual([])
+  })
+
+  it.each(METHODS)('sender.%s sends once only under a %s permit', async (method, kind, metaName) => {
+    const args = { accountId: 'acc-1', to: '919800000001' } as never
+
+    await withSendPermit(ctx({ kind }), async (sender) => {
+      await sender[method](args)
+      await expect(sender[method](args)).rejects.toThrow('already')
+    })
+
+    expect(h.meta[metaName]).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets one of two concurrent sends through', async () => {
+    const outcomes = await withSendPermit(ctx({ kind: 'session' }), (sender) =>
+      Promise.allSettled([sender.text(textArgs), sender.text(textArgs)]),
+    )
+
+    expect(outcomes.map((o) => o.status)).toEqual(['fulfilled', 'rejected'])
+    expect(h.meta.sendTextMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses another send after an unknown delivery', async () => {
+    h.meta.sendTextMessage.mockRejectedValueOnce(new MetaUnknownDeliveryError('unknown'))
+
+    await withSendPermit(ctx({ kind: 'session' }), async (sender) => {
+      await expect(sender.text(textArgs)).rejects.toThrow('unknown')
+      await expect(sender.text(textArgs)).rejects.toThrow('already')
+    })
+
+    expect(h.meta.sendTextMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds to what was authorised when the caller changes the context', async () => {
+    const context = ctx()
+    h.rpc.mockImplementation(async (name: string) => {
+      if (name !== 'authorize_send') return { data: null, error: null }
+      Object.assign(context, { accountId: 'acc-2', phone: '919800000002' })
+      return { data: { result: 'ok', status: 'active', period: PERIOD }, error: null }
+    })
+
+    await withSendPermit(context, async (sender) => {
+      Object.assign(context, { accountId: 'acc-3', phone: '919800000003', kind: 'session' })
+      for (const [accountId, to] of [
+        ['acc-2', '919800000001'],
+        ['acc-1', '919800000002'],
+        ['acc-3', '919800000003'],
+      ]) {
+        await expect(sender.template({ accountId, to } as never)).rejects.toThrow('authorised')
+      }
+      await expect(sender.text(textArgs)).rejects.toThrow('does not fit')
+    })
+
+    expect(h.meta.sendTemplateMessage).not.toHaveBeenCalled()
+    expect(releases()).toEqual([
+      ['release_quota', { p_account_id: 'acc-1', p_period_start: PERIOD, p_n: 1 }],
+    ])
+  })
+
+  it('words a plan refusal for the account it asked about', async () => {
+    const context = ctx()
+    h.rpc.mockImplementation(async () => {
+      context.accountId = 'acc-2'
+      return { data: { result: 'plan_limit_broadcast_recipients' }, error: null }
+    })
+
+    await expect(withSendPermit(context, vi.fn())).rejects.toThrow('plan')
+
+    expect(h.loadPlanLimit).toHaveBeenCalledWith(
+      expect.anything(),
+      'acc-1',
+      'plan_limit_broadcast_recipients',
+    )
+  })
+
+  it.each(['+919800000001', '91 98000 00001', '91-9800000001', 'IN.x'])(
+    'refuses to send to %j, which is neither digits nor a user id',
+    async (phone) => {
+      await expect(
+        withSendPermit(ctx({ kind: 'session', phone }), (sender) =>
+          sender.text({ to: phone } as never),
+        ),
+      ).rejects.toThrow('address')
+
+      expect(h.meta.sendTextMessage).not.toHaveBeenCalled()
+    },
+  )
+
+  const withRow = (category: string | null) =>
+    ({ ...(templateArgs as object), template: { category } }) as never
+
+  it.each([
+    ['Marketing', 'Utility'],
+    [null, 'Utility'],
+    ['Utility', 'Marketing'],
+    ['Utility', null],
+    [null, null],
+  ])('refuses a template row of category %s under %s', async (row, authorised) => {
+    await expect(
+      withSendPermit(ctx({ templateCategory: authorised }), (sender) =>
+        sender.template(withRow(row)),
+      ),
+    ).rejects.toThrow('category')
+
+    expect(h.meta.sendTemplateMessage).not.toHaveBeenCalled()
+    expect(releases()).toHaveLength(1)
+  })
+
+  it.each([
+    ['Utility', 'Utility'],
+    [null, 'Marketing'],
+  ])('sends a template row of category %s under %s', async (row, authorised) => {
+    await withSendPermit(ctx({ templateCategory: authorised }), (sender) =>
+      sender.template(withRow(row)),
+    )
+
+    expect(h.meta.sendTemplateMessage).toHaveBeenCalledTimes(1)
   })
 })

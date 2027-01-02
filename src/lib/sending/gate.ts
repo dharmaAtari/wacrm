@@ -114,56 +114,94 @@ function isAuthorisedAddress(phone: string | null, to: unknown): boolean {
   if (!authorised || typeof to !== 'string') return false
   const address = to.trim()
   if (isBusinessScopedUserId(authorised)) return address === authorised
+  if (!/^\d+$/.test(authorised)) return false
   return phoneVariants(authorised).includes(address)
 }
 
 /**
  * Ask the gate, then run `work` with the only sender that permit allows. One
  * permit is one message: a retry with another form of the number stays inside
- * `work`. The sender refuses any other address or account. A charged unit is
- * given back once when `work` ends, by returning or throwing, with no template
- * request handed to Meta and no unknown delivery.
+ * `work`. The sender refuses any other address, and `template` and `media` any
+ * other account; the other methods take no account, so the `phoneNumberId` and
+ * token they send with are the caller's duty. It sends one message: one attempt
+ * at a time, and none after a success or an unknown delivery. It closes when
+ * `work` ends, after which nothing more is sent and a charged unit is given
+ * back if no template request was handed to Meta and no delivery is unknown.
  */
 export async function withSendPermit<T>(
   ctx: SendContext,
   work: (sender: Sender) => Promise<T>,
 ): Promise<T> {
+  // A copy: what the gate was asked is what is sent, refused and released,
+  // whatever the caller does to its object afterwards.
+  const asked = Object.freeze({ ...ctx })
   const db = supabaseAdmin()
   const { data, error } = await db.rpc('authorize_send', {
-    p_account_id: ctx.accountId,
-    p_contact_id: ctx.contactId,
-    p_phone: ctx.phone,
-    p_kind: ctx.kind,
-    p_category: ctx.templateCategory,
-    p_source: ctx.source,
-    p_prepaid: ctx.prepaid ?? false,
+    p_account_id: asked.accountId,
+    p_contact_id: asked.contactId,
+    p_phone: asked.phone,
+    p_kind: asked.kind,
+    p_category: asked.templateCategory,
+    p_source: asked.source,
+    p_prepaid: asked.prepaid ?? false,
   })
   if (error) throw new Error(`authorize_send failed: ${error.code}`)
   const permit = (data ?? {}) as Permit
-  if (permit.result !== 'ok') throw await refusal(ctx.accountId, permit)
+  if (permit.result !== 'ok') throw await refusal(asked.accountId, permit)
 
+  let closed = false
+  /** A send is in flight. */
+  let busy = false
+  /** The message left, or may have. */
+  let spent = false
   let handedToMeta = false
   let deliveryUnknown = false
+  /** Settles with the latest send; one runs at a time. */
+  let settled: Promise<void> = Promise.resolve()
+
+  function refuseIfClosed() {
+    if (closed) throw new Error('the send permit is closed')
+  }
 
   function guarded<A extends { to: string; accountId?: string }>(
     kind: SendContext['kind'],
     send: (args: A) => Promise<MetaSendResult>,
     takesAccountId = false,
   ) {
-    return async (args: A) => {
-      if (ctx.kind !== kind) throw new Error(`a ${kind} send does not fit a ${ctx.kind} permit`)
-      if (!isAuthorisedAddress(ctx.phone, args.to)) {
+    const check = (args: A) => {
+      refuseIfClosed()
+      if (asked.kind !== kind) throw new Error(`a ${kind} send does not fit a ${asked.kind} permit`)
+      if (spent) throw new Error('the send permit was already used')
+      if (busy) throw new Error('the send permit already has a send in flight')
+      if (!isAuthorisedAddress(asked.phone, args.to)) {
         throw new Error('the send address is not the authorised one')
       }
-      if (takesAccountId && args.accountId !== ctx.accountId) {
+      if (takesAccountId && args.accountId !== asked.accountId) {
         throw new Error('the send account is not the authorised one')
       }
+    }
+    return (args: A): Promise<MetaSendResult> => {
+      let sent: Promise<MetaSendResult>
       try {
-        return await send(args)
+        check(args)
+        busy = true
+        sent = (async () => send(args))()
+        settled = sent.then(
+          () => {
+            busy = false
+            spent = true
+          },
+          (err: unknown) => {
+            busy = false
+            if (err instanceof MetaUnknownDeliveryError) spent = deliveryUnknown = true
+          },
+        )
       } catch (err) {
-        if (err instanceof MetaUnknownDeliveryError) deliveryUnknown = true
-        throw err
+        sent = Promise.reject(err)
+        // A caller that dropped the promise must not crash the process.
+        sent.catch(() => {})
       }
+      return sent
     }
   }
 
@@ -175,32 +213,35 @@ export async function withSendPermit<T>(
     reaction: guarded('reaction', sendReactionMessage),
     template: guarded(
       'template',
-      (args: Parameters<typeof sendTemplateMessage>[0]) =>
-        sendTemplateMessage({
+      (args: Parameters<typeof sendTemplateMessage>[0]) => {
+        // The category decides the charge and the opt-out wording of the gate.
+        if (args.template && (args.template.category ?? 'Marketing') !== asked.templateCategory) {
+          throw new Error('the template category is not the authorised one')
+        }
+        return sendTemplateMessage({
           ...args,
           onRequest: () => {
+            // Throwing here stops the request.
+            refuseIfClosed()
             args.onRequest?.()
             handedToMeta = true
           },
-        }),
+        })
+      },
       true,
     ),
   }
 
-  const giveBackUnused = async () => {
-    if (permit.period && !handedToMeta && !deliveryUnknown) {
-      await releaseBroadcastQuota(db, ctx.accountId, permit.period, 1)
-    }
-  }
-
-  let result: T
   try {
-    result = await work(sender)
+    return await work(sender)
   } catch (err) {
     if (err instanceof MetaUnknownDeliveryError) deliveryUnknown = true
-    await giveBackUnused()
     throw err
+  } finally {
+    closed = true
+    await settled
+    if (permit.period && !handedToMeta && !deliveryUnknown) {
+      await releaseBroadcastQuota(db, asked.accountId, permit.period, 1)
+    }
   }
-  await giveBackUnused()
-  return result
 }

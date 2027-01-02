@@ -41,6 +41,8 @@ export async function setOptOut(
   source: 'keyword' | 'manual' | 'api',
   proven: ProvenIdentity,
 ): Promise<boolean> {
+  // Only the contact, by writing START, opts back in (decision 0007).
+  if (!optedOut && source !== 'keyword') throw new Error('only a keyword may opt a contact back in')
   const { data, error } = await supabaseAdmin().rpc('set_contact_opt_out', {
     p_account_id: accountId,
     p_contact_id: contactId,
@@ -67,6 +69,7 @@ export async function isContactOptedOut(accountId: string, contactId: string): P
       .eq('id', contactId)
       .eq('account_id', accountId)
       .maybeSingle()
+    if (error) console.error('[opt-out] read failed:', error.code)
     if (error || !data) return true
     return data.opted_out_at !== null
   } catch (err) {

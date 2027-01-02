@@ -79,6 +79,14 @@ describe('setOptOut', () => {
       'set_contact_opt_out',
     )
   })
+
+  it.each(['manual', 'api'] as const)('refuses to opt back in by %s', async (source) => {
+    await expect(
+      setOptOut('acc-1', 'contact-1', false, source, { phone: '919800000001' }),
+    ).rejects.toThrow('keyword')
+
+    expect(h.rpc).not.toHaveBeenCalled()
+  })
 })
 
 describe('isContactOptedOut', () => {
@@ -108,5 +116,14 @@ describe('isContactOptedOut', () => {
     h.read.mockRejectedValue(new Error('network'))
 
     await expect(isContactOptedOut('acc-1', 'contact-1')).resolves.toBe(true)
+  })
+  it('logs the code of a database error and nothing else', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.read.mockResolvedValue({ data: null, error: { code: '57014', message: 'row detail' } })
+
+    await isContactOptedOut('acc-1', 'contact-1')
+
+    expect(log.mock.calls).toEqual([['[opt-out] read failed:', '57014']])
+    log.mockRestore()
   })
 })

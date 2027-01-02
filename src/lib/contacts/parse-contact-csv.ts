@@ -3,12 +3,14 @@
  * tag-column handling stays aligned with phone/name/email/company.
  */
 
+import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+
 export interface ParsedContactRow {
   phone: string;
   name?: string;
   email?: string;
   company?: string;
-  /** Tag names from the optional `tags` column (comma/semicolon separated). */
+  /** Tag names from the optional `tags` column (comma, semicolon or line separated). */
   tagNames: string[];
 }
 
@@ -19,7 +21,7 @@ export function parseTagCell(value: string | undefined): string[] {
   const seen = new Set<string>();
   const names: string[] = [];
 
-  for (const part of value.split(/[,;]/)) {
+  for (const part of value.split(/[,;\r\n]/)) {
     const name = part.trim();
     if (!name) continue;
     const key = name.toLowerCase();
@@ -61,9 +63,7 @@ export function parseContactCsv(text: string): ParseContactCsvResult {
     };
   }
 
-  const headers = records[0].map((h) =>
-    h.toLowerCase().replace(/["']/g, '')
-  );
+  const headers = headerNames(records[0]);
 
   const phoneIdx = headers.indexOf('phone');
   if (phoneIdx === -1) {
@@ -91,13 +91,17 @@ export function parseContactCsv(text: string): ParseContactCsvResult {
     // row count silently short of what's actually in the file.
     // Quotes and apostrophes are never part of a number (Excel users type a
     // leading ' to keep it as text). Every other column keeps them.
-    const phone = values[phoneIdx]?.replace(/["']/g, '').trim() ?? '';
+    // A line break inside the cell would be ignored by the phone check and
+    // glue the two parts into a different number, so mark it unusable.
+    const phone = phoneCell(values[phoneIdx]).replace(/\s*[\r\n]\s*/g, ' / ');
+    const textCell = (idx: number) =>
+      values[idx]?.replace(/\s+/g, ' ') || undefined;
 
     rows.push({
       phone,
-      name: nameIdx >= 0 ? values[nameIdx] || undefined : undefined,
-      email: emailIdx >= 0 ? values[emailIdx] || undefined : undefined,
-      company: companyIdx >= 0 ? values[companyIdx] || undefined : undefined,
+      name: textCell(nameIdx),
+      email: textCell(emailIdx),
+      company: textCell(companyIdx),
       tagNames: tagsIdx >= 0 ? parseTagCell(values[tagsIdx]) : [],
     });
   }
@@ -108,6 +112,14 @@ export function parseContactCsv(text: string): ParseContactCsvResult {
     hasTagsColumn: tagsIdx >= 0,
     hasCompanyColumn: companyIdx >= 0,
   };
+}
+
+function headerNames(record: string[]): string[] {
+  return record.map((h) => h.toLowerCase().replace(/["']/g, ''));
+}
+
+function phoneCell(value: string | undefined): string {
+  return value?.replace(/["']/g, '').trim() ?? '';
 }
 
 /**
@@ -142,7 +154,10 @@ function parseCsvRecords(text: string, delimiter: string): string[][] {
     const char = text[i];
     if (char === '"' && !current.trim()) {
       const quoted = readQuotedField(text, i, delimiter);
-      if (quoted) {
+      const phoneIdx = records.length
+        ? headerNames(records[0]).indexOf('phone')
+        : -1;
+      if (quoted && !holdsAnotherRecord(text, i, quoted.end, delimiter, phoneIdx)) {
         current = quoted.value;
         i = quoted.end - 1;
         continue;
@@ -165,10 +180,35 @@ function parseCsvRecords(text: string, delimiter: string): string[][] {
 }
 
 /**
+ * True when a later line of the quoted field from `start` to `end` has a
+ * phone number in the phone column. Two stray quotes look exactly like one
+ * multi-line value, and reading them that way would drop the rows between.
+ */
+function holdsAnotherRecord(
+  text: string,
+  start: number,
+  end: number,
+  delimiter: string,
+  phoneIdx: number
+): boolean {
+  if (phoneIdx === -1) return false;
+  const lineEnd = text.indexOf('\n', end);
+  const span = text.slice(start, lineEnd === -1 ? text.length : lineEnd);
+  return span
+    .split('\n')
+    .slice(1)
+    .some((line) => {
+      const cells = parseCsvRecords(line, delimiter)[0];
+      return parseInternationalPhone(phoneCell(cells?.[phoneIdx])) !== null;
+    });
+}
+
+/**
  * Read the quoted field opening at `start`. `end` is the index of the
- * delimiter or line break after it. Returns null when the closing quote is
- * missing or is followed by other text, so the caller keeps the opening quote
- * as text: one stray quote must not swallow the rows after it.
+ * delimiter or line break after it. Text after the closing quote on the same
+ * line stays in the field, quotes included. Returns null when the closing
+ * quote is missing, or when text follows a value that spans lines, so the
+ * caller keeps the opening quote as text.
  */
 function readQuotedField(
   text: string,
@@ -184,10 +224,13 @@ function readQuotedField(
       i++;
     } else {
       let end = i + 1;
-      while (end < text.length && text[end] !== delimiter && text[end] !== '\n' && !text[end].trim()) {
+      while (end < text.length && text[end] !== delimiter && text[end] !== '\n') {
         end++;
       }
-      if (end < text.length && text[end] !== delimiter && text[end] !== '\n') return null;
+      if (text.slice(i + 1, end).trim()) {
+        if (value.includes('\n')) return null;
+        return { value: text.slice(start, end), end };
+      }
       return { value: value.replace(/\r\n/g, '\n'), end };
     }
   }

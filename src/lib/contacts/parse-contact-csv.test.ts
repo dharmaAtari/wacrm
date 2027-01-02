@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { dedupeByPhone } from './dedupe';
 import { parseContactCsv, parseTagCell } from './parse-contact-csv';
 
 describe('parseTagCell', () => {
@@ -128,7 +129,7 @@ describe('parseContactCsv quoting', () => {
     const csv = 'phone,company,name\r\n+1,"Acme\r\n12 High Street, Leeds",Ana\r\n+2,Beta,Bo';
     const { rows } = parseContactCsv(csv);
     expect(rows).toHaveLength(2);
-    expect(rows[0].company).toBe('Acme\n12 High Street, Leeds');
+    expect(rows[0].company).toBe('Acme 12 High Street, Leeds');
     expect(names(csv)).toEqual(['Ana', 'Bo']);
   });
 
@@ -151,11 +152,68 @@ describe('parseContactCsv quoting', () => {
   it('reads quoted line breaks with semicolons and spaces around quotes', () => {
     const { rows } = parseContactCsv('phone;name;tags\n+1; "Ana\nMaria" ;"VIP; Lead"');
     expect(rows).toEqual([
-      { phone: '+1', name: 'Ana\nMaria', email: undefined, company: undefined, tagNames: ['VIP', 'Lead'] },
+      { phone: '+1', name: 'Ana Maria', email: undefined, company: undefined, tagNames: ['VIP', 'Lead'] },
     ]);
   });
 
   it('skips blank lines and keeps quoted headers', () => {
     expect(names('"phone","name"\n\n+1,Ana\n   \n+2,Bo')).toEqual(['Ana', 'Bo']);
+  });
+});
+
+describe('parseContactCsv rows are never bent into other contacts', () => {
+  const A = '+14155550101';
+  const B = '+14155550102';
+  const C = '+14155550103';
+
+  it('counts a phone cell with a line break as an invalid phone', () => {
+    const { rows } = parseContactCsv('phone,name\n"+14155551212\n204",Ana\n"+14155551213\r\n204",Bo');
+    expect(rows).toHaveLength(2);
+    expect(dedupeByPhone(rows)).toEqual({ unique: [], duplicates: 0, invalid: 2 });
+  });
+
+  it('keeps every row when two stray quotes would join them', () => {
+    const { rows } = parseContactCsv(`phone,name\n${A},"Ana\n${B},Bo"\n${C},Cy`);
+    expect(rows.map((r) => [r.phone, r.name])).toEqual([
+      [A, '"Ana'],
+      [B, 'Bo"'],
+      [C, 'Cy'],
+    ]);
+  });
+
+  it('finds the other record when the phone column is not first', () => {
+    const { rows } = parseContactCsv(
+      `name;phone;company\nAna;${A};"Acme\nBo;${B};Beta"\nCy;${C};Gamma`
+    );
+    expect(rows.map((r) => r.phone)).toEqual([A, B, C]);
+  });
+
+  it('still reads a multi-line value whose lines are not records', () => {
+    const { rows } = parseContactCsv(`phone,company\n${A},"Acme\n12 High Street, Leeds"\n${B},Beta`);
+    expect(rows.map((r) => r.company)).toEqual(['Acme 12 High Street, Leeds', 'Beta']);
+  });
+
+  it('collapses line breaks, tabs and runs of spaces in name, email and company', () => {
+    const [row] = parseContactCsv(
+      `phone,name,email,company\n${A},"Ana\r\n  Maria","ana@\texample.com","Acme \n\n  Ltd"`
+    ).rows;
+    expect(row).toMatchObject({
+      name: 'Ana Maria',
+      email: 'ana@ example.com',
+      company: 'Acme Ltd',
+    });
+  });
+
+  it('keeps text after a closing quote in the same field', () => {
+    const { rows } = parseContactCsv(`phone,name,company\n${A},"Bo, Jr" Smith,Acme\n${B},Cy,Beta`);
+    expect(rows.map((r) => [r.name, r.company])).toEqual([
+      ['"Bo, Jr" Smith', 'Acme'],
+      ['Cy', 'Beta'],
+    ]);
+  });
+
+  it('splits tags on line breaks', () => {
+    const [row] = parseContactCsv(`phone,tags\n${A},"VIP\r\nLead\nNew, VIP"`).rows;
+    expect(row.tagNames).toEqual(['VIP', 'Lead', 'New']);
   });
 });

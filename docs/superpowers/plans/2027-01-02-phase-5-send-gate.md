@@ -150,6 +150,16 @@
 
 **Done when:** tests, typecheck and lint pass; screen check noted as done or not done.
 
+### Task 9: The template category cannot be edited to dodge the quota (build before Task 8)
+
+**Files:** a new migration after 087, a check in `supabase/ci/`, the template routes and sync code under `src/app/api/whatsapp/templates/` and `src/lib/whatsapp/`, the gate callers.
+
+**Rules:** signed-in browser roles cannot insert or change `message_templates.category`, `status` or `meta_template_id`; the server routes write them with the service role, filtered by the checked account, after the same role check as today. A category change reported by Meta's webhook is stored. The category counts only when the template row's language equals the language sent; otherwise the gate treats it as Marketing.
+
+**Test cases:** 1 a signed-in admin updating `category` directly is refused (CI SQL). 2 direct insert with a category is refused. 3 sync and submit still save the three fields, for the caller's account only. 4 webhook category change is stored. 5 send in `en_GB` with only an `en` row marked Utility is charged.
+
+**Done when:** tests, typecheck and lint pass; security review SAFE.
+
 ### Task 8: Documents
 
 **Files:** `docs/SAAS_ARCHITECTURE.md` (sections 4.1, 5.3, 6.3, 6.4, 7.6, 10, 18 match record 0007), `docs/reviews/README.md` (M3 fixed; M10 moved to "Later (no phase yet)" because which automatic sender wins is a product choice for the owner; frontend M13 fixed; the suspension follow-up fixed), `docs/phase.md` (tick what is built; say the exit check has not been run against a live account).

@@ -52,4 +52,9 @@ and let some senders skip the opt-out check.
 - If a START arrives without the user id that is listed, that id stays refused.
 - Two real numbers that differ only by a trunk 0 share an opt-out.
 - An automation run that is queued again is charged again.
+- STOP is saved before Meta is answered, so a long database outage makes Meta retry the delivery.
+- A redelivered STOP that arrives after a START opts the contact out again.
+- A button payload START under another label does not opt the contact back in.
+- A running automation that parks after STOP could send if the person later sends START.
+- Flows and automations keyed on STOP or START words no longer start from them.
 - `docs/SAAS_ARCHITECTURE.md` sections 4.1, 5.3, 6.3, 6.4, 7.6, 10 and 18 are corrected in this phase.

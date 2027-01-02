@@ -38,7 +38,7 @@ import {
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { errorForLog } from '@/lib/errors'
-import { loadAccountState } from '@/lib/account-state/load'
+import { loadAccountState, type AccountState } from '@/lib/account-state/load'
 import { classifyOptKeyword, setOptOut, type ProvenIdentity } from '@/lib/sending/opt-out'
 import { sendStopConfirmation } from '@/lib/sending/confirmation'
 
@@ -263,6 +263,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
+  // A STOP is saved before Meta is answered. If it cannot be, Meta is told to
+  // deliver again, and nothing of this delivery is processed.
+  const stops = await recordStops(body, signer)
+  if (!stops.saved) {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+
   // Process AFTER the response so we ack Meta within their ~20s timeout
   // (a slow ack triggers Meta retries + duplicate inserts), while still
   // guaranteeing the work runs to completion.
@@ -279,13 +286,32 @@ export async function POST(request: Request) {
   // maxDuration).
   after(async () => {
     try {
-      await processWebhook(body, signer)
+      await processWebhook(body, signer, stops)
     } catch (error) {
       console.error('Error processing webhook:', errorForLog(error))
     }
   })
 
   return NextResponse.json({ status: 'received' }, { status: 200 })
+}
+
+/** The `whatsapp_config` row a delivery matched, with its account's state. */
+interface InboundChannel {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  config: any
+  account: AccountState
+}
+type ChannelConfig = InboundChannel['config']
+
+/** What was done about a delivery's STOPs before Meta was answered. */
+interface SavedStops {
+  /** False: one could not be recorded, so Meta must deliver again. */
+  saved: boolean
+  /** The numbers looked up on the way, not to be looked up twice. */
+  channels: Map<WhatsAppWebhookEntry['changes'][number]['value'], InboundChannel | null>
+  /** Per recorded STOP message: whether the opt-out state changed. */
+  changed: Map<WhatsAppMessage, boolean>
+  senders: (ProvenIdentity & { accountId: string; timestamp: number })[]
 }
 
 async function resolveAccountForPhoneNumber(
@@ -323,7 +349,8 @@ function metaTimestampToIso(timestamp: string): string | null {
 
 async function processWebhook(
   body: { entry?: WhatsAppWebhookEntry[] },
-  signer: WebhookSigner
+  signer: WebhookSigner,
+  stops: SavedStops
 ) {
   if (!body.entry) return
 
@@ -332,7 +359,7 @@ async function processWebhook(
   for (const entry of body.entry) {
     await isolated('entry', async () => {
       for (const change of entry.changes) {
-        await isolated('change', () => processChange(entry.id, change, signer))
+        await isolated('change', () => processChange(entry.id, change, signer, stops))
       }
     })
   }
@@ -350,7 +377,8 @@ async function isolated(item: string, work: () => Promise<unknown>) {
 async function processChange(
   wabaId: string,
   change: WhatsAppWebhookEntry['changes'][number],
-  signer: WebhookSigner
+  signer: WebhookSigner,
+  stops: SavedStops
 ) {
   // Template-lifecycle events (status / quality / components
   // updates from Meta) come in on a different change.field and
@@ -388,49 +416,12 @@ async function processChange(
 
   const phoneNumberId = value.metadata.phone_number_id
 
-  // Find user's config by phone_number_id. `.single()` returns
-  // PGRST116 for both 0 rows AND ≥2 rows — distinguish them so
-  // operators see the real cause in logs. ≥2 rows shouldn't happen
-  // post-migration 013 (UNIQUE constraint), but a row created
-  // before the constraint, or a race, would still surface here.
-  const { data: configRows, error: configError } = await supabaseAdmin()
-    .from('whatsapp_config')
-    .select('*')
-    .eq('phone_number_id', phoneNumberId)
-
-  if (configError) {
-    console.error(
-      'Error fetching whatsapp_config for phone_number_id:',
-      phoneNumberId,
-      configError?.code
-    )
-    return
-  }
-
-  if (!configRows || configRows.length === 0) {
-    console.error('No config found for phone_number_id:', phoneNumberId)
-    return
-  }
-
-  if (configRows.length > 1) {
-    console.error(
-      `Multiple configs (${configRows.length}) found for phone_number_id:`,
-      phoneNumberId,
-      '— inbound message dropped. Resolve duplicates so each number maps to a single account.',
-      'Account owners:',
-      configRows.map((r: { account_id: string; user_id: string }) => `${r.account_id} (admin ${r.user_id})`)
-    )
-    return
-  }
-
-  const config = configRows[0]
-  if (!(await isSignedByAccountApp(supabaseAdmin(), config, signer))) return
-
-  // A cancelled account stores nothing. Any other account that may
-  // not write, or whose status cannot be loaded, keeps its incoming
-  // messages but nothing acts on them.
-  const account = await loadAccountState(supabaseAdmin(), config.account_id)
-  if (account.status === 'cancelled') return
+  // Looked up before the answer already, when the delivery holds a STOP.
+  const channel = stops.channels.has(value)
+    ? stops.channels.get(value)
+    : await resolveInboundChannel(phoneNumberId, signer)
+  if (!channel) return
+  const { config, account } = channel
 
   if (!config.registered_at) {
     await markRegisteredFromInbound(supabaseAdmin(), config.id)
@@ -440,13 +431,7 @@ async function processChange(
 
   const contacts = value.contacts
   for (const message of value.messages) {
-    // The sender's own entry, found by identity and never by position:
-    // another person's would put their ids and number on this contact.
-    const contact = contacts.find(
-      (c) =>
-        (!!message.from && c.wa_id === message.from) ||
-        (!!message.from_user_id && c.user_id === message.from_user_id),
-    )
+    const contact = senderContact(message, contacts)
 
     await isolated('message', () => processMessage(
       message,
@@ -464,9 +449,180 @@ async function processChange(
       // and losing attachments is the failure mode worth avoiding.
       config.mirror_inbound_media !== false,
       account.writable,
-      config.phone_number_id
+      config.phone_number_id,
+      stops
     ))
   }
+}
+
+/**
+ * The business number a delivery came to, and its account. Null when there is
+ * nothing to process; undefined when it could not be looked up.
+ */
+async function resolveInboundChannel(
+  phoneNumberId: string,
+  signer: WebhookSigner
+): Promise<InboundChannel | null | undefined> {
+  // Find user's config by phone_number_id. `.single()` returns
+  // PGRST116 for both 0 rows AND ≥2 rows — distinguish them so
+  // operators see the real cause in logs. ≥2 rows shouldn't happen
+  // post-migration 013 (UNIQUE constraint), but a row created
+  // before the constraint, or a race, would still surface here.
+  const { data: configRows, error: configError } = await supabaseAdmin()
+    .from('whatsapp_config')
+    .select('*')
+    .eq('phone_number_id', phoneNumberId)
+
+  if (configError) {
+    console.error(
+      'Error fetching whatsapp_config for phone_number_id:',
+      phoneNumberId,
+      configError?.code
+    )
+    return undefined
+  }
+
+  if (!configRows || configRows.length === 0) {
+    console.error('No config found for phone_number_id:', phoneNumberId)
+    return null
+  }
+
+  if (configRows.length > 1) {
+    console.error(
+      `Multiple configs (${configRows.length}) found for phone_number_id:`,
+      phoneNumberId,
+      '— inbound message dropped. Resolve duplicates so each number maps to a single account.',
+      'Account owners:',
+      configRows.map((r: { account_id: string; user_id: string }) => `${r.account_id} (admin ${r.user_id})`)
+    )
+    return null
+  }
+
+  const config = configRows[0]
+  if (!(await isSignedByAccountApp(supabaseAdmin(), config, signer))) return null
+
+  // A cancelled account stores nothing. Any other account that may
+  // not write, or whose status cannot be loaded, keeps its incoming
+  // messages but nothing acts on them.
+  const account = await loadAccountState(supabaseAdmin(), config.account_id)
+  if (account.status === 'cancelled') return null
+
+  return { config, account }
+}
+
+/**
+ * The sender's own entry, found by identity and never by position: another
+ * person's would put their ids and number on this contact.
+ */
+function senderContact(
+  message: WhatsAppMessage,
+  contacts: WaContactPayload[] | undefined
+): WaContactPayload | undefined {
+  return contacts?.find(
+    (c) =>
+      (!!message.from && c.wa_id === message.from) ||
+      (!!message.from_user_id && c.user_id === message.from_user_id),
+  )
+}
+
+/** Record every STOP of a delivery, before anything else is done with it. */
+async function recordStops(
+  body: { entry?: WhatsAppWebhookEntry[] },
+  signer: WebhookSigner
+): Promise<SavedStops> {
+  const stops: SavedStops = {
+    saved: true,
+    channels: new Map(),
+    changed: new Map(),
+    senders: [],
+  }
+  for (const entry of body?.entry ?? []) {
+    for (const change of entry?.changes ?? []) {
+      try {
+        if (isTemplateWebhookField(change.field)) continue
+        const value = change.value
+        const messages = (value?.messages ?? []).filter((m) => optKeywordOf(m) === 'stop')
+        if (messages.length === 0) continue
+
+        const channel = await resolveInboundChannel(value.metadata.phone_number_id, signer)
+        if (channel === undefined) {
+          stops.saved = false
+          continue
+        }
+        stops.channels.set(value, channel)
+        if (!channel) continue
+
+        for (const message of messages) {
+          const contact = senderContact(message, value.contacts)
+          const identity = resolveInboundIdentity(message, contact)
+          // No number and no user id: there is nobody to record.
+          if (!hasUsableIdentity(identity)) continue
+          const proven = provenIdentity(message, contact)
+          const changed = await saveStop(channel.config, identity, proven)
+          if (changed === undefined) {
+            stops.saved = false
+            continue
+          }
+          stops.changed.set(message, changed)
+          stops.senders.push({
+            accountId: channel.config.account_id,
+            timestamp: Number(message.timestamp),
+            ...proven,
+          })
+        }
+      } catch (error) {
+        console.error('[webhook] opt-out record failed:', errorForLog(error))
+        stops.saved = false
+      }
+    }
+  }
+  return stops
+}
+
+/** Tries after the first failure to record a STOP, and the pause before each. */
+const STOP_RETRIES = 2
+const STOP_RETRY_DELAY_MS = 250
+
+/**
+ * Opt the sender of a STOP out, and end what is waiting to message them.
+ * Returns whether the state changed; undefined when it could not be recorded.
+ */
+async function saveStop(
+  config: ChannelConfig,
+  identity: WaIdentity,
+  proven: ProvenIdentity
+): Promise<boolean | undefined> {
+  const accountId = config.account_id
+  let contactId: string | undefined
+  let changed: boolean | undefined
+  for (let attempt = 0; attempt <= STOP_RETRIES && changed === undefined; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, STOP_RETRY_DELAY_MS))
+    try {
+      contactId ??= (await findOrCreateContact(accountId, config.user_id, identity))?.contact.id
+      if (!contactId) throw new Error('the contact could not be resolved')
+      changed = await setOptOut(accountId, contactId, true, 'keyword', proven)
+    } catch (error) {
+      console.error('[webhook] opt-out record failed:', errorForLog(error))
+    }
+  }
+  // Even when the opt-out could not be recorded.
+  if (contactId) await endContactRuns(accountId, contactId)
+  return changed
+}
+
+/** Whether the delivery holds a STOP from this sender no older than `message`. */
+function stoppedSince(
+  stops: SavedStops,
+  accountId: string,
+  message: WhatsAppMessage
+): boolean {
+  return stops.senders.some(
+    (stop) =>
+      stop.accountId === accountId &&
+      stop.timestamp >= Number(message.timestamp) &&
+      ((!!message.from && stop.phone === message.from) ||
+        (!!message.from_user_id && stop.waUserId === message.from_user_id)),
+  )
 }
 
 async function handleStatusUpdate(
@@ -651,10 +807,12 @@ async function processMessage(
   // See parseMessageContent for what it turns off.
   mirrorMedia: boolean,
   // False: store only. No automation, flow, AI reply or customer webhook.
-  // STOP and START are still recorded.
+  // START is still recorded, as STOP was before the answer to Meta.
   mayAct: boolean,
   // The business number the message came to; a STOP is confirmed from it.
-  phoneNumberId: string
+  phoneNumberId: string,
+  // The delivery's STOPs, recorded already.
+  stops: SavedStops
 ) {
   // Phone number OR business-scoped user ID — Meta sends only the
   // latter for a sender who has adopted a WhatsApp username.
@@ -884,19 +1042,25 @@ async function processMessage(
       text: contentText,
     })
 
-  // STOP and START are recorded for a suspended account too, and start no
-  // flow, automation or AI reply.
+  // STOP and START start no flow, automation or AI reply.
   const optKeyword = optKeywordOf(message)
   if (optKeyword) {
-    await applyOptKeyword({
-      keyword: optKeyword,
-      accountId,
-      contactId: contactRecord.id,
-      conversationId: conversation.id,
-      proven: provenIdentity(message, contact),
-      // Null: nothing is sent.
-      confirmFrom: mayAct ? { phoneNumberId, accessToken } : null,
-    })
+    const to = message.from || message.from_user_id
+    if (optKeyword === 'start') {
+      // A suspended account records it too. A STOP sent after it wins.
+      if (!stoppedSince(stops, accountId, message)) {
+        await recordStart(accountId, contactRecord.id, provenIdentity(message, contact))
+      }
+    } else if (stops.changed.get(message) && mayAct && to) {
+      await sendStopConfirmation(supabaseAdmin(), {
+        accountId,
+        contactId: contactRecord.id,
+        conversationId: conversation.id,
+        phoneNumberId,
+        accessToken,
+        to,
+      })
+    }
     if (mayAct) await emitMessageReceived()
     return
   }
@@ -1045,10 +1209,15 @@ async function processMessage(
 /**
  * STOP or START, when the whole message is the keyword: a typed text, or a
  * tapped template quick-reply button. A button's hidden payload may opt the
- * sender out, but opts them back in only when the button has no label.
+ * sender out, but opts them back in only when the button has no label. A reply
+ * button or list row we sent may only opt them out.
  */
 function optKeywordOf(message: WhatsAppMessage): 'stop' | 'start' | null {
   if (message.type === 'text') return classifyOptKeyword(message.text?.body ?? '')
+  if (message.type === 'interactive') {
+    const reply = message.interactive?.button_reply ?? message.interactive?.list_reply
+    return classifyOptKeyword(reply?.title ?? '') === 'stop' ? 'stop' : null
+  }
   if (message.type !== 'button') return null
   const label = message.button?.text
   const fromPayload = classifyOptKeyword(message.button?.payload ?? '')
@@ -1072,36 +1241,12 @@ function provenIdentity(
   }
 }
 
-/** Record a STOP or START. Never throws. */
-async function applyOptKeyword(args: {
-  keyword: 'stop' | 'start'
-  accountId: string
-  contactId: string
-  conversationId: string
-  proven: ProvenIdentity
-  confirmFrom: { phoneNumberId: string; accessToken: string } | null
-}) {
-  const { keyword, accountId, contactId, conversationId, proven, confirmFrom } = args
-  let changed: boolean
+/** Opt the sender of a START back in. One try; never throws. */
+async function recordStart(accountId: string, contactId: string, proven: ProvenIdentity) {
   try {
-    changed = await setOptOut(accountId, contactId, keyword === 'stop', 'keyword', proven)
+    await setOptOut(accountId, contactId, false, 'keyword', proven)
   } catch (err) {
     console.error('[webhook] opt-out record failed:', errorForLog(err))
-    return
-  }
-  if (keyword !== 'stop') return
-
-  await endContactRuns(accountId, contactId)
-
-  const to = proven.phone || proven.waUserId
-  if (changed && confirmFrom && to) {
-    await sendStopConfirmation(supabaseAdmin(), {
-      accountId,
-      contactId,
-      conversationId,
-      to,
-      ...confirmFrom,
-    })
   }
 }
 

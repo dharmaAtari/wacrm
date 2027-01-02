@@ -348,7 +348,7 @@ describe('service-role guard', () => {
 
     it('has no admin route that imports the client', () => {
       expect(adminRouteImporters(files)).toEqual([])
-    })
+    }, TREE_TIMEOUT)
 
     it('has no import of service-role admin code from outside the admin', () => {
       expect(outsideAdminImports(files)).toEqual([])

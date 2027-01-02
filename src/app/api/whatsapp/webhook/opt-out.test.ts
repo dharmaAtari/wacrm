@@ -14,9 +14,14 @@ const h = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
   afterCallbacks: [] as (() => Promise<void> | void)[],
   rpcCalls: [] as { name: string; args: Record<string, unknown> }[],
-  /** What set_contact_opt_out answers. */
-  optOut: { data: true as boolean | null, error: null as { code: string } | null },
-  duplicate: false,
+  /** Every table and function asked for, in order. */
+  dbCalls: [] as string[],
+  /** What set_contact_opt_out answers, in turn; then `true`. */
+  optOut: [] as { data: boolean | null; error: { code: string } | null }[],
+  /** The error the next message inserts answer with. */
+  insertError: null as { code: string } | null,
+  /** The error looking up the business number answers with. */
+  configError: null as { code: string } | null,
   send: vi.fn(),
   flows: vi.fn(),
   resume: vi.fn(),
@@ -31,6 +36,19 @@ function makeQuery(table: string) {
   let patch: Row | null = null
   let added: Row[] | null = null
 
+  const failure = () => {
+    if (table === 'whatsapp_config') return h.configError
+    if (table === 'messages' && added) return h.insertError
+    return null
+  }
+  const answer = () => {
+    const error = failure()
+    return { data: error ? null : run(), error }
+  }
+  const first = () => {
+    const { data, error } = answer()
+    return { data: data?.[0] ?? null, error }
+  }
   const run = () => {
     if (added) return added
     const matched = rows.filter((row) => filters.every((f) => f(row)))
@@ -52,8 +70,13 @@ function makeQuery(table: string) {
       return query
     },
     insert: add,
+    // The unique index on (conversation_id, message_id): a replay adds nothing.
     upsert: (row: Row) => {
-      if (h.duplicate) {
+      if (rows.some((r) => r.message_id === row.message_id)) {
+        added = []
+        return query
+      }
+      if (h.insertError) {
         added = []
         return query
       }
@@ -71,10 +94,10 @@ function makeQuery(table: string) {
       filters.push((row) => values.includes(row[column]))
       return query
     },
-    maybeSingle: () => Promise.resolve({ data: run()[0] ?? null, error: null }),
-    single: () => Promise.resolve({ data: run()[0] ?? null, error: null }),
-    then: (resolve: (result: { data: Row[]; error: null }) => unknown) =>
-      Promise.resolve(resolve({ data: run(), error: null })),
+    maybeSingle: () => Promise.resolve(first()),
+    single: () => Promise.resolve(first()),
+    then: (resolve: (result: ReturnType<typeof answer>) => unknown) =>
+      Promise.resolve(resolve(answer())),
   }
   return query
 }
@@ -89,10 +112,16 @@ vi.mock('next/server', () => ({
 }))
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
-    from: makeQuery,
+    from: (table: string) => {
+      h.dbCalls.push(table)
+      return makeQuery(table)
+    },
     rpc: (name: string, args: Row) => {
+      h.dbCalls.push(name)
       h.rpcCalls.push({ name, args })
-      if (name === 'set_contact_opt_out') return Promise.resolve(h.optOut)
+      if (name === 'set_contact_opt_out') {
+        return Promise.resolve(h.optOut.shift() ?? { data: true, error: null })
+      }
       if (name === 'authorize_send') {
         return Promise.resolve({ data: { result: 'ok' }, error: null })
       }
@@ -179,7 +208,8 @@ const entryFor = (phone: string, userId?: string) => ({
   profile: { name: 'Ada' },
 })
 
-async function deliver(messages: Row[], contacts: Row[] = [entryFor(PHONE)]) {
+/** The POST alone: what happens before Meta is answered. */
+async function receive(messages: Row[], contacts: Row[] = [entryFor(PHONE)]) {
   const value = { metadata: { phone_number_id: 'pn-1' }, contacts, messages }
   const res = await POST(
     new Request('http://localhost/api/whatsapp/webhook', {
@@ -188,9 +218,21 @@ async function deliver(messages: Row[], contacts: Row[] = [entryFor(PHONE)]) {
       body: JSON.stringify({ entry: [{ id: 'waba', changes: [{ field: 'messages', value }] }] }),
     }),
   )
-  for (const cb of h.afterCallbacks.splice(0)) await cb()
   return res as unknown as { status?: number }
 }
+
+const drain = async () => {
+  for (const cb of h.afterCallbacks.splice(0)) await cb()
+}
+
+async function deliver(messages: Row[], contacts?: Row[]) {
+  const res = await receive(messages, contacts)
+  await drain()
+  return res
+}
+
+const FAILED = { data: null, error: { code: 'XX000' } }
+const alwaysFails = () => Array.from({ length: 10 }, () => FAILED)
 
 const calls = (name: string) => h.rpcCalls.filter((c) => c.name === name).map((c) => c.args)
 const botMessages = () => (h.tables.messages ?? []).filter((m) => m.sender_type === 'bot')
@@ -234,8 +276,10 @@ beforeEach(() => {
   }
   h.afterCallbacks = []
   h.rpcCalls = []
-  h.optOut = { data: true, error: null }
-  h.duplicate = false
+  h.dbCalls = []
+  h.optOut = []
+  h.insertError = null
+  h.configError = null
   h.send.mockReset().mockResolvedValue({ messageId: 'wamid.OUT' })
   h.flows.mockReset().mockResolvedValue({ consumed: false })
   h.resume.mockReset().mockResolvedValue(false)
@@ -313,7 +357,7 @@ describe('inbound webhook: STOP', () => {
   })
 
   it('sends no second confirmation when the state did not change', async () => {
-    h.optOut.data = false
+    h.optOut = [{ data: false, error: null }]
 
     await deliver([text('STOP')])
 
@@ -334,15 +378,24 @@ describe('inbound webhook: STOP', () => {
     expectNoAutomaticSender()
   })
 
-  it('does nothing on a redelivery', async () => {
-    h.duplicate = true
-
+  it('records a redelivery again, and sends no second confirmation', async () => {
+    await deliver([text('STOP')])
+    h.optOut = [{ data: false, error: null }]
     await deliver([text('STOP')])
 
-    expect(calls('set_contact_opt_out')).toEqual([])
-    expect(h.send).not.toHaveBeenCalled()
-    expect(statuses('flow_runs').run).toBe('active')
+    expect(calls('set_contact_opt_out')).toHaveLength(2)
+    expect(h.send).toHaveBeenCalledTimes(1)
+    expect(events()).toEqual(['message.received'])
     expectNoAutomaticSender()
+  })
+
+  it('records a redelivered STOP even after a state change, but confirms nothing', async () => {
+    await deliver([text('STOP')])
+    // As after a later START: recording it again changes the state.
+    await deliver([text('STOP')])
+
+    expect(calls('set_contact_opt_out')).toHaveLength(2)
+    expect(h.send).toHaveBeenCalledTimes(1)
   })
 
   it.each([
@@ -366,20 +419,6 @@ describe('inbound webhook: STOP', () => {
     expect(h.flows).toHaveBeenCalledTimes(1)
     expect(h.ai).toHaveBeenCalledTimes(1)
     expect(statuses('flow_runs').run).toBe('active')
-  })
-
-  it('starts no automatic sender when recording fails, and logs only the code', async () => {
-    h.optOut = { data: null, error: { code: 'XX000' } }
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    const res = await deliver([text('STOP')])
-
-    expect(res.status).toBe(200)
-    expect(h.send).not.toHaveBeenCalled()
-    expect(statuses('flow_runs').run).toBe('active')
-    expectNoAutomaticSender()
-    expect(events()).toEqual(['message.received'])
-    expect(log.mock.calls).toEqual([['[webhook] opt-out record failed:', 'Error (XX000)']])
   })
 
   it('still delivers the customer webhook when the confirmation fails', async () => {
@@ -409,6 +448,161 @@ describe('inbound webhook: STOP', () => {
   })
 })
 
+describe('inbound webhook: a STOP is saved before Meta is answered', () => {
+  it('records it, and ends what is waiting, before the answer', async () => {
+    const res = await receive([text('STOP')])
+
+    expect(res.status).toBe(200)
+    expect(calls('set_contact_opt_out')).toHaveLength(1)
+    expect(statuses('flow_runs').run).toBe('cancelled')
+    expect(h.tables.messages).toEqual([])
+    expect(h.send).not.toHaveBeenCalled()
+
+    await drain()
+
+    expect(calls('set_contact_opt_out')).toHaveLength(1)
+    expect(h.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks the database for nothing before the answer to an ordinary message', async () => {
+    await receive([text('hello')])
+
+    expect(h.dbCalls).toEqual([])
+  })
+
+  it('tries again, and confirms once', async () => {
+    h.optOut = [FAILED]
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await deliver([text('STOP')])
+
+    expect(res.status).toBe(200)
+    expect(calls('set_contact_opt_out')).toHaveLength(2)
+    expect(h.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers 500 after three failures, having ended what was waiting', async () => {
+    h.optOut = alwaysFails()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await deliver([text('STOP')])
+
+    expect(res.status).toBe(500)
+    expect(calls('set_contact_opt_out')).toHaveLength(3)
+    expect(statuses('flow_runs').run).toBe('cancelled')
+    expect(statuses('automation_pending_executions')).toMatchObject({
+      timer: 'expired',
+      reply: 'expired',
+    })
+    expect(h.tables.messages).toEqual([])
+    expect(h.send).not.toHaveBeenCalled()
+    expect(events()).toEqual([])
+    expectNoAutomaticSender()
+    expect(log.mock.calls).toEqual(
+      Array(3).fill(['[webhook] opt-out record failed:', 'Error (XX000)']),
+    )
+  })
+
+  it('records it when Meta delivers it again after a 500', async () => {
+    h.optOut = [FAILED, FAILED, FAILED]
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await deliver([text('STOP')])
+
+    const res = await deliver([text('STOP')])
+
+    expect(res.status).toBe(200)
+    expect(calls('set_contact_opt_out')).toHaveLength(4)
+    expect(h.send).toHaveBeenCalledTimes(1)
+    expect(h.tables.messages).toHaveLength(2)
+  })
+
+  it('answers 500 when the business number cannot be looked up', async () => {
+    h.configError = { code: 'XX000' }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await deliver([text('STOP')])
+
+    expect(res.status).toBe(500)
+    expect(calls('set_contact_opt_out')).toEqual([])
+  })
+
+  it('is recorded even when the message cannot be stored', async () => {
+    h.insertError = { code: 'XX000' }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await deliver([text('STOP')])
+
+    expect(calls('set_contact_opt_out')).toHaveLength(1)
+  })
+
+  it('creates the contact of a first-time sender', async () => {
+    h.tables.contacts = []
+
+    await receive([text('STOP')])
+
+    expect(h.tables.contacts).toHaveLength(1)
+    expect(calls('set_contact_opt_out')).toEqual([
+      expect.objectContaining({ p_contact_id: h.tables.contacts[0].id, p_phone: PHONE }),
+    ])
+  })
+
+  it('stores nothing for a cancelled account', async () => {
+    h.tables.accounts[0].status = 'cancelled'
+    h.tables.contacts = []
+
+    const res = await deliver([text('STOP')])
+
+    expect(res.status).toBe(200)
+    expect(h.tables.contacts).toEqual([])
+    expect(calls('set_contact_opt_out')).toEqual([])
+  })
+
+  it('is not undone by an earlier START in the same delivery', async () => {
+    await deliver([
+      text('START', { id: 'wamid.1', timestamp: '1700000000' }),
+      text('STOP', { id: 'wamid.2', timestamp: '1700000001' }),
+    ])
+
+    expect(calls('set_contact_opt_out').map((c) => c.p_opted_out)).toEqual([true])
+  })
+
+  it('lets a later START in the same delivery opt back in', async () => {
+    await deliver([
+      text('STOP', { id: 'wamid.1', timestamp: '1700000000' }),
+      text('START', { id: 'wamid.2', timestamp: '1700000001' }),
+    ])
+
+    expect(calls('set_contact_opt_out').map((c) => c.p_opted_out)).toEqual([true, false])
+  })
+})
+
+describe('inbound webhook: STOP on a reply button or list row', () => {
+  const reply = (kind: 'button_reply' | 'list_reply', title: string) => ({
+    id: 'wamid.INT',
+    from: PHONE,
+    timestamp: '1700000000',
+    type: 'interactive',
+    interactive: { type: kind, [kind]: { id: 'opt_1', title } },
+  })
+
+  it.each(['button_reply', 'list_reply'] as const)('opts out from a %s titled STOP', async (kind) => {
+    await deliver([reply(kind, 'Stop')])
+
+    expect(calls('set_contact_opt_out')).toEqual([
+      expect.objectContaining({ p_opted_out: true, p_phone: PHONE }),
+    ])
+    expect(h.send).toHaveBeenCalledTimes(1)
+    expectNoAutomaticSender()
+  })
+
+  it.each(['button_reply', 'list_reply'] as const)('never opts in from a %s titled START', async (kind) => {
+    await deliver([reply(kind, 'START')])
+
+    expect(calls('set_contact_opt_out')).toEqual([])
+    expect(h.flows).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('inbound webhook: START', () => {
   it('clears the opt-out, sends nothing and starts nothing automatic', async () => {
     await deliver([text('start', { from_user_id: USER_ID })])
@@ -420,6 +614,25 @@ describe('inbound webhook: START', () => {
     expect(statuses('flow_runs').run).toBe('active')
     expectNoAutomaticSender()
     expect(events()).toEqual(['message.received'])
+  })
+
+  it('does nothing on a redelivery', async () => {
+    await deliver([text('START')])
+    await deliver([text('START')])
+
+    expect(calls('set_contact_opt_out')).toHaveLength(1)
+  })
+
+  it('is tried once when recording fails, and starts nothing', async () => {
+    h.optOut = alwaysFails()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await deliver([text('START')])
+
+    expect(res.status).toBe(200)
+    expect(calls('set_contact_opt_out')).toHaveLength(1)
+    expectNoAutomaticSender()
+    expect(log.mock.calls).toEqual([['[webhook] opt-out record failed:', 'Error (XX000)']])
   })
 
   it('is not read from the hidden payload of a button that says something else', async () => {

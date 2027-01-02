@@ -145,6 +145,11 @@ jobs:
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
           docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/send-gate-checks.sql
 
+      - name: Check the job queue
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/jobs-checks.sql
+
       - name: Check that a browser cannot write a template or its category
         run: |
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
@@ -213,7 +218,9 @@ jobs:
               supabase/migrations/089_template_category_server_only.sql \
               supabase/migrations/089_template_category_server_only.sql \
               supabase/migrations/090_template_waba.sql \
-              supabase/migrations/090_template_waba.sql
+              supabase/migrations/090_template_waba.sql \
+              supabase/migrations/091_jobs_and_inbox.sql \
+              supabase/migrations/091_jobs_and_inbox.sql
             cat <<'SQL'
           DO $$
           BEGIN
@@ -286,4 +293,9 @@ jobs:
         run: |
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
           bash supabase/ci/opt-out-race.sh "$db"
+
+      - name: Check that two sessions cannot both hold a job
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          bash supabase/ci/jobs-race.sh "$db"
 

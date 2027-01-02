@@ -372,6 +372,11 @@ BEGIN
     RAISE EXCEPTION 'broadcasts.header_media_url is missing — migration 085 did not apply';
   END IF;
 
+  IF to_regclass('public.jobs') IS NULL OR to_regclass('public.worker_heartbeats') IS NULL
+     OR to_regclass('public.jobs_one_live_per_dedupe_key') IS NULL THEN
+    RAISE EXCEPTION 'the job queue is missing — migration 091 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

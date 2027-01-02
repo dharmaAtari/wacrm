@@ -236,6 +236,8 @@ BEGIN
   VALUES (v_a, '15550066999', 'manual');
   INSERT INTO contact_opt_out_user_ids (account_id, wa_user_id, source)
   VALUES (v_a, 'US.66000000000000000001', 'manual');
+  INSERT INTO jobs (account_id, kind, dedupe_key)
+  VALUES (v_a, 'ci.probe', 'ci-probe-66');
 END
 $$;
 
@@ -292,7 +294,8 @@ INSERT INTO ci_tenant_tables (name, find, changes) VALUES
   ('account_usage', format('account_id = %L', current_setting('ci.account_a')), 'contacts_count'),
   ('usage_counters', format('account_id = %L', current_setting('ci.account_a')), 'value'),
   ('contact_opt_outs', format('account_id = %L', current_setting('ci.account_a')), 'source'),
-  ('contact_opt_out_user_ids', format('account_id = %L', current_setting('ci.account_a')), 'source');
+  ('contact_opt_out_user_ids', format('account_id = %L', current_setting('ci.account_a')), 'source'),
+  ('jobs', 'dedupe_key = ''ci-probe-66''', 'status');
 
 -- These two have a trigger that refuses the insert before row-level security
 -- is asked, so their insert policy is not reached here.
@@ -308,7 +311,8 @@ DECLARE
     "plans": "the price list, the same for every business",
     "platform_audit_log": "server only; account-columns-checks.sql proves browsers hold nothing on it",
     "platform_admins": "server only, no business data; platform-admin-checks.sql proves browsers hold nothing",
-    "platform_settings": "server only, one row for the whole service; platform-admin-checks.sql proves browsers hold nothing"
+    "platform_settings": "server only, one row for the whole service; platform-admin-checks.sql proves browsers hold nothing",
+    "worker_heartbeats": "server only, no business data; jobs-checks.sql proves browsers hold nothing"
   }';
   v_a_user CONSTANT text := 'a0000000-0000-4000-8000-000000000066';
   v_b_user CONSTANT text := 'b0000000-0000-4000-8000-000000000066';
@@ -404,7 +408,9 @@ BEGIN
         END IF;
         SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) INTO v_columns
         FROM pg_attribute a
+        -- An always-identity column cannot be named, and that error would hide the refusal.
         WHERE a.attrelid = v_rel AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''
+          AND a.attidentity <> 'a'
           AND (NOT v_allowed OR has_column_privilege('authenticated', v_rel, a.attnum, 'INSERT'));
         v_sql := format('INSERT INTO %s (%s) SELECT %s FROM jsonb_populate_record(NULL::%s, $1)',
                         v_rel, v_columns, v_columns, v_rel);

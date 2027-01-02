@@ -39,7 +39,8 @@ BEGIN
   FROM pg_class c
   WHERE c.oid = ANY (ARRAY['public.platform_audit_log', 'public.platform_admins',
                        'public.platform_settings', 'public.contact_opt_outs',
-                       'public.contact_opt_out_user_ids']::regclass[])
+                       'public.contact_opt_out_user_ids', 'public.jobs',
+                       'public.worker_heartbeats']::regclass[])
     AND (
       has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
       OR has_any_column_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE')
@@ -63,6 +64,20 @@ BEGIN
 
   IF offenders IS NOT NULL THEN
     RAISE EXCEPTION 'the usage tables have the wrong grants: %', offenders;
+  END IF;
+
+  -- Server tables the server only reads: the database's own functions write.
+  SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO offenders
+  FROM pg_class c
+  WHERE c.oid = ANY (ARRAY['public.jobs', 'public.worker_heartbeats']::regclass[])
+    AND (
+      NOT has_table_privilege('service_role', c.oid, 'SELECT')
+      OR has_table_privilege('service_role', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER' || maintain)
+      OR has_any_column_privilege('service_role', c.oid, 'INSERT, UPDATE, REFERENCES')
+    );
+
+  IF offenders IS NOT NULL THEN
+    RAISE EXCEPTION 'service_role does not hold exactly SELECT on: %', offenders;
   END IF;
 
   -- TRUNCATE ignores row-level security, and members need none of these.

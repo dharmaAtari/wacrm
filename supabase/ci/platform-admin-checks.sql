@@ -16,7 +16,8 @@ DECLARE
     'public.admin_update_account(uuid,uuid,jsonb,inet,text)',
     'public.admin_update_settings(uuid,jsonb,inet,text)',
     'public.admin_update_plan(uuid,text,jsonb,inet,text)',
-    'public.admin_record_action(uuid,uuid,text,jsonb,inet,text)'
+    'public.admin_record_action(uuid,uuid,text,jsonb,inet,text)',
+    'public.admin_retry_job(uuid,bigint,inet,text)'
   ];
   maintain CONSTANT text :=
     CASE WHEN current_setting('server_version_num')::int >= 170000 THEN ', MAINTAIN' ELSE '' END;

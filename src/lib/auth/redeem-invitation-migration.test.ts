@@ -18,6 +18,9 @@ const tablesWithoutDomainData = new Set([
   // they count (contacts, broadcasts) is checked itself.
   "account_usage",
   "usage_counters",
+  // Queued work, not the business's data: a job holds ids and numbers only
+  // (091), and what it works on is checked itself. It goes with the account.
+  "jobs",
 ]);
 
 function accountScopedTables(): Set<string> {

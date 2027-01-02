@@ -212,6 +212,8 @@ DECLARE
   v_call CONSTANT text := 'SELECT pg_temp.gate(%L, %L, %L, %L, %L)';
   v_contact CONSTANT uuid := '87000000-0000-4000-8000-000000000002';
   v_counted CONSTANT bigint := pg_temp.used('messages_sent');
+  v_source text;
+  v_kind text;
 BEGIN
   PERFORM pg_temp.refused(format(v_call, v_contact, NULL, 'image', NULL, 'inbox'), 'invalid_send_request');
   PERFORM pg_temp.refused(format(v_call, v_contact, NULL, NULL, NULL, 'inbox'), 'invalid_send_request');
@@ -221,6 +223,14 @@ BEGIN
   PERFORM pg_temp.refused(format(v_call, NULL, 'none', 'template', 'Utility', 'api'), 'invalid_send_request');
   PERFORM pg_temp.refused(format(v_call, v_contact, NULL, 'template', 'Utility', 'system'), 'invalid_send_request');
   PERFORM pg_temp.refused(format(v_call, v_contact, NULL, 'reaction', NULL, 'system'), 'invalid_send_request');
+  -- An automated sender with nobody named: the opt-out cannot be checked.
+  FOREACH v_source IN ARRAY ARRAY['automation', 'flow', 'ai', 'broadcast'] LOOP
+    FOREACH v_kind IN ARRAY ARRAY['session', 'template', 'reaction'] LOOP
+      PERFORM pg_temp.refused(format(v_call, NULL, NULL, v_kind, 'Utility', v_source), 'invalid_send_request');
+      PERFORM pg_temp.refused(format(v_call, NULL, '', v_kind, 'Utility', v_source), 'invalid_send_request');
+      PERFORM pg_temp.refused(format(v_call, NULL, 'none', v_kind, 'Utility', v_source), 'invalid_send_request');
+    END LOOP;
+  END LOOP;
   IF pg_temp.used('messages_sent') <> v_counted THEN
     RAISE EXCEPTION '7: a raised request was counted';
   END IF;

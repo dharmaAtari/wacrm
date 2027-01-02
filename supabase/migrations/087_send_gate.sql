@@ -190,7 +190,9 @@ BEGIN
      OR p_source IS NULL
      OR p_source NOT IN ('inbox', 'api', 'automation', 'flow', 'ai', 'broadcast', 'system')
      OR (p_source = 'system' AND p_kind <> 'session')
-     OR (p_kind = 'template' AND p_contact_id IS NULL AND v_digits = '') THEN
+     -- With nobody named, the opt-out cannot be checked.
+     OR (p_contact_id IS NULL AND v_digits = ''
+         AND (p_kind = 'template' OR p_source IN ('automation', 'flow', 'ai', 'broadcast'))) THEN
     RAISE EXCEPTION 'invalid_send_request' USING ERRCODE = 'invalid_parameter_value';
   END IF;
 

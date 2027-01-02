@@ -42,9 +42,9 @@ UPDATE public.accounts SET status = 'active', plan_id = 'starter',
   limit_overrides = '{"max_contacts":1,"max_users":2,"max_active_automations":1,"max_broadcast_recipients":1}'
 WHERE owner_user_id = '$owner';
 INSERT INTO public.automations (id, account_id, user_id, name, trigger_type)
-SELECT id::uuid, a.id, a.owner_user_id, 'race', 'keyword_match'
+SELECT ids.id::uuid, a.id, a.owner_user_id, 'race', 'keyword_match'
 FROM public.accounts a,
-     unnest(ARRAY['84000000-0000-4000-8000-0000000000a1', '84000000-0000-4000-8000-0000000000b2']) AS id
+     unnest(ARRAY['84000000-0000-4000-8000-0000000000a1', '84000000-0000-4000-8000-0000000000b2']) AS ids(id)
 WHERE a.owner_user_id = '$owner';
 SQL
 account=$(ask "SELECT id FROM public.accounts WHERE owner_user_id = '$owner';")

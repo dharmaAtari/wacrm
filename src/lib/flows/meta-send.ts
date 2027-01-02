@@ -1,8 +1,4 @@
 import {
-  sendInteractiveButtons,
-  sendInteractiveList,
-  sendMediaMessage,
-  sendTextMessage,
   type InteractiveButton,
   type InteractiveListSection,
   type MediaKind,
@@ -14,7 +10,9 @@ import {
   persistBotMessage,
   resolveEngineRecipient,
   sendWithPhoneVariants,
+  type EngineSendSource,
 } from '@/lib/whatsapp/engine-send'
+import { withSendPermit, type Sender } from '@/lib/sending/gate'
 import { supabaseAdmin } from './admin-client'
 import { getT } from '@/lib/i18n/translate'
 import { UserFacingError } from '@/lib/errors'
@@ -52,12 +50,14 @@ interface EngineSendTargetArgs {
   accountId: string
   conversationId: string
   contactId: string
+  source: EngineSendSource
 }
 
-/** Resolve recipient → load credentials → send with phone variants → persist. */
+/** Resolve recipient → load credentials → ask the send gate → send with phone variants → persist. */
 async function engineSendBase(
   args: EngineSendTargetArgs,
   send: (
+    sender: Sender,
     creds: { phoneNumberId: string; accessToken: string },
     phone: string,
   ) => Promise<MetaSendResult>,
@@ -72,13 +72,21 @@ async function engineSendBase(
 
   const creds = await loadAccountMetaCredentials(db, args.accountId)
 
-  const waMessageId = await sendWithPhoneVariants(
-    db,
-    recipient,
-    async (phone) => {
-      const r = await send(creds, phone)
-      return r.messageId
+  // One permit for the message, whichever form of the number lands.
+  const waMessageId = await withSendPermit(
+    {
+      accountId: args.accountId,
+      contactId: recipient.contact.id,
+      phone: recipient.sendTarget.target,
+      kind: 'session',
+      templateCategory: null,
+      source: args.source,
     },
+    (sender) =>
+      sendWithPhoneVariants(db, recipient, async (phone) => {
+        const r = await send(sender, creds, phone)
+        return r.messageId
+      }),
   )
 
   await persistBotMessage(db, {
@@ -101,6 +109,7 @@ interface SendTextEngineArgs {
   userId: string
   conversationId: string
   contactId: string
+  source: EngineSendSource
   text: string
   /** Marks the persisted message row `ai_generated = true` so the inbox
    *  badges it as an AI reply. Only the auto-reply bot sets this;
@@ -120,8 +129,8 @@ export async function engineSendText(
 ): Promise<{ whatsapp_message_id: string }> {
   return engineSendBase(
     args,
-    ({ phoneNumberId, accessToken }, phone) =>
-      sendTextMessage({
+    (sender, { phoneNumberId, accessToken }, phone) =>
+      sender.text({
         phoneNumberId,
         accessToken,
         to: phone,
@@ -145,6 +154,7 @@ interface SendMediaEngineArgs {
   userId: string
   conversationId: string
   contactId: string
+  source: EngineSendSource
   kind: MediaKind
   link: string
   caption?: string
@@ -166,8 +176,8 @@ export async function engineSendMedia(
 ): Promise<{ whatsapp_message_id: string }> {
   return engineSendBase(
     args,
-    ({ phoneNumberId, accessToken }, phone) =>
-      sendMediaMessage({
+    (sender, { phoneNumberId, accessToken }, phone) =>
+      sender.media({
         phoneNumberId,
         accessToken,
         to: phone,
@@ -199,6 +209,7 @@ interface SendInteractiveButtonsEngineArgs {
   userId: string
   conversationId: string
   contactId: string
+  source: EngineSendSource
   bodyText: string
   buttons: InteractiveButton[]
   headerText?: string
@@ -210,6 +221,7 @@ interface SendInteractiveListEngineArgs {
   userId: string
   conversationId: string
   contactId: string
+  source: EngineSendSource
   bodyText: string
   buttonLabel: string
   sections: InteractiveListSection[]
@@ -253,9 +265,9 @@ async function sendInteractiveViaMeta(
 ): Promise<{ whatsapp_message_id: string }> {
   return engineSendBase(
     input,
-    ({ phoneNumberId, accessToken }, phone) => {
+    (sender, { phoneNumberId, accessToken }, phone) => {
       if (input.kind === 'buttons') {
-        return sendInteractiveButtons({
+        return sender.buttons({
           phoneNumberId,
           accessToken,
           to: phone,
@@ -265,7 +277,7 @@ async function sendInteractiveViaMeta(
           footerText: input.footerText,
         })
       }
-      return sendInteractiveList({
+      return sender.list({
         phoneNumberId,
         accessToken,
         to: phone,

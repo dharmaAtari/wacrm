@@ -15,6 +15,7 @@ import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { errorForLog } from '@/lib/errors'
 import { loadAccountState } from '@/lib/account-state/load'
+import { isContactOptedOut } from '@/lib/sending/opt-out'
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -40,6 +41,7 @@ interface DispatchArgs {
  *
  * Eligibility gates (any → silent no-op):
  *   - AI off / auto-reply disabled for the account
+ *   - the contact opted out
  *   - a human agent is assigned (they own the thread)
  *   - auto-reply was disabled for this conversation (prior handoff)
  *   - the per-conversation reply cap is reached
@@ -64,6 +66,8 @@ export async function dispatchInboundToAiReply(
     const db = supabaseAdmin()
 
     if (!(await loadAccountState(db, accountId)).writable) return
+    // Before any model call, typing indicator or reply slot.
+    if (await isContactOptedOut(accountId, contactId)) return
 
     const config = await loadAiConfig(accountId)
     if (!config || !config.autoReplyEnabled) return
@@ -89,6 +93,7 @@ export async function dispatchInboundToAiReply(
       .from('conversations')
       .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count')
       .eq('id', conversationId)
+      .eq('account_id', accountId)
       .maybeSingle()
     if (convErr || !conv) return
     if (conv.assigned_agent_id) return // a human owns this thread
@@ -176,6 +181,7 @@ export async function dispatchInboundToAiReply(
         .from('conversations')
         .update({ ai_autoreply_disabled: true, ai_handoff_summary: summary })
         .eq('id', conversationId)
+        .eq('account_id', accountId)
       // Only set the assignee when a target is configured AND the thread
       // isn't already owned — never stomp an existing human assignment.
       if (config.handoffAgentId) {
@@ -183,6 +189,7 @@ export async function dispatchInboundToAiReply(
           .from('conversations')
           .update({ assigned_agent_id: config.handoffAgentId })
           .eq('id', conversationId)
+          .eq('account_id', accountId)
           .is('assigned_agent_id', null)
       }
       return
@@ -222,6 +229,7 @@ export async function dispatchInboundToAiReply(
       userId: configOwnerUserId,
       conversationId,
       contactId,
+      source: 'ai',
       text,
       aiGenerated: true,
     })

@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   engineSendText: vi.fn(),
   loadAccountMetaCredentials: vi.fn(),
   sendTypingIndicator: vi.fn(),
+  isContactOptedOut: vi.fn(),
   state: {
     conv: null as Record<string, unknown> | null,
     autoResponders: [] as { id: string }[],
@@ -19,8 +20,12 @@ const h = vi.hoisted(() => ({
     updates: [] as { payload: Record<string, unknown>; isNull: string[] }[],
     rpcCalls: [] as { name: string; args: unknown }[],
     latestInbound: [] as { message_id: string }[],
+    /** Column filters of every query on `conversations`. */
+    conversationFilters: [] as [string, unknown][][],
   },
 }))
+
+vi.mock('@/lib/sending/opt-out', () => ({ isContactOptedOut: h.isContactOptedOut }))
 
 vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
 vi.mock('./context', () => ({ buildConversationContext: h.buildConversationContext }))
@@ -67,25 +72,35 @@ vi.mock('./admin-client', () => ({
         return chain
       }
       // conversations
+      const filters: [string, unknown][] = []
+      h.state.conversationFilters.push(filters)
       return {
-        select: () => ({
-          eq: () => ({
+        select: () => {
+          const chain = {
+            eq: (column: string, value: unknown) => {
+              filters.push([column, value])
+              return chain
+            },
             maybeSingle: () =>
               Promise.resolve({ data: h.state.conv, error: null }),
-          }),
-        }),
+          }
+          return chain
+        },
         update: (payload: Record<string, unknown>) => {
           h.state.updatePayload = { ...h.state.updatePayload, ...payload }
           const record = { payload, isNull: [] as string[] }
           h.state.updates.push(record)
-          const result = Promise.resolve({ error: null })
-          const filter = Object.assign(result, {
+          const filter = Object.assign(Promise.resolve({ error: null }), {
+            eq: (column: string, value: unknown) => {
+              filters.push([column, value])
+              return filter
+            },
             is: (column: string) => {
               record.isNull.push(column)
-              return result
+              return filter
             },
           })
-          return { eq: () => filter }
+          return filter
         },
       }
     },
@@ -135,6 +150,8 @@ beforeEach(() => {
   h.state.updates = []
   h.state.rpcCalls = []
   h.state.latestInbound = [{ message_id: 'wamid.inbound-1' }]
+  h.state.conversationFilters = []
+  h.isContactOptedOut.mockResolvedValue(false)
   h.loadAiConfig.mockResolvedValue(aiConfig())
   h.buildConversationContext.mockResolvedValue([{ role: 'user', content: 'hi' }])
   h.retrieveKnowledge.mockResolvedValue([])
@@ -370,5 +387,40 @@ describe('dispatchInboundToAiReply — account status', () => {
     expect(h.retrieveKnowledge).not.toHaveBeenCalled()
     expect(h.generateReply).not.toHaveBeenCalled()
     expect(h.engineSendText).not.toHaveBeenCalled()
+  })
+})
+
+describe('dispatchInboundToAiReply — send gate', () => {
+  it('does nothing for an opted-out contact', async () => {
+    h.isContactOptedOut.mockResolvedValue(true)
+
+    await dispatchInboundToAiReply(ARGS)
+
+    expect(h.isContactOptedOut).toHaveBeenCalledWith('acct-1', 'contact-1')
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.retrieveKnowledge).not.toHaveBeenCalled()
+    expect(h.sendTypingIndicator).not.toHaveBeenCalled()
+    expect(h.state.rpcCalls).toHaveLength(0)
+    expect(h.engineSendText).not.toHaveBeenCalled()
+  })
+
+  it('sends with source ai', async () => {
+    await dispatchInboundToAiReply(ARGS)
+
+    expect(h.engineSendText).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'ai' }),
+    )
+  })
+
+  it('filters every conversation query by the account', async () => {
+    h.loadAiConfig.mockResolvedValue(aiConfig({ handoffAgentId: 'agent-7' }))
+    h.generateReply.mockResolvedValue({ text: '', handoff: true })
+
+    await dispatchInboundToAiReply(ARGS)
+
+    expect(h.state.conversationFilters).toHaveLength(3)
+    for (const filters of h.state.conversationFilters) {
+      expect(filters).toContainEqual(['account_id', 'acct-1'])
+    }
   })
 })

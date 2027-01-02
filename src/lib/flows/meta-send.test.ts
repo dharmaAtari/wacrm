@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({
   accountStatus: 'active' as string | null,
   inserts: 0,
+  permit: 'ok',
+  rpc: [] as { name: string; args: Record<string, unknown> }[],
 }))
 
 const meta = vi.hoisted(() => ({
@@ -10,13 +12,22 @@ const meta = vi.hoisted(() => ({
   sendMediaMessage: vi.fn(async () => ({ messageId: 'wamid.flow' })),
   sendInteractiveButtons: vi.fn(async () => ({ messageId: 'wamid.flow' })),
   sendInteractiveList: vi.fn(async () => ({ messageId: 'wamid.flow' })),
+  sendTemplateMessage: vi.fn(async () => ({ messageId: 'wamid.flow' })),
+  sendReactionMessage: vi.fn(async () => ({ messageId: 'wamid.flow' })),
 }))
 
 vi.mock('@/lib/whatsapp/meta-api', () => meta)
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => v }))
 
-vi.mock('./admin-client', () => ({
+vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      state.rpc.push({ name, args })
+      return {
+        data: { result: state.permit, status: 'suspended' },
+        error: null,
+      }
+    },
     from(table: string) {
       const b: Record<string, unknown> = {
         select: () => b,
@@ -50,6 +61,7 @@ vi.mock('./admin-client', () => ({
   }),
 }))
 
+import { UserFacingError } from '@/lib/errors'
 import {
   engineSendInteractiveButtons,
   engineSendInteractiveList,
@@ -62,6 +74,7 @@ const TARGET = {
   userId: 'u-1',
   conversationId: 'cv-1',
   contactId: 'ct-1',
+  source: 'flow' as const,
 }
 
 const SENDERS = {
@@ -89,6 +102,8 @@ const metaCalls = () =>
 beforeEach(() => {
   state.accountStatus = 'active'
   state.inserts = 0
+  state.permit = 'ok'
+  state.rpc = []
   for (const fn of Object.values(meta)) fn.mockClear()
 })
 
@@ -97,6 +112,21 @@ describe.each(Object.entries(SENDERS))('flow %s send — account status', (_, se
     await send()
 
     expect(metaCalls()).toBe(1)
+    expect(state.rpc.map((c) => [c.name, c.args.p_source])).toEqual([
+      ['authorize_send', 'flow'],
+    ])
+  })
+
+  it('calls nothing when the gate refuses', async () => {
+    state.permit = 'account_not_writable'
+
+    await expect(send()).rejects.toMatchObject({
+      name: 'SendRefusedError',
+      message: 'Your organization is suspended.',
+    })
+
+    expect(metaCalls()).toBe(0)
+    expect(state.inserts).toBe(0)
   })
 
   it.each(['suspended', 'cancelled', null])(
@@ -110,4 +140,17 @@ describe.each(Object.entries(SENDERS))('flow %s send — account status', (_, se
       expect(state.inserts).toBe(0)
     },
   )
+})
+
+describe('flow send — phone variants', () => {
+  it('asks the gate once however many forms of the number are tried', async () => {
+    meta.sendTextMessage.mockRejectedValueOnce(
+      new UserFacingError('(#131030) Recipient phone number not in allowed list'),
+    )
+
+    await engineSendText({ ...TARGET, text: 'hello' })
+
+    expect(meta.sendTextMessage).toHaveBeenCalledTimes(2)
+    expect(state.rpc).toHaveLength(1)
+  })
 })

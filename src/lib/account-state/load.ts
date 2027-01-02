@@ -10,7 +10,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 import { errorForLog } from '@/lib/errors'
-import { isReadable, isWritable } from './status'
+import { getT } from '@/lib/i18n/translate'
+import { STATE_MESSAGE_KEYS, isReadable, isWritable, writeRefusalCode } from './status'
 
 export interface AccountState {
   /** null when it could not be loaded. */
@@ -37,6 +38,12 @@ export async function loadAccountState(
     console.error('[account-state] status load failed:', errorForLog(err))
   }
   return { status, writable: isWritable(status), readable: isReadable(status) }
+}
+
+/** What to record when a run stops because its account may no longer write. */
+export function accountStoppedMessage(status: string | null): string {
+  const code = writeRefusalCode(status) ?? 'account_suspended'
+  return getT('LibErrors.auth')(STATE_MESSAGE_KEYS[code])
 }
 
 /** A send loop asks for the status again after this many recipients. */

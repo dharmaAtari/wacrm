@@ -19,7 +19,11 @@ import type {
   AssignConversationStepConfig,
 } from '@/types'
 import { supabaseAdmin } from './admin-client'
-import { loadAccountState, writableAccountIds } from '@/lib/account-state/load'
+import {
+  accountStoppedMessage,
+  loadAccountState,
+  writableAccountIds,
+} from '@/lib/account-state/load'
 import { accountHasApiAccess } from '@/lib/api-keys/store'
 import { addContactTagIfAbsent } from '@/lib/contacts/tag-write'
 import { MAX_TAG_CHAIN_DEPTH, getTagChainDepth } from '@/lib/contacts/tag-chain'
@@ -663,6 +667,20 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
   for (const step of steps as AutomationStep[]) {
     if (args.pendingId) await refreshClaim(args.pendingId)
 
+    // A run may outlast a suspension, so each step asks again.
+    const account = await loadAccountState(db, args.automation.account_id)
+    if (!account.writable) {
+      errorMessage = accountStoppedMessage(account.status)
+      results.push({
+        step_id: step.id,
+        step_type: step.step_type,
+        status: 'failed',
+        detail: errorMessage,
+      })
+      status = 'failed'
+      break
+    }
+
     // `wait` is the suspension point: enqueue and stop processing this
     // scope. The cron endpoint will pick it up later.
     if (step.step_type === 'wait') {
@@ -967,6 +985,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         userId: args.automation.user_id,
         conversationId,
         contactId: args.contactId,
+        source: 'automation',
         text,
       })
       return `sent via Meta (${whatsapp_message_id})`
@@ -987,6 +1006,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         userId: args.automation.user_id,
         conversationId,
         contactId: args.contactId,
+        source: 'automation',
         payload,
       })
       return `interactive sent via Meta (${whatsapp_message_id})`
@@ -1020,6 +1040,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         userId: args.automation.user_id,
         conversationId,
         contactId: args.contactId,
+        source: 'automation',
         templateName: cfg.template_name,
         language: cfg.language,
         params,

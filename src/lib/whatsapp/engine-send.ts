@@ -9,12 +9,17 @@ import {
 } from '@/lib/whatsapp/wa-identity';
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope';
 import { loadAccountState } from '@/lib/account-state/load';
+import { applyPendingMessageStatuses } from '@/lib/whatsapp/message-status-sync';
+import type { SendContext } from '@/lib/sending/gate';
 import { getT } from '@/lib/i18n/translate';
 import { UserFacingError, publicErrorText } from '@/lib/errors'
 
 const t = getT('LibErrors');
 
 // Send plumbing shared by the Flows and automation engines.
+
+/** Which engine is sending, as the send gate knows it. */
+export type EngineSendSource = Extract<SendContext['source'], 'automation' | 'flow' | 'ai'>;
 
 export interface EngineContact {
   id: string;
@@ -23,6 +28,7 @@ export interface EngineContact {
 }
 
 export interface EngineRecipient {
+  accountId: string;
   contact: EngineContact;
   sendTarget: WaSendTarget;
 }
@@ -63,7 +69,7 @@ export async function resolveEngineRecipient(
       t('send.noWhatsAppAddress', { phone: contact.phone || t('send.none') })
     );
   }
-  return { contact, sendTarget };
+  return { accountId: args.accountId, contact, sendTarget };
 }
 
 /**
@@ -71,7 +77,7 @@ export async function resolveEngineRecipient(
  */
 export async function sendWithPhoneVariants(
   db: SupabaseClient,
-  { contact, sendTarget }: EngineRecipient,
+  { accountId, contact, sendTarget }: EngineRecipient,
   attempt: (phone: string) => Promise<string>
 ): Promise<string> {
   const sanitized = sendTarget.target;
@@ -98,7 +104,8 @@ export async function sendWithPhoneVariants(
     await db
       .from('contacts')
       .update({ phone: workingPhone })
-      .eq('id', contact.id);
+      .eq('id', contact.id)
+      .eq('account_id', accountId);
   }
 
   return waMessageId;
@@ -125,6 +132,12 @@ export async function persistBotMessage(
     // Meta already has the message; the engine logs this error.
     console.error('[engine-send] message insert failed:', msgErr?.code);
     throw new UserFacingError(t('send.dbInsertFailed'));
+  }
+
+  // A delivery status may have arrived before the row above existed.
+  const wamid = args.row.message_id;
+  if (typeof wamid === 'string') {
+    await applyPendingMessageStatuses(db, args.accountId, wamid);
   }
 
   await db

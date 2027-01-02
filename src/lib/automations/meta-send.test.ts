@@ -4,14 +4,20 @@ const state = vi.hoisted(() => ({
   templateRows: [] as unknown[],
   insertedMessage: null as Record<string, unknown> | null,
   accountStatus: 'active' as string | null,
+  permit: 'ok',
+  rpc: [] as { name: string; args: Record<string, unknown> }[],
 }))
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (v: string) => v,
 }))
 
-vi.mock('./admin-client', () => ({
+vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      state.rpc.push({ name, args })
+      return { data: { result: state.permit, status: 'active' }, error: null }
+    },
     from(table: string) {
       const builder: Record<string, unknown> = {
         select: () => builder,
@@ -51,7 +57,7 @@ vi.mock('./admin-client', () => ({
   }),
 }))
 
-import { engineSendTemplate, engineSendText } from './meta-send'
+import { engineSendInteractive, engineSendTemplate, engineSendText } from './meta-send'
 
 type FetchResult = { ok: boolean; json: () => Promise<unknown> }
 
@@ -86,6 +92,7 @@ const SEND_ARGS = {
   templateName: 'order_update',
   language: 'en_US',
   params: ['A123', 'Friday'],
+  source: 'automation' as const,
 }
 
 const BODY_COMPONENT = {
@@ -100,6 +107,8 @@ beforeEach(() => {
   state.templateRows = []
   state.insertedMessage = null
   state.accountStatus = 'active'
+  state.permit = 'ok'
+  state.rpc = []
   fetchMock.mockClear()
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -216,4 +225,56 @@ describe('automation sends — account status', () => {
       expect(state.insertedMessage).toBeNull()
     },
   )
+})
+
+describe('automation sends — send gate', () => {
+  it('refuses a template to an opted-out contact without calling Meta', async () => {
+    state.templateRows = [BASE_ROW]
+    state.permit = 'contact_opted_out'
+
+    await expect(engineSendTemplate(SEND_ARGS)).rejects.toMatchObject({
+      name: 'SendRefusedError',
+      message: 'This contact has opted out of messages',
+    })
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(state.insertedMessage).toBeNull()
+  })
+
+  it('authorises the exact address with the category of the loaded row', async () => {
+    state.templateRows = [BASE_ROW]
+
+    await engineSendTemplate(SEND_ARGS)
+
+    expect(state.rpc).toEqual([
+      {
+        name: 'authorize_send',
+        args: expect.objectContaining({
+          p_account_id: 'acct-1',
+          p_contact_id: 'ct-1',
+          p_phone: '15551234567',
+          p_kind: 'template',
+          p_category: 'Utility',
+          p_source: 'automation',
+        }),
+      },
+    ])
+  })
+
+  it('authorises automation buttons with source automation', async () => {
+    const { accountId, userId, conversationId, contactId, source } = SEND_ARGS
+
+    await engineSendInteractive({
+      accountId,
+      userId,
+      conversationId,
+      contactId,
+      source,
+      payload: { kind: 'buttons', body: 'pick', buttons: [{ id: 'a', title: 'A' }] },
+    })
+
+    expect(state.rpc.map((c) => [c.name, c.args.p_source, c.args.p_kind])).toEqual([
+      ['authorize_send', 'automation', 'session'],
+    ])
+  })
 })

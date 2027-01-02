@@ -317,3 +317,32 @@ describe("advance cap matches activation validation", () => {
   }
 });
 
+
+describe("account suspended while a flow run is going", () => {
+  it("stops before the next node and records the run as failed", async () => {
+    setup("archived");
+    h.tables.flow_nodes = [
+      ...structuredClone(NODES).filter((n) => n.node_key !== "bye"),
+      { flow_id: "flow-greet", node_key: "bye", node_type: "send_message", config: { text: "Bye", next_node_key: "end" } },
+      { flow_id: "flow-greet", node_key: "end", node_type: "end", config: {} },
+    ];
+    h.sendText.mockImplementationOnce(async () => {
+      h.tables.accounts[0].status = "suspended";
+      return { whatsapp_message_id: "wamid.text" };
+    });
+
+    await dispatch(hi);
+
+    const started = h.tables.flow_runs.find((r) => r.flow_id === "flow-greet")!;
+    expect(h.sendText).toHaveBeenCalledTimes(1);
+    expect(h.sendText).toHaveBeenCalledWith(expect.objectContaining({ source: "flow" }));
+    expect(started).toMatchObject({ status: "failed", end_reason: "account_not_writable" });
+    expect(h.tables.flow_run_events).toContainEqual(
+      expect.objectContaining({
+        event_type: "error",
+        node_key: "bye",
+        payload: { reason: "account_not_writable", detail: "Your organization is suspended." },
+      }),
+    );
+  });
+});

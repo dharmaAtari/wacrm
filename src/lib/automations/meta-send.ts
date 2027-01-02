@@ -1,4 +1,3 @@
-import { sendTextMessage, sendTemplateMessage } from '@/lib/whatsapp/meta-api'
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
 import {
   engineSendInteractiveButtons,
@@ -9,7 +8,9 @@ import {
   persistBotMessage,
   resolveEngineRecipient,
   sendWithPhoneVariants,
+  type EngineSendSource,
 } from '@/lib/whatsapp/engine-send'
+import { withSendPermit, type Sender } from '@/lib/sending/gate'
 import {
   resolveTemplateRow,
   templateContentText,
@@ -43,6 +44,7 @@ interface SendTextArgs {
   userId: string
   conversationId: string
   contactId: string
+  source: EngineSendSource
   text: string
 }
 
@@ -51,6 +53,7 @@ interface SendTemplateArgs {
   userId: string
   conversationId: string
   contactId: string
+  source: EngineSendSource
   templateName: string
   language?: string
   params?: string[]
@@ -71,6 +74,7 @@ interface SendInteractiveArgs {
   userId: string
   conversationId: string
   contactId: string
+  source: EngineSendSource
   payload: InteractiveMessagePayload
 }
 
@@ -88,8 +92,8 @@ interface SendInteractiveArgs {
 export async function engineSendInteractive(
   args: SendInteractiveArgs,
 ): Promise<{ whatsapp_message_id: string }> {
-  const { payload, accountId, userId, conversationId, contactId } = args
-  const common = { accountId, userId, conversationId, contactId }
+  const { payload, accountId, userId, conversationId, contactId, source } = args
+  const common = { accountId, userId, conversationId, contactId, source }
   if (payload.kind === 'buttons') {
     return engineSendInteractiveButtons({
       ...common,
@@ -143,21 +147,22 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
         ).row
       : null
 
-  const attempt = async (phone: string): Promise<string> => {
+  const attempt = async (sender: Sender, phone: string): Promise<string> => {
     if (input.kind === 'template') {
-      const r = await sendTemplateMessage({
+      const r = await sender.template({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
         accountId: input.accountId,
-        templateName: input.templateName,
+        // The row also gives the gate its category.
+        templateName: templateRow?.name ?? input.templateName,
         language: input.language,
         template: templateRow ?? undefined,
         params: input.params,
       })
       return r.messageId
     }
-    const r = await sendTextMessage({
+    const r = await sender.text({
       phoneNumberId: config.phone_number_id,
       accessToken,
       to: phone,
@@ -166,7 +171,19 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
     return r.messageId
   }
 
-  const waMessageId = await sendWithPhoneVariants(db, recipient, attempt)
+  // One permit for the message, whichever form of the number lands.
+  const waMessageId = await withSendPermit(
+    {
+      accountId: input.accountId,
+      contactId: recipient.contact.id,
+      phone: recipient.sendTarget.target,
+      kind: input.kind === 'template' ? 'template' : 'session',
+      templateCategory: templateRow ? (templateRow.category ?? 'Marketing') : null,
+      source: input.source,
+    },
+    (sender) =>
+      sendWithPhoneVariants(db, recipient, (phone) => attempt(sender, phone)),
+  )
 
   const content_type = input.kind === 'template' ? 'template' : 'text'
   // Templates persist the substituted body, same as the manual and

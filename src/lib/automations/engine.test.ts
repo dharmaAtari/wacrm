@@ -40,6 +40,8 @@ const h = vi.hoisted(() => ({
     failUpdateOfPending: null as string | null,
     /** Fails this many updates that would set this status on a pending row. */
     failStatusWrite: null as { status: string; times: number } | null,
+    /** Runs after a contact is written, to change the world between steps. */
+    onContactUpdate: null as (() => void) | null,
   },
 }));
 
@@ -142,6 +144,7 @@ vi.mock("./admin-client", () => {
     if (table === "contacts") {
       if (type === "update") {
         state.updateCalls.push({ table, filters: ops.filters });
+        state.onContactUpdate?.();
         return { data: null, error: null };
       }
       // ownership guard / condition read
@@ -288,6 +291,7 @@ beforeEach(() => {
   h.state.failOn = null;
   h.state.failUpdateOfPending = null;
   h.state.failStatusWrite = null;
+  h.state.onContactUpdate = null;
   vi.clearAllMocks();
 });
 
@@ -2069,5 +2073,57 @@ describe("a step whose database write fails", () => {
     });
     expect(last.steps_executed).toMatchObject([{ status: "failed" }]);
     expect(JSON.stringify(h.state.logUpdates)).not.toContain("secret row text");
+  });
+});
+
+describe("account suspended while a run is going", () => {
+  it("does not run the next step and records the run as failed", async () => {
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [updateStep(), { ...updateStep(), id: "second", position: 1 }];
+    h.state.onContactUpdate = () => {
+      h.state.accountStatus = "suspended";
+    };
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: { message_text: "hi" },
+    });
+
+    expect(h.state.updateCalls).toHaveLength(1);
+    expect(h.state.logUpdates.at(-1)).toMatchObject({
+      status: "failed",
+      error_message: en.LibErrors.auth.accountSuspended,
+      steps_executed: [
+        expect.objectContaining({ status: "success" }),
+        expect.objectContaining({
+          step_id: "second",
+          status: "failed",
+          detail: en.LibErrors.auth.accountSuspended,
+        }),
+      ],
+    });
+  });
+
+  it("sends with source automation", async () => {
+    h.state.owned = { id: "c1" };
+    h.state.ownedConversation = { id: "conv-1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [
+      { ...updateStep(), step_type: "send_message", step_config: { text: "hi" } },
+    ];
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: { conversation_id: "conv-1" },
+    });
+
+    expect(engineSendText).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "automation" }),
+    );
   });
 });

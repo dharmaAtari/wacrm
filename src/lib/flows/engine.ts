@@ -64,7 +64,7 @@ import {
 } from "./types";
 import { UserFacingError, errorForLog, publicErrorText } from "@/lib/errors";
 import { getT } from "@/lib/i18n/translate";
-import { loadAccountState } from "@/lib/account-state/load";
+import { accountStoppedMessage, loadAccountState } from "@/lib/account-state/load";
 
 // ============================================================
 // Pure helpers — extracted so engine.test.ts can exercise them
@@ -431,6 +431,7 @@ async function sendButtonsAndSuspend(
     userId: run.user_id,
     conversationId: run.conversation_id!,
     contactId: run.contact_id!,
+    source: "flow",
     bodyText: interpolateVars(cfg.text, run.vars),
     headerText: interpolateOptionalVars(cfg.header_text, run.vars),
     footerText: interpolateOptionalVars(cfg.footer_text, run.vars),
@@ -472,6 +473,7 @@ async function sendListAndSuspend(
     userId: run.user_id,
     conversationId: run.conversation_id!,
     contactId: run.contact_id!,
+    source: "flow",
     bodyText: interpolateVars(cfg.text, run.vars),
     buttonLabel: interpolateVars(cfg.button_label, run.vars),
     headerText: interpolateOptionalVars(cfg.header_text, run.vars),
@@ -660,6 +662,16 @@ async function advanceFromNodeKey(
       await endRun(db, run.id, "failed", "node_not_found");
       return { outcome: "completed" };
     }
+    // A run may outlast a suspension, so each node asks again.
+    const account = await loadAccountState(db, run.account_id);
+    if (!account.writable) {
+      await logEvent(db, run.id, "error", node.node_key, {
+        reason: "account_not_writable",
+        detail: accountStoppedMessage(account.status),
+      });
+      await endRun(db, run.id, "failed", "account_not_writable");
+      return { outcome: "completed" };
+    }
     await logEvent(db, run.id, "node_entered", node.node_key, {
       node_type: node.node_type,
     });
@@ -676,6 +688,7 @@ async function advanceFromNodeKey(
     userId: run.user_id,
           conversationId: run.conversation_id!,
           contactId: run.contact_id!,
+          source: "flow",
           text: interpolateVars(cfg.text, run.vars),
         });
         await logEvent(db, run.id, "message_sent", node.node_key, {
@@ -701,6 +714,7 @@ async function advanceFromNodeKey(
     userId: run.user_id,
           conversationId: run.conversation_id!,
           contactId: run.contact_id!,
+          source: "flow",
           kind: cfg.media_type,
           link: cfg.media_url,
           caption: cfg.caption
@@ -734,6 +748,7 @@ async function advanceFromNodeKey(
     userId: run.user_id,
           conversationId: run.conversation_id!,
           contactId: run.contact_id!,
+          source: "flow",
           text: interpolateVars(cfg.prompt_text, run.vars),
         });
         await logEvent(db, run.id, "message_sent", node.node_key, {
@@ -1201,6 +1216,7 @@ async function handleReplyForActiveRun(
           userId: run.user_id,
           conversationId: run.conversation_id!,
           contactId: run.contact_id!,
+          source: "flow",
           text: interpolateVars(cfg.prompt_text, run.vars),
         });
       }

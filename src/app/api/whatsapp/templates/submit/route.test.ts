@@ -190,6 +190,16 @@ describe('POST /api/whatsapp/templates/submit', () => {
     await submit()
 
     expect(writes[0].row.waba_id).toBeNull()
+    const query: Record<string, unknown> = {
+      select: () => query,
+      eq: () => query,
+      then: (resolve: (r: unknown) => unknown) => resolve({ data: [{ id: 'tpl-1', ...writes[0].row }] }),
+    }
+    const { row } = await resolveTemplateRow(
+      { from: () => query } as unknown as SupabaseClient,
+      'acct-1', 'order_update', 'en_US', wabaId,
+    )
+    expect(templateSendCategory(row, 'en_US')).toBe('Marketing')
   })
 
   it('stores Marketing when Meta answers with no category', async () => {

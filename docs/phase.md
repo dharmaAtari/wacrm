@@ -139,7 +139,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 
 Built (2 January 2027) with unit tests. The exit check has **not** been run against a live account: nothing was tried against WhatsApp, the SQL checks have never run in CI, and the screens were not seen in light, dark or phone width.
 
-- **Apply order:** 087, 088 and 090 before the new code; 089 with or after it. Then every account presses "Sync from Meta" once; until then its templates count as Marketing.
+- **Apply order:** 087 to 090 together, before the new code; until it runs, the old code cannot submit, sync or edit templates. Then every account presses "Sync from Meta" once; until then its templates count as Marketing.
 - **Behaviour change:** flows and automations keyed on STOP or START words no longer start from them, and the new-contact and first-message triggers are skipped (also later) when the first message is such a word.
 - **Yours:** switch on `template_category_update` in the Meta app, and add `src/lib/sending/` to `AGENTS.md` section 6.
 - **Open gaps:** [reviews/README.md](reviews/README.md#open-follow-ups-from-phase-5-2-january-2027).

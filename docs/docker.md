@@ -209,10 +209,10 @@ docker compose -f docker-compose.supabase.yml run --rm supabase migration up
 docker compose -f docker-compose.supabase.yml run --rm supabase stop
 ```
 
-**Upgrading to the send gate (migrations 087 to 090):** apply 087, 088 and 090
-before you run the new code, or every send fails and deliveries that hold a
-STOP are answered 500. Apply 089 with or after the new code; the old code
-cannot submit, sync or edit templates under it. After the upgrade, every
+**Upgrading to the send gate (migrations 087 to 090):** apply 087 to 090
+together, before you run the new code (`migration up` applies all four), or
+every send fails and deliveries that hold a STOP are answered 500. Until the
+new code runs, the old code cannot submit, sync or edit templates. After the upgrade, every
 account presses "Sync from Meta" once; until then its templates count as
 Marketing.
 

@@ -14,7 +14,7 @@ This file turns [SAAS_ARCHITECTURE.md](SAAS_ARCHITECTURE.md) section 18 into tas
 
 | Phase | What you get | Size | Needs | Milestone | Status (2 Jan 2027) | Claude build time (rough) |
 | --- | --- | --- | --- | --- | --- | --- |
-| R | Fix the review findings | M | – | | Built, except R.8 (dashboard totals) | 2–3 h |
+| R | Fix the review findings | M | – | | Built | 2–3 h |
 | 0 | Domain, Meta verification, legal and tax answers | runs alongside | – | | Not started (yours) | – |
 | 1 | Safety baseline and CI | M | – | | Done, except 1.3 and first CI run | under 1 h |
 | 2 | Account states and the write gate | L | 1 | | Done, except your account review | – |
@@ -43,7 +43,7 @@ From [reviews/README.md](reviews/README.md). Each needs a test where one is prac
 - [x] **R.5** Warn that deleting a contact deletes its chat history.
 - [x] **R.6** Escape formulas in CSV exports.
 - [x] **R.7** Keep processing a webhook batch after one bad item; add timeouts to Meta calls.
-- [ ] **R.8** Store a time zone for out-of-office; do not add different currencies together.
+- [x] **R.8** Store a time zone for out-of-office; do not add different currencies together.
 - [x] **R.9** Make something call the scheduled jobs until the phase 6 worker exists.
 - [x] **R.10** Go through the remaining medium findings and mark each: fix now, later, or accept. *The marks are proposed; you confirm them in [reviews/README.md](reviews/README.md#medium-findings-triage).*
 
@@ -51,7 +51,7 @@ Not tried (2 January 2027): no browser, so the chat switching flows (R.1, R.3) a
 
 Still open:
 
-- **R.8** the time zone is stored and the pipeline screens keep currencies apart, but the dashboard still adds different currencies.
+- **R.8** the dashboard keeps currencies apart only after migration `086` is applied. Out-of-office conditions stored without a time zone still run in UTC (backend M9).
 - The five "fix now" findings in the triage are not done and have no R task yet.
 
 ---
@@ -130,7 +130,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 
 ## Phase 5: Send gate and opt-out (M)
 
-- [ ] **5.1** Write `086_send_gate.sql` and `send-gate-checks.sql`.
+- [ ] **5.1** Write `087_send_gate.sql` and `send-gate-checks.sql`.
 - [ ] **5.2** Create `src/lib/sending/gate.ts` and `opt-out.ts` with unit tests.
 - [ ] **5.3** Move every send path through the gate: `send-message.ts`, `broadcast-core.ts`, automations and flows `meta-send.ts`, the `react` and `broadcast` routes.
 - [ ] **5.4** Handle STOP and START in the webhook, with one fixed confirmation line (decision 9).
@@ -141,7 +141,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 
 ## Phase 6: Queue, worker and broadcasts (L)
 
-- [ ] **6.1** Write `087_jobs_and_inbox.sql` and `jobs-checks.sql`. **Do not apply it yet** (see 6.9).
+- [ ] **6.1** Write `088_jobs_and_inbox.sql` and `jobs-checks.sql`. **Do not apply it yet** (see 6.9).
 - [ ] **6.2** Build `src/lib/jobs/` (claim, heartbeat, retry, time budget) with unit tests.
 - [ ] **6.3** Add `api/internal/tick/route.ts` and `scripts/ticker.mjs`; add the worker to `Dockerfile` and `docker-compose.yml`.
 - [ ] **6.4** Durable inbox: the webhook saves first, processing moves to `src/lib/inbound/`, and the platform verify token is used.
@@ -149,7 +149,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 - [ ] **6.6** Add broadcast create, resume and cancel routes; update `api/v1/broadcasts`, `broadcast-core.ts`, `broadcast-resume.ts`.
 - [ ] **6.7** Rewrite `src/hooks/use-broadcast-sending.ts` to use them, behind `features.queue_broadcasts`.
 - [ ] **6.8** Add the `/admin/system` page and the health route.
-- [ ] **6.9** Release in this order: deploy with the flag off, apply 087 **only when the new hook is live**, switch the flag on for your organization, then for others, then delete `api/whatsapp/broadcast/route.ts`.
+- [ ] **6.9** Release in this order: deploy with the flag off, apply 088 **only when the new hook is live**, switch the flag on for your organization, then for others, then delete `api/whatsapp/broadcast/route.ts`.
 - [ ] **6.10** Add the durability, broadcast, fairness and worker-crash tests (§17.4).
 
 **Exit check:** a 200-recipient broadcast finishes with every browser closed and survives a restart without a double send; no incoming message is lost when the web container is killed.
@@ -169,7 +169,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 
 ## Phase 8: Lifecycle, email and manual payment (L)
 
-- [ ] **8.1** Write `088_billing.sql` and `billing-checks.sql`.
+- [ ] **8.1** Write `089_billing.sql` and `billing-checks.sql`.
 - [ ] **8.2** Build `src/lib/email/` and the email job handler.
 - [ ] **8.3** Lifecycle, usage-reconcile and prune jobs: reminders, trial end, `past_due`, suspension after 7 days.
 - [ ] **8.4** `lib/billing/invoice.ts` with tax split and financial-year tests. *Needs:* 0.3.
@@ -183,7 +183,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 
 ## Phase 9: Export and delete (M)
 
-- [ ] **9.1** Write `089_account_deletion.sql` and create the private `exports` bucket.
+- [ ] **9.1** Write `090_account_deletion.sql` and create the private `exports` bucket.
 - [ ] **9.2** Export job, admin route and button; works for suspended and cancelled organizations.
 - [ ] **9.3** Delete job, admin route and button.
 - [ ] **9.4** Test both. *Done when:* an export holds only that organization; after deletion no row, file or login remains, but invoices, payments and audit records do.
@@ -199,7 +199,7 @@ Built: 4.1 to 4.9, with unit tests and database checks. Boxes are ticked only af
 
 ## Phase 11: Embedded Signup, after Meta approves (L)
 
-- [ ] **11.1** Write `090_whatsapp_embedded_signup.sql`.
+- [ ] **11.1** Write `091_whatsapp_embedded_signup.sql`.
 - [ ] **11.2** `api/whatsapp/embedded-signup/complete/route.ts`, sharing a helper with the existing config route.
 - [ ] **11.3** "Connect WhatsApp" button; allow Meta's script in `next.config.ts`.
 - [ ] **11.4** Token-check job that records `token_status`.

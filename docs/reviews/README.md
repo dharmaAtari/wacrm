@@ -27,7 +27,7 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 | Deleting a contact deletes the whole chat history without saying so | frontend M10 | Fixed: 9df8b43 (the warning now says so) |
 | CSV export can run a formula in Excel from a customer's profile name | security M1 | Fixed: d7a8774, 7231fda, 785b5db, 071d0cd |
 | One bad item drops the rest of a webhook batch; most Meta calls have no timeout | backend H2, H6 | Fixed: 68578e9, bed8d9e, 4dbe792 |
-| Out-of-office can be 5.5 hours off; deals in different currencies are added together | backend M9, M16 | **Partly fixed** (8842308, 184700e): still open, see below |
+| Out-of-office can be 5.5 hours off; deals in different currencies are added together | backend M9, M16 | M16 fixed (8842308, migration 086). M9 **partly fixed** (8842308, 184700e): see below |
 | Nothing calls the scheduled jobs, so wait steps never resume | backend M13 | Fixed: fb828c6. Docker not run |
 
 ## Medium findings: triage
@@ -59,8 +59,8 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 | M12 | The scheduled job drains 50 waits a call, and a brief database error fails a wait | Later (phase 6) | Replaced by the job queue |
 | M13 | Nothing calls the scheduled jobs | Fixed (fb828c6) | A `ticker` service; not run in docker. Without Compose it must be started by hand |
 | M14 | Outgoing webhooks get one attempt | Later (phase 6) | Task 6.5 moves them to the queue |
-| M15 | No index on `broadcast_recipients(contact_id)` | Later (phase 6) | Add it with migration 087, or sooner with any migration |
-| M16 | Deals in different currencies are added together | Fix now | **Partly fixed** (8842308): the pipeline board and analytics keep currencies apart. The dashboard still adds them; it needs a migration |
+| M15 | No index on `broadcast_recipients(contact_id)` | Later (phase 6) | Add it with migration 088, or sooner with any migration |
+| M16 | Deals in different currencies are added together | Fix now | Fixed: 8842308 (pipeline board and analytics) and migration `086` (dashboard), which has to be applied |
 | M17 | The dashboard scans all messages on every load | Later (phase 12) | Suspected only; measure with real volume |
 | M18 | Rate limits are counted per process | Later (phase 12) | Task 12.1; consider before hosting |
 

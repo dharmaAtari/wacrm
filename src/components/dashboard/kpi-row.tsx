@@ -4,6 +4,7 @@ import { useFormatter, useTranslations } from 'next-intl'
 
 import { formatCurrency } from '@/lib/currency'
 import {
+  amountTotals,
   compare,
   ratio,
   seriesValues,
@@ -70,7 +71,11 @@ export function KpiRow({
         title={t('dealsWon')}
         info={t('dealsWonInfo')}
         value={format.number(kpis.dealsWon)}
-        unit={formatCurrency(kpis.dealsWonValue, currency)}
+        unit={amountTotals(kpis.dealsWonValue, currency).map((a) => (
+          <span key={a.currency} className="mr-2 inline-block">
+            {formatCurrency(a.total, a.currency)}
+          </span>
+        ))}
         change={compare(kpis.dealsWon, kpis.dealsWonPrevious)}
         comparisonLabel={comparisonLabel}
         footer={<Sparkline values={seriesValues(volume.series, 'dealsWon')} />}

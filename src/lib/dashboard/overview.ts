@@ -1,8 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
+import { totalsByCurrency, type CurrencyTotal } from '@/lib/currency'
+
 export const OVERVIEW_RANGES = [1, 7, 30, 90] as const
 export type OverviewRange = (typeof OVERVIEW_RANGES)[number]
 export const DEFAULT_OVERVIEW_RANGE: OverviewRange = 7
+
+/** One total per currency. A plain number comes from a database without migration 086. */
+export type CurrencyAmounts = number | { currency: string; value: number }[]
+
+export function amountTotals(amounts: CurrencyAmounts, fallback: string): CurrencyTotal[] {
+  return totalsByCurrency(typeof amounts === 'number' ? [{ value: amounts }] : amounts, fallback)
+}
 
 export interface FailedMessage {
   id: string
@@ -78,7 +87,7 @@ export interface OverviewKpis {
   resolvedPrevious: number
   dealsWon: number
   dealsWonPrevious: number
-  dealsWonValue: number
+  dealsWonValue: CurrencyAmounts
   broadcastDelivered: number
   broadcastRead: number
   broadcastDeliveredPrevious: number
@@ -91,7 +100,7 @@ export interface PipelineStageStat {
   name: string
   color: string
   dealCount: number
-  totalValue: number
+  totalValue: CurrencyAmounts
 }
 
 export interface PipelineStats {

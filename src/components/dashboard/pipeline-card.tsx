@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { AlertTriangle, GitBranch } from '@/components/icons'
 import { useFormatter, useTranslations } from 'next-intl'
 
@@ -15,8 +15,8 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { formatCurrency } from '@/lib/currency'
-import { ratio, type DashboardOverview } from '@/lib/dashboard/overview'
+import { formatCurrency, totalsByCurrency } from '@/lib/currency'
+import { amountTotals, ratio, type DashboardOverview } from '@/lib/dashboard/overview'
 import { EmptyState } from './empty-state'
 import { Skeleton } from './skeleton'
 
@@ -33,9 +33,17 @@ export function PipelineCard({
 
   const pipelines = data?.pipeline.pipelines ?? []
   const pipelineId = chosen && pipelines.some((p) => p.id === chosen) ? chosen : (pipelines[0]?.id ?? null)
-  const stages = (data?.pipeline.stages ?? []).filter((s) => s.pipelineId === pipelineId)
-  const maxValue = Math.max(1, ...stages.map((s) => s.totalValue))
-  const openValue = stages.reduce((sum, s) => sum + s.totalValue, 0)
+  const stages = (data?.pipeline.stages ?? [])
+    .filter((s) => s.pipelineId === pipelineId)
+    .map((s) => ({ ...s, amounts: amountTotals(s.totalValue, currency) }))
+  const amounts = stages.flatMap((s) => s.amounts)
+  const openTotals = totalsByCurrency(
+    amounts.map((a) => ({ currency: a.currency, value: a.total })),
+    currency,
+  )
+  // A bar is only compared with bars of the same currency.
+  const maxValue = (code: string) =>
+    Math.max(1, ...amounts.filter((a) => a.currency === code).map((a) => a.total))
   const openDeals = stages.reduce((sum, s) => sum + s.dealCount, 0)
   const stats = data?.pipeline.stats.find((s) => s.pipelineId === pipelineId) ?? null
   const winRate = stats ? ratio(stats.won, stats.won + stats.lost) : null
@@ -80,15 +88,21 @@ export function PipelineCard({
                   <p className="truncate text-foreground">{s.name}</p>
                   <p className="text-xs text-muted-foreground">{t('deals', { count: s.dealCount })}</p>
                 </div>
-                <div className="h-4 rounded bg-muted">
-                  <div
-                    className="h-full rounded bg-primary"
-                    style={{ width: `${(s.totalValue / maxValue) * 100}%` }}
-                  />
+                <div className="col-span-2 grid grid-cols-subgrid items-center gap-y-1">
+                  {s.amounts.map((a) => (
+                    <Fragment key={a.currency}>
+                      <div className="h-4 rounded bg-muted">
+                        <div
+                          className="h-full rounded bg-primary"
+                          style={{ width: `${(a.total / maxValue(a.currency)) * 100}%` }}
+                        />
+                      </div>
+                      <span className="text-right font-medium text-foreground tabular-nums">
+                        {formatCurrency(a.total, a.currency)}
+                      </span>
+                    </Fragment>
+                  ))}
                 </div>
-                <span className="text-right font-medium text-foreground tabular-nums">
-                  {formatCurrency(s.totalValue, currency)}
-                </span>
               </li>
             ))}
           </ul>
@@ -98,7 +112,11 @@ export function PipelineCard({
             <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
               <span>
                 {t('open')}{' '}
-                <b className="font-semibold text-foreground tabular-nums">{formatCurrency(openValue, currency)}</b>
+                {openTotals.map((a) => (
+                  <b key={a.currency} className="mr-2 font-semibold text-foreground tabular-nums">
+                    {formatCurrency(a.total, a.currency)}
+                  </b>
+                ))}
               </span>
               <span>
                 {t('winRate')}{' '}

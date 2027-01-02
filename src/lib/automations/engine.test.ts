@@ -42,6 +42,8 @@ const h = vi.hoisted(() => ({
     failStatusWrite: null as { status: string; times: number } | null,
     /** Runs after a contact is written, to change the world between steps. */
     onContactUpdate: null as (() => void) | null,
+    /** Filters of every update of a run or its log. */
+    rowUpdates: [] as { table: string; filters: [string, string, unknown][] }[],
   },
 }));
 
@@ -76,6 +78,9 @@ vi.mock("./admin-client", () => {
     newestFirst?: string;
   }) {
     const { table, type } = ops;
+    if (type === "update" && (table === "automation_logs" || table === "automation_pending_executions")) {
+      state.rowUpdates.push({ table, filters: ops.filters });
+    }
     if (state.failOn === `${table}:${type}` || state.failOn === `${table}:${ops.columns}`) {
       return { data: null, error: { code: "XX001", message: "secret row text" } };
     }
@@ -261,9 +266,10 @@ import {
   runAutomationsForTrigger,
   triggerMatches,
 } from "./engine";
-import { engineSendInteractive, engineSendText } from "./meta-send";
+import { engineSendInteractive, engineSendTemplate, engineSendText } from "./meta-send";
 import en from "../../../messages/en.json";
 import { MetaApiError } from "@/lib/whatsapp/meta-api";
+import { SendRefusedError } from "@/lib/sending/gate";
 import type { Automation, KeywordMatchTriggerConfig } from "@/types";
 
 const ACCOUNT = "acct-1";
@@ -292,6 +298,7 @@ beforeEach(() => {
   h.state.failUpdateOfPending = null;
   h.state.failStatusWrite = null;
   h.state.onContactUpdate = null;
+  h.state.rowUpdates = [];
   vi.clearAllMocks();
 });
 
@@ -1706,7 +1713,7 @@ describe("wait_for_reply", () => {
         step("hii", "condition", 0, contains("Hii")),
         step("inBranch", "send_message", 0, say("in branch"), { id: "hii", branch: "yes" }),
       ];
-      h.state.pending.push({ id: "p1", status: "running" });
+      h.state.pending.push({ id: "p1", account_id: ACCOUNT, status: "running" });
       h.state.failOn = "automation_steps:id, parent_step_id, branch, position";
 
       await resumePendingExecution({
@@ -2125,5 +2132,128 @@ describe("account suspended while a run is going", () => {
     expect(engineSendText).toHaveBeenCalledWith(
       expect.objectContaining({ source: "automation" }),
     );
+  });
+});
+
+describe("runs and their steps stay inside one account", () => {
+  function sendingRun(step: Record<string, unknown>) {
+    h.state.owned = { id: "c1" };
+    h.state.ownedConversation = { id: "conv-1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [{ ...updateStep(), ...step }];
+    return runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: { conversation_id: "conv-1" },
+    });
+  }
+
+  const resume = (accountId: string) =>
+    resumePendingExecution({
+      id: "p1",
+      automation_id: "a1",
+      user_id: "u1",
+      account_id: accountId,
+      contact_id: "c1",
+      log_id: "log1",
+      parent_step_id: null,
+      branch: null,
+      next_step_position: 0,
+      context: {},
+    });
+
+  it("does not resume an automation of another account", async () => {
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [updateStep()];
+    h.state.pending.push({ id: "p1", account_id: "acct-2", status: "running" });
+
+    await resume("acct-2");
+
+    expect(h.state.updateCalls).toHaveLength(0);
+    expect(h.state.pending[0].status).toBe("failed");
+  });
+
+  it("filters every run and log update by account", async () => {
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [updateStep()];
+    h.state.pending.push(
+      { id: "p1", account_id: ACCOUNT, status: "running" },
+      {
+        id: "p2",
+        account_id: ACCOUNT,
+        status: "running",
+        log_id: "log2",
+        claimed_at: "2020-01-01T00:00:00Z",
+        context: {},
+      },
+    );
+
+    await resume(ACCOUNT);
+    await requeueStalledExecutions();
+    await sendingRun({ step_type: "wait", step_config: { amount: 1, unit: "hours" } });
+
+    expect(new Set(h.state.rowUpdates.map((u) => u.table))).toEqual(
+      new Set(["automation_logs", "automation_pending_executions"]),
+    );
+    for (const update of h.state.rowUpdates) {
+      expect(update.filters).toContainEqual(["eq", "account_id", ACCOUNT]);
+    }
+  });
+
+  it("records a refused template as a failed step with the reason", async () => {
+    const reason = en.LibErrors.send.contactOptedOut;
+    vi.mocked(engineSendTemplate).mockRejectedValueOnce(
+      new SendRefusedError("contact_opted_out", 409, reason),
+    );
+
+    await sendingRun({ step_type: "send_template", step_config: { template_name: "promo" } });
+
+    expect(h.state.logUpdates.at(-1)).toMatchObject({
+      status: "failed",
+      error_message: reason,
+      steps_executed: [expect.objectContaining({ status: "failed", detail: reason })],
+    });
+  });
+
+  it("sends a template with source automation", async () => {
+    await sendingRun({ step_type: "send_template", step_config: { template_name: "promo" } });
+
+    expect(engineSendTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "automation" }),
+    );
+  });
+
+  it("sends buttons with source automation", async () => {
+    await sendingRun({
+      step_type: "send_buttons",
+      step_config: { kind: "buttons", body: "Pick", buttons: [{ id: "a", title: "A" }] },
+    });
+
+    expect(engineSendInteractive).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "automation" }),
+    );
+  });
+
+  it("uses the neutral message when the status cannot be loaded mid-run", async () => {
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [updateStep(), { ...updateStep(), id: "second", position: 1 }];
+    h.state.onContactUpdate = () => {
+      h.state.accountLoadFails = true;
+    };
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: { message_text: "hi" },
+    });
+
+    expect(h.state.updateCalls).toHaveLength(1);
+    expect(h.state.logUpdates.at(-1)).toMatchObject({
+      status: "failed",
+      error_message: en.LibErrors.send.accountNotWritable,
+    });
   });
 });

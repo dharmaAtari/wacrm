@@ -4,20 +4,23 @@ import type { FakeTables } from "./fake-db.test-helper";
 const h = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
   failingTables: new Set<string>(),
+  updates: [] as { table: string; columns: string[] }[],
+  sendMedia: vi.fn(async () => ({ whatsapp_message_id: "wamid.media" })),
+  sendList: vi.fn(async () => ({ whatsapp_message_id: "wamid.list" })),
   sendText: vi.fn(async () => ({ whatsapp_message_id: "wamid.text" })),
   sendButtons: vi.fn(async () => ({ whatsapp_message_id: "wamid.buttons" })),
 }));
 
 vi.mock("./admin-client", async () => {
   const { createFakeDb } = await import("./fake-db.test-helper");
-  return { supabaseAdmin: () => createFakeDb(h.tables as FakeTables, h.failingTables) };
+  return { supabaseAdmin: () => createFakeDb(h.tables as FakeTables, h.failingTables, h.updates) };
 });
 
 vi.mock("./meta-send", () => ({
   engineSendText: h.sendText,
-  engineSendMedia: vi.fn(async () => ({ whatsapp_message_id: "wamid.media" })),
+  engineSendMedia: h.sendMedia,
   engineSendInteractiveButtons: h.sendButtons,
-  engineSendInteractiveList: vi.fn(async () => ({ whatsapp_message_id: "wamid.list" })),
+  engineSendInteractiveList: h.sendList,
 }));
 
 import { closureForActiveRun, dispatchInboundToFlows } from "./engine";
@@ -136,6 +139,9 @@ beforeEach(() => {
   h.failingTables.clear();
   h.sendText.mockClear();
   h.sendButtons.mockClear();
+  h.sendMedia.mockClear();
+  h.sendList.mockClear();
+  h.updates.length = 0;
 });
 
 describe("closureForActiveRun", () => {
@@ -342,6 +348,174 @@ describe("account suspended while a flow run is going", () => {
         event_type: "error",
         node_key: "bye",
         payload: { reason: "account_not_writable", detail: "Your organization is suspended." },
+      }),
+    );
+  });
+});
+
+const typed = (text: string): ParsedInbound => ({ kind: "text", text, meta_message_id: "m-typed" });
+
+function replaceNode(nodeKey: string, node_type: string, config: Record<string, unknown>) {
+  const node = h.tables.flow_nodes.find((n) => n.node_key === nodeKey)!;
+  Object.assign(node, { node_type, config });
+}
+
+const FOREIGN_CONVERSATION = { id: "cv-other", account_id: "acct-2", status: "open" };
+
+describe("flow queries stay inside the run's account", () => {
+  it.each([
+    ["acct-1", "pending"],
+    ["acct-2", "open"],
+  ])("a handoff node moves a conversation of %s to %s", async (owner, status) => {
+    setup("active");
+    replaceNode("thanks", "handoff", { assign_to: "agent-1" });
+    h.tables.conversations = [{ ...FOREIGN_CONVERSATION, id: "cv-1", account_id: owner }];
+
+    await dispatch(tap("m-1"));
+
+    expect(h.tables.conversations[0].status).toBe(status);
+  });
+
+  it.each([
+    ["acct-1", "pending"],
+    ["acct-2", "open"],
+  ])("a fallback handoff moves a conversation of %s to %s", async (owner, status) => {
+    setup("active");
+    h.tables.flows[0].fallback_policy = { on_unknown_reply: "handoff" };
+    h.tables.conversations = [{ ...FOREIGN_CONVERSATION, id: "cv-1", account_id: owner }];
+
+    await dispatch(typed("what?"));
+
+    expect(h.tables.conversations[0].status).toBe(status);
+  });
+
+  it("does not read a contact of another account in a condition", async () => {
+    setup("active");
+    replaceNode("thanks", "condition", {
+      subject: "contact_field",
+      subject_key: "name",
+      operator: "present",
+      true_next: "found",
+      false_next: "missing",
+    });
+    h.tables.flow_nodes.push(
+      { flow_id: "flow-menu", node_key: "found", node_type: "send_message", config: { text: "found", next_node_key: "done" } },
+      { flow_id: "flow-menu", node_key: "missing", node_type: "send_message", config: { text: "missing", next_node_key: "done" } },
+    );
+    h.tables.contacts = [{ id: "ct-1", account_id: "acct-2", name: "Secret" }];
+
+    await dispatch(tap("m-1"));
+
+    expect(h.sendText).toHaveBeenCalledWith(expect.objectContaining({ text: "missing" }));
+    expect(h.sendText).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not run a flow of another account", async () => {
+    setup("active");
+    h.tables.flows[0].account_id = "acct-2";
+
+    await dispatch(tap("m-1"));
+
+    expect(run("run-1")).toMatchObject({ status: "cancelled", end_reason: "flow_not_active" });
+    expect(h.sendText).not.toHaveBeenCalled();
+  });
+
+  const PROMPTS = [
+    ["send_buttons", "wamid.buttons", { text: "Pick", buttons: [] }],
+    ["send_list", "wamid.list", { text: "Pick", button_label: "Open", sections: [] }],
+    ["collect_input", "wamid.text", { prompt_text: "Name?", var_key: "name", next_node_key: "bye" }],
+  ] as const;
+
+  it.each(PROMPTS)(
+    "%s does not keep a message of another conversation as its prompt",
+    async (nodeType, wamid, config) => {
+      setup("archived");
+      replaceNode("greet", nodeType, { ...config });
+      h.tables.messages = [{ id: "foreign", message_id: wamid, conversation_id: "cv-other" }];
+
+      await dispatch(hi);
+
+      const started = h.tables.flow_runs.find((r) => r.flow_id === "flow-greet")!;
+      expect(started.last_prompt_message_id).toBeNull();
+    },
+  );
+
+  it("filters every flow_runs and conversations update by account", async () => {
+    setup("archived");
+    await dispatch(hi);
+
+    expect(h.updates.length).toBeGreaterThan(1);
+    for (const update of h.updates) {
+      expect(update.columns).toContain("account_id");
+    }
+
+    h.updates.length = 0;
+    setup("active");
+    await dispatch(tap("m-1"));
+    setup("active");
+    await dispatch(typed("what?"));
+
+    expect(h.updates.length).toBeGreaterThan(2);
+    for (const update of h.updates) {
+      expect(update.columns).toContain("account_id");
+    }
+  });
+});
+
+describe("flow sends name their source", () => {
+  const flow = expect.objectContaining({ source: "flow" });
+
+  it.each([
+    ["send_media", h.sendMedia, { media_type: "image", media_url: "https://cdn.example.com/a.png", next_node_key: "bye" }],
+    ["collect_input", h.sendText, { prompt_text: "Name?", var_key: "name", next_node_key: "bye" }],
+    ["send_buttons", h.sendButtons, { text: "Pick", buttons: [] }],
+    ["send_list", h.sendList, { text: "Pick", button_label: "Open", sections: [] }],
+  ] as const)("%s sends with source flow", async (nodeType, send, config) => {
+    setup("archived");
+    replaceNode("greet", nodeType, { ...config });
+
+    await dispatch(hi);
+
+    expect(send).toHaveBeenCalledWith(flow);
+  });
+
+  it("a re-sent menu has source flow", async () => {
+    setup("active");
+
+    await dispatch(typed("what?"));
+
+    expect(h.sendButtons).toHaveBeenCalledWith(flow);
+  });
+
+  it("a re-sent question has source flow", async () => {
+    setup("active");
+    replaceNode("menu", "collect_input", { prompt_text: "Name?", var_key: "name", next_node_key: "thanks" });
+
+    await dispatch(typed("   "));
+
+    expect(h.sendText).toHaveBeenCalledWith(flow);
+  });
+});
+
+describe("account status cannot be loaded during a flow run", () => {
+  it("stops with the neutral message", async () => {
+    setup("archived");
+    replaceNode("bye", "send_message", { text: "Bye", next_node_key: "end" });
+    h.sendText.mockImplementationOnce(async () => {
+      h.failingTables.add("accounts");
+      return { whatsapp_message_id: "wamid.text" };
+    });
+
+    await dispatch(hi);
+
+    expect(h.sendText).toHaveBeenCalledTimes(1);
+    expect(h.tables.flow_run_events).toContainEqual(
+      expect.objectContaining({
+        node_key: "bye",
+        payload: {
+          reason: "account_not_writable",
+          detail: "This account cannot send messages at the moment",
+        },
       }),
     );
   });

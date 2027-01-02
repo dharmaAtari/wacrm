@@ -10,12 +10,23 @@ function readColumn(row: Row, column: string): unknown {
   return json?.[jsonKey] ?? null;
 }
 
-export function createFakeDb(tables: FakeTables, failingTables: ReadonlySet<string> = new Set()) {
+export interface RecordedUpdate {
+  table: string;
+  /** Columns the update was filtered on. */
+  columns: string[];
+}
+
+export function createFakeDb(
+  tables: FakeTables,
+  failingTables: ReadonlySet<string> = new Set(),
+  updates: RecordedUpdate[] = [],
+) {
   let idCounter = 0;
 
   function from(table: string) {
     tables[table] ??= [];
     const filters: Filter[] = [];
+    const columns: string[] = [];
     let op: "select" | "update" | "insert" | "delete" = "select";
     let patch: Row = {};
     let inserted: Row[] = [];
@@ -53,6 +64,7 @@ export function createFakeDb(tables: FakeTables, failingTables: ReadonlySet<stri
         return builder;
       },
       eq: (column: string, value: unknown) => {
+        columns.push(column);
         filters.push((r) => readColumn(r, column) === value);
         return builder;
       },
@@ -75,6 +87,7 @@ export function createFakeDb(tables: FakeTables, failingTables: ReadonlySet<stri
       },
       update: (values: Row) => {
         op = "update";
+        updates.push({ table, columns });
         patch = values;
         return builder;
       },

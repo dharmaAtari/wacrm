@@ -42,6 +42,8 @@ export async function loadAccountState(
 
 /** What to record when a run stops because its account may no longer write. */
 export function accountStoppedMessage(status: string | null): string {
+  // Not loaded: do not claim to know why.
+  if (status === null) return getT('LibErrors.send')('accountNotWritable')
   const code = writeRefusalCode(status) ?? 'account_suspended'
   return getT('LibErrors.auth')(STATE_MESSAGE_KEYS[code])
 }

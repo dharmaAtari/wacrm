@@ -189,8 +189,8 @@ export async function resumePendingExecution(pending: {
   if (!account.writable) {
     // A status that cannot be loaded may be fine next run, so the wait
     // goes back in the queue. A known one ends it: it must not fire late.
-    if (account.status === null) await requeueRun({ id: pending.id, log_id: pending.log_id })
-    else await markPending(pending.id, 'expired')
+    if (account.status === null) await requeueRun({ id: pending.id, account_id: pending.account_id, log_id: pending.log_id })
+    else await markPending(pending.id, pending.account_id, 'expired')
     return
   }
 
@@ -198,25 +198,26 @@ export async function resumePendingExecution(pending: {
     .from('automations')
     .select('*')
     .eq('id', pending.automation_id)
+    .eq('account_id', pending.account_id)
     .single()
 
   if (error || !automation) {
     console.error('[automations] resume: missing automation', pending.automation_id, error?.code)
-    await markPending(pending.id, 'failed')
+    await markPending(pending.id, pending.account_id, 'failed')
     return
   }
 
   if (!(automation as Automation).is_active) {
-    await markPending(pending.id, 'expired')
-    await setLogError(pending.log_id, tErr('pausedWhileWaiting'))
+    await markPending(pending.id, pending.account_id, 'expired')
+    await setLogError(pending.log_id, pending.account_id, tErr('pausedWhileWaiting'))
     return
   }
 
   try {
     const resumePoint = await resolveResumePoint(pending, pending.automation_id)
     if (!resumePoint) {
-      await markPending(pending.id, 'expired')
-      await setLogError(pending.log_id, tErr('stepRemovedWhileWaiting'))
+      await markPending(pending.id, pending.account_id, 'expired')
+      await setLogError(pending.log_id, pending.account_id, tErr('stepRemovedWhileWaiting'))
       return
     }
     await runResumed({
@@ -228,10 +229,10 @@ export async function resumePendingExecution(pending: {
       triggerEvent: 'resumed_wait',
       pendingId: pending.id,
     })
-    await markPending(pending.id, 'done')
+    await markPending(pending.id, pending.account_id, 'done')
   } catch (err) {
     console.error('[automations] resume failed:', errorForLog(err))
-    await markPending(pending.id, 'failed')
+    await markPending(pending.id, pending.account_id, 'failed')
   }
 }
 
@@ -299,6 +300,7 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
       .from('automation_pending_executions')
       .update({ status: 'running', claimed_at: claimedAt, run_at: claimedAt, context })
       .eq('id', pending.id)
+      .eq('account_id', input.accountId)
       .eq('status', 'awaiting_reply')
       .select('id')
       .maybeSingle()
@@ -315,15 +317,15 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
     if (!automation || !(automation as Automation).is_active) {
       // Paused or deleted while waiting: drop the wait and let the
       // message go through the normal triggers instead.
-      await markPending(pending.id, 'expired')
-      await setLogError(pending.log_id, tErr('pausedWhileWaitingForReply'))
+      await markPending(pending.id, input.accountId, 'expired')
+      await setLogError(pending.log_id, input.accountId, tErr('pausedWhileWaitingForReply'))
       return false
     }
 
     const resumePoint = await resolveResumePoint(pending, pending.automation_id)
     if (!resumePoint) {
-      await markPending(pending.id, 'expired')
-      await setLogError(pending.log_id, tErr('stepRemovedWhileWaiting'))
+      await markPending(pending.id, input.accountId, 'expired')
+      await setLogError(pending.log_id, input.accountId, tErr('stepRemovedWhileWaiting'))
       return false
     }
 
@@ -336,14 +338,14 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
       triggerEvent: 'resumed_reply',
       pendingId: pending.id,
     })
-    await markPending(pending.id, 'done')
+    await markPending(pending.id, input.accountId, 'done')
     return true
   } catch (err) {
     console.error('[automations] awaiting-reply resume failed:', errorForLog(err))
     if (claimedId) {
       // The message was already taken by the claim; report it consumed so
       // it doesn't ALSO fan out to other automations.
-      await markPending(claimedId, 'failed').catch(() => {})
+      await markPending(claimedId, input.accountId, 'failed').catch(() => {})
       return true
     }
     return false
@@ -376,14 +378,14 @@ export async function expireAwaitingReplies(now: Date = new Date()): Promise<num
     .eq('status', 'awaiting_reply')
     .lte('run_at', now.toISOString())
     .in('account_id', accountIds)
-    .select('id, log_id')
+    .select('id, log_id, account_id')
   if (error) {
     console.error('[automations] expire awaiting replies failed:', error?.code)
     return 0
   }
-  const rows = (data ?? []) as { id: string; log_id: string | null }[]
+  const rows = (data ?? []) as { id: string; account_id: string; log_id: string | null }[]
   for (const row of rows) {
-    await setLogError(row.log_id, tErr('noReplyWithin24h'))
+    await setLogError(row.log_id, row.account_id, tErr('noReplyWithin24h'))
   }
   return rows.length
 }
@@ -472,7 +474,7 @@ export async function requeueStalledExecutions(now: Date = new Date()): Promise<
   }
   const accountIds = new Set(await writableAmong(stalled))
   let requeued = 0
-  for (const row of (stalled ?? []) as (ClaimedRun & { account_id: string })[]) {
+  for (const row of (stalled ?? []) as ClaimedRun[]) {
     if (!accountIds.has(row.account_id)) continue
     const count = row.context?.requeue_count ?? 0
     if (count >= MAX_STALLED_REQUEUES) {
@@ -486,6 +488,7 @@ export async function requeueStalledExecutions(now: Date = new Date()): Promise<
 
 interface ClaimedRun {
   id: string
+  account_id: string
   log_id: string | null
   /** Given, the run is only moved if nobody has refreshed its claim. */
   claimed_at?: string
@@ -506,6 +509,7 @@ function moveClaimedRun(
     .from('automation_pending_executions')
     .update(values)
     .eq('id', run.id)
+    .eq('account_id', run.account_id)
     .eq('status', 'running')
   return (run.claimed_at ? update.eq('claimed_at', run.claimed_at) : update).select('id')
 }
@@ -516,7 +520,7 @@ async function failStalledRun(run: ClaimedRun): Promise<void> {
     console.error('[automations] fail stalled run failed:', error.code)
     return
   }
-  if ((data ?? []).length > 0) await finalizeLog(run.log_id, 'failed', tErr('stalledTooOften'))
+  if ((data ?? []).length > 0) await finalizeLog(run.log_id, run.account_id, 'failed', tErr('stalledTooOften'))
 }
 
 /**
@@ -537,7 +541,7 @@ async function requeueRun(run: ClaimedRun): Promise<boolean> {
     return false
   }
   const moved = (result.data ?? []).length > 0
-  if (moved && replaced) await setLogError(run.log_id, tErr('supersededByNewerRun'))
+  if (moved && replaced) await setLogError(run.log_id, run.account_id, tErr('supersededByNewerRun'))
   return moved && !replaced
 }
 
@@ -650,12 +654,12 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
 
   if (stepsErr) {
     console.error('[automations] step load failed:', stepsErr?.code)
-    await finalizeLog(args.logId, 'failed', tAuto('stepFailed'))
+    await finalizeLog(args.logId, args.automation.account_id, 'failed', tAuto('stepFailed'))
     return 'failed'
   }
   if (!steps || steps.length === 0) {
     if (args.parentStepId === null && args.logId) {
-      await finalizeLog(args.logId, 'success', null)
+      await finalizeLog(args.logId, args.automation.account_id, 'success', null)
     }
     return 'completed'
   }
@@ -665,7 +669,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
   let errorMessage: string | null = null
 
   for (const step of steps as AutomationStep[]) {
-    if (args.pendingId) await refreshClaim(args.pendingId)
+    if (args.pendingId) await refreshClaim(args.pendingId, args.automation.account_id)
 
     // A run may outlast a suspension, so each step asks again.
     const account = await loadAccountState(db, args.automation.account_id)
@@ -776,10 +780,10 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
   }
 
   if (args.parentStepId === null) {
-    await appendResults(args.logId, results, status, errorMessage)
+    await appendResults(args.logId, args.automation.account_id, results, status, errorMessage)
   } else {
     // Nested branch — just append results; parent scope decides final status.
-    await appendResults(args.logId, results, null, errorMessage)
+    await appendResults(args.logId, args.automation.account_id, results, null, errorMessage)
   }
   return status === 'failed' ? 'failed' : 'completed'
 }
@@ -788,11 +792,12 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
  * Keep a running run's claim young, so that only one that has stopped
  * goes stale and is requeued.
  */
-async function refreshClaim(id: string): Promise<void> {
+async function refreshClaim(id: string, accountId: string): Promise<void> {
   const { error } = await supabaseAdmin()
     .from('automation_pending_executions')
     .update({ claimed_at: new Date().toISOString() })
     .eq('id', id)
+    .eq('account_id', accountId)
     .eq('status', 'running')
   if (error) console.error('[automations] claim refresh failed:', error.code)
 }
@@ -806,6 +811,7 @@ async function suspend(
   // Only the outermost scope owns the log status (same rule as below).
   await appendResults(
     args.logId,
+    args.automation.account_id,
     results,
     args.parentStepId === null ? 'partial' : null,
     errorMessage,
@@ -827,7 +833,7 @@ async function runResumed(args: ExecuteArgs): Promise<void> {
 
   while (outcome === 'completed' && owner !== null) {
     if (climbed.has(owner)) {
-      await setLogStatus(args.logId, 'failed')
+      await setLogStatus(args.logId, args.automation.account_id, 'failed')
       return
     }
     climbed.add(owner)
@@ -839,13 +845,13 @@ async function runResumed(args: ExecuteArgs): Promise<void> {
       .maybeSingle()
     if (condError) {
       // Not the same as a deleted condition: the steps after it were not run.
-      await finalizeLog(args.logId, 'failed', tAuto('stepFailed'))
+      await finalizeLog(args.logId, args.automation.account_id, 'failed', tAuto('stepFailed'))
       assertStepQuery(condError)
     }
     if (!cond) {
       // The condition was deleted while the run was parked — nothing
       // left to climb into. What did run, ran successfully.
-      await setLogStatus(args.logId, 'success')
+      await setLogStatus(args.logId, args.automation.account_id, 'success')
       return
     }
     const c = cond as Pick<AutomationStep, 'parent_step_id' | 'branch' | 'position'>
@@ -861,7 +867,7 @@ async function runResumed(args: ExecuteArgs): Promise<void> {
   // A nested scope never sets the log status itself, so a failure there
   // has to be promoted here or the log stays `partial` forever.
   if (outcome === 'failed' && owner !== null) {
-    await setLogStatus(args.logId, 'failed')
+    await setLogStatus(args.logId, args.automation.account_id, 'failed')
   }
 }
 
@@ -891,7 +897,7 @@ async function parkForWait(
       if (supErr) return supErr
       for (const row of (retired ?? []) as { log_id: string | null }[]) {
         if (row.log_id !== args.logId) {
-          await setLogError(row.log_id, tErr('supersededByNewerRun'))
+          await setLogError(row.log_id, args.automation.account_id, tErr('supersededByNewerRun'))
         }
       }
     }
@@ -1445,6 +1451,7 @@ function interpolate(s: string, args: ExecuteArgs): string {
 
 async function appendResults(
   logId: string | null,
+  accountId: string,
   newItems: AutomationLogStepResult[],
   status: 'success' | 'partial' | 'failed' | null,
   errorMessage: string | null,
@@ -1455,6 +1462,7 @@ async function appendResults(
     .from('automation_logs')
     .select('steps_executed, status')
     .eq('id', logId)
+    .eq('account_id', accountId)
     .single()
   const merged = [
     ...((existing?.steps_executed as AutomationLogStepResult[] | undefined) ?? []),
@@ -1466,11 +1474,12 @@ async function appendResults(
     update.status = status
   }
   if (errorMessage) update.error_message = errorMessage
-  await db.from('automation_logs').update(update).eq('id', logId)
+  await db.from('automation_logs').update(update).eq('id', logId).eq('account_id', accountId)
 }
 
 async function finalizeLog(
   logId: string | null,
+  accountId: string,
   status: 'success' | 'partial' | 'failed',
   errorMessage: string | null,
 ) {
@@ -1479,34 +1488,46 @@ async function finalizeLog(
     .from('automation_logs')
     .update({ status, error_message: errorMessage })
     .eq('id', logId)
+    .eq('account_id', accountId)
 }
 
 /** Status-only update, for when error_message must be left as it is. */
 async function setLogStatus(
   logId: string | null,
+  accountId: string,
   status: 'success' | 'partial' | 'failed',
 ) {
   if (!logId) return
-  await supabaseAdmin().from('automation_logs').update({ status }).eq('id', logId)
+  await supabaseAdmin()
+    .from('automation_logs')
+    .update({ status })
+    .eq('id', logId)
+    .eq('account_id', accountId)
 }
 
 /** Explain why a parked run ended without touching its status. */
-async function setLogError(logId: string | null, errorMessage: string) {
+async function setLogError(logId: string | null, accountId: string, errorMessage: string) {
   if (!logId) return
   await supabaseAdmin()
     .from('automation_logs')
     .update({ error_message: errorMessage })
     .eq('id', logId)
+    .eq('account_id', accountId)
 }
 
 /** Settles a run. One that account_transition expired meanwhile stays expired. */
-async function markPending(id: string, status: 'done' | 'failed' | 'expired') {
+async function markPending(
+  id: string,
+  accountId: string,
+  status: 'done' | 'failed' | 'expired',
+) {
   const db = supabaseAdmin()
   for (let attempt = 0; attempt < 2; attempt++) {
     const { error } = await db
       .from('automation_pending_executions')
       .update({ status })
       .eq('id', id)
+      .eq('account_id', accountId)
       .in('status', ['pending', 'running'])
     if (!error) return
     console.error('[automations] settle run failed:', error.code)
@@ -1516,6 +1537,7 @@ async function markPending(id: string, status: 'done' | 'failed' | 'expired') {
     .from('automation_pending_executions')
     .update({ claimed_at: null })
     .eq('id', id)
+    .eq('account_id', accountId)
     .eq('status', 'running')
   if (error) console.error('[automations] claim release failed:', error.code)
 }

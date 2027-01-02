@@ -256,11 +256,13 @@ async function loadActiveRunForContact(
 async function loadFlow(
   db: AdminClient,
   flowId: string,
+  accountId: string,
 ): Promise<FlowRow | null> {
   const { data, error } = await db
     .from("flows")
     .select("*")
     .eq("id", flowId)
+    .eq("account_id", accountId)
     .maybeSingle();
   if (error) throw new Error(`loadFlow failed: ${error.code}`);
   return (data as FlowRow | null) ?? null;
@@ -450,13 +452,15 @@ async function sendButtonsAndSuspend(
     .from("messages")
     .select("id")
     .eq("message_id", whatsapp_message_id)
+    .eq("conversation_id", run.conversation_id!)
     .maybeSingle();
   await db
     .from("flow_runs")
     .update({
       last_prompt_message_id: (msg as { id: string } | null)?.id ?? null,
     })
-    .eq("id", run.id);
+    .eq("id", run.id)
+    .eq("account_id", run.account_id);
   return { outcome: "advanced", node_key: node.node_key };
 }
 
@@ -495,13 +499,15 @@ async function sendListAndSuspend(
     .from("messages")
     .select("id")
     .eq("message_id", whatsapp_message_id)
+    .eq("conversation_id", run.conversation_id!)
     .maybeSingle();
   await db
     .from("flow_runs")
     .update({
       last_prompt_message_id: (msg as { id: string } | null)?.id ?? null,
     })
-    .eq("id", run.id);
+    .eq("id", run.id)
+    .eq("account_id", run.account_id);
   return { outcome: "advanced", node_key: node.node_key };
 }
 
@@ -520,13 +526,14 @@ async function executeHandoff(
     await db
       .from("conversations")
       .update(convUpdate)
-      .eq("id", run.conversation_id);
+      .eq("id", run.conversation_id)
+      .eq("account_id", run.account_id);
   }
   await logEvent(db, run.id, "handoff", node.node_key, {
     note: cfg.note ?? null,
     assigned_to: cfg.assign_to ?? null,
   });
-  await endRun(db, run.id, "handed_off", "handoff_node");
+  await endRun(db, run, "handed_off", "handoff_node");
 }
 
 /**
@@ -573,6 +580,7 @@ async function evaluateConditionNode(
       .from("contacts")
       .select(cfg.subject_key)
       .eq("id", run.contact_id!)
+      .eq("account_id", run.account_id)
       .maybeSingle();
     const raw = (data as Record<string, unknown> | null)?.[cfg.subject_key];
     subjectValue = typeof raw === "string" && raw.length > 0 ? raw : undefined;
@@ -617,7 +625,7 @@ function interpolateOptionalVars(
 
 async function endRun(
   db: AdminClient,
-  runId: string,
+  run: FlowRunRow,
   status: "completed" | "handed_off" | "cancelled" | "failed",
   reason: string,
 ): Promise<void> {
@@ -628,7 +636,8 @@ async function endRun(
       ended_at: new Date().toISOString(),
       end_reason: reason,
     })
-    .eq("id", runId)
+    .eq("id", run.id)
+    .eq("account_id", run.account_id)
     .eq("status", "active");
 }
 
@@ -651,7 +660,7 @@ async function advanceFromNodeKey(
       await logEvent(db, run.id, "error", null, {
         reason: "next_node_key was null mid-advance",
       });
-      await endRun(db, run.id, "failed", "missing_next_node");
+      await endRun(db, run, "failed", "missing_next_node");
       return { outcome: "completed" };
     }
     const node: FlowNodeRow | null = nodes.get(currentKey) ?? null;
@@ -659,7 +668,7 @@ async function advanceFromNodeKey(
       await logEvent(db, run.id, "error", currentKey, {
         reason: "node_not_found",
       });
-      await endRun(db, run.id, "failed", "node_not_found");
+      await endRun(db, run, "failed", "node_not_found");
       return { outcome: "completed" };
     }
     // A run may outlast a suspension, so each node asks again.
@@ -669,7 +678,7 @@ async function advanceFromNodeKey(
         reason: "account_not_writable",
         detail: accountStoppedMessage(account.status),
       });
-      await endRun(db, run.id, "failed", "account_not_writable");
+      await endRun(db, run, "failed", "account_not_writable");
       return { outcome: "completed" };
     }
     await logEvent(db, run.id, "node_entered", node.node_key, {
@@ -700,7 +709,7 @@ async function advanceFromNodeKey(
           reason: "send_text_failed",
           detail: failureDetail(err),
         });
-        await endRun(db, run.id, "failed", "send_text_failed");
+        await endRun(db, run, "failed", "send_text_failed");
         return { outcome: "completed" };
       }
       currentKey = cfg.next_node_key;
@@ -732,7 +741,7 @@ async function advanceFromNodeKey(
           reason: "send_media_failed",
           detail: failureDetail(err),
         });
-        await endRun(db, run.id, "failed", "send_media_failed");
+        await endRun(db, run, "failed", "send_media_failed");
         return { outcome: "completed" };
       }
       currentKey = cfg.next_node_key;
@@ -759,24 +768,26 @@ async function advanceFromNodeKey(
           .from("messages")
           .select("id")
           .eq("message_id", whatsapp_message_id)
+          .eq("conversation_id", run.conversation_id!)
           .maybeSingle();
         await db
           .from("flow_runs")
           .update({
             last_prompt_message_id: (msg as { id: string } | null)?.id ?? null,
           })
-          .eq("id", run.id);
+          .eq("id", run.id)
+          .eq("account_id", run.account_id);
       } catch (err) {
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "collect_input_prompt_failed",
           detail: failureDetail(err),
         });
-        await endRun(db, run.id, "failed", "collect_input_prompt_failed");
+        await endRun(db, run, "failed", "collect_input_prompt_failed");
         return { outcome: "completed" };
       }
       const advanced = await advanceCurrentNodeKey(
         db,
-        run.id,
+        run,
         run.current_node_key,
         node.node_key,
       );
@@ -799,7 +810,7 @@ async function advanceFromNodeKey(
           reason: "condition_evaluation_failed",
           detail: failureDetail(err),
         });
-        await endRun(db, run.id, "failed", "condition_evaluation_failed");
+        await endRun(db, run, "failed", "condition_evaluation_failed");
         return { outcome: "completed" };
       }
       currentKey =
@@ -857,13 +868,13 @@ async function advanceFromNodeKey(
           reason: "send_buttons_failed",
           detail: failureDetail(err),
         });
-        await endRun(db, run.id, "failed", "send_buttons_failed");
+        await endRun(db, run, "failed", "send_buttons_failed");
         return { outcome: "completed" };
       }
       // Persist the new current_node_key via optimistic UPDATE.
       const advanced = await advanceCurrentNodeKey(
         db,
-        run.id,
+        run,
         run.current_node_key,
         node.node_key,
       );
@@ -882,12 +893,12 @@ async function advanceFromNodeKey(
           reason: "send_list_failed",
           detail: failureDetail(err),
         });
-        await endRun(db, run.id, "failed", "send_list_failed");
+        await endRun(db, run, "failed", "send_list_failed");
         return { outcome: "completed" };
       }
       const advanced = await advanceCurrentNodeKey(
         db,
-        run.id,
+        run,
         run.current_node_key,
         node.node_key,
       );
@@ -904,21 +915,21 @@ async function advanceFromNodeKey(
     }
     if (node.node_type === "end") {
       await logEvent(db, run.id, "completed", node.node_key);
-      await endRun(db, run.id, "completed", "end_node");
+      await endRun(db, run, "completed", "end_node");
       return { outcome: "completed" };
     }
     // Unknown node type — shouldn't happen given the CHECK constraint.
     await logEvent(db, run.id, "error", node.node_key, {
       reason: `unknown_node_type:${node.node_type}`,
     });
-    await endRun(db, run.id, "failed", "unknown_node_type");
+    await endRun(db, run, "failed", "unknown_node_type");
     return { outcome: "completed" };
   }
   // Safety break — log + fail.
   await logEvent(db, run.id, "error", currentKey, {
     reason: "advance_loop_safety_break",
   });
-  await endRun(db, run.id, "failed", "advance_loop_overflow");
+  await endRun(db, run, "failed", "advance_loop_overflow");
   return { outcome: "completed" };
 }
 
@@ -930,7 +941,7 @@ async function advanceFromNodeKey(
  */
 async function advanceCurrentNodeKey(
   db: AdminClient,
-  runId: string,
+  run: FlowRunRow,
   expectedOldKey: string | null,
   newKey: string,
 ): Promise<boolean> {
@@ -942,7 +953,8 @@ async function advanceCurrentNodeKey(
       current_node_key: newKey,
       last_advanced_at: new Date().toISOString(),
     })
-    .eq("id", runId)
+    .eq("id", run.id)
+    .eq("account_id", run.account_id)
     .eq("status", "active");
   if (expectedOldKey === null) {
     q = q.is("current_node_key", null);
@@ -976,6 +988,7 @@ async function claimReplyTransition(
       last_advanced_at: new Date().toISOString(),
     })
     .eq("id", run.id)
+    .eq("account_id", run.account_id)
     .eq("status", "active")
     .eq("current_node_key", fromKey)
     .eq("transition_seq", run.transition_seq ?? 0)
@@ -1003,7 +1016,7 @@ async function closeActiveRun(
   }
   await endRun(
     db,
-    run.id,
+    run,
     closure.kind === "cancel" ? "cancelled" : "failed",
     closure.reason,
   );
@@ -1049,7 +1062,7 @@ export async function dispatchInboundToFlows(
       // One SELECT for the whole flow's nodes — advance loop is now
       // in-memory. See loadAllNodes.
       const [runFlow, nodes] = await Promise.all([
-        loadFlow(db, activeRun.flow_id),
+        loadFlow(db, activeRun.flow_id, input.accountId),
         loadAllNodes(db, activeRun.flow_id),
       ]);
       const now = new Date();
@@ -1233,7 +1246,8 @@ async function handleReplyForActiveRun(
       await db
         .from("conversations")
         .update({ status: "pending", updated_at: new Date().toISOString() })
-        .eq("id", run.conversation_id);
+        .eq("id", run.conversation_id)
+        .eq("account_id", run.account_id);
     }
     await logEvent(db, run.id, "handoff", run.current_node_key, {
       reason: "fallback_exhausted",
@@ -1255,6 +1269,7 @@ async function claimFallbackTransition(
     .from("flow_runs")
     .update({ ...update, transition_seq: nextSeq })
     .eq("id", run.id)
+    .eq("account_id", run.account_id)
     .eq("status", "active")
     .eq("current_node_key", fromKey)
     .eq("transition_seq", run.transition_seq ?? 0)

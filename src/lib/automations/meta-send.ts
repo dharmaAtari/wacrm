@@ -135,17 +135,11 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
 
   // Local template row. A missing row is fine: the send still goes
   // out, we just can't reconstruct the text the customer saw.
-  const templateRow =
+  const resolved =
     input.kind === 'template'
-      ? (
-          await resolveTemplateRow(
-            db,
-            input.accountId,
-            input.templateName,
-            input.language,
-          )
-        ).row
+      ? await resolveTemplateRow(db, input.accountId, input.templateName, input.language)
       : null
+  const templateRow = resolved?.row ?? null
 
   const attempt = async (sender: Sender, phone: string): Promise<string> => {
     if (input.kind === 'template') {
@@ -156,7 +150,8 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
         accountId: input.accountId,
         // The row also gives the gate its category.
         templateName: templateRow?.name ?? input.templateName,
-        language: input.language,
+        // A step may name none, or another form of the row's.
+        language: resolved?.language,
         template: templateRow ?? undefined,
         params: input.params,
       })

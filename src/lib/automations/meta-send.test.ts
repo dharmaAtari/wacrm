@@ -278,3 +278,14 @@ describe('automation sends — send gate', () => {
     ])
   })
 })
+
+describe('engineSendTemplate — language', () => {
+  it('sends the language of the row it resolved when the step names none', async () => {
+    state.templateRows = [{ ...BASE_ROW, language: 'en' }]
+    const args = { ...SEND_ARGS, language: undefined }
+
+    await engineSendTemplate(args)
+
+    expect(sentTemplate().language).toEqual({ code: 'en' })
+  })
+})

@@ -45,7 +45,14 @@ describe('classifyOptKeyword', () => {
 describe('setOptOut', () => {
   it('passes the account, contact and proven identities, and returns the change', async () => {
     await expect(
-      setOptOut('acc-1', 'contact-1', false, 'keyword', { phone: '919800000001', waUserId: 'IN.abc' }),
+      setOptOut(
+        'acc-1',
+        'contact-1',
+        false,
+        'keyword',
+        { phone: '919800000001', waUserId: 'IN.abc' },
+        new Date('2027-01-02T03:04:05Z'),
+      ),
     ).resolves.toBe(true)
 
     expect(h.rpc).toHaveBeenCalledWith('set_contact_opt_out', {
@@ -55,6 +62,7 @@ describe('setOptOut', () => {
       p_source: 'keyword',
       p_phone: '919800000001',
       p_user_id: 'IN.abc',
+      p_message_at: '2027-01-02T03:04:05.000Z',
     })
   })
 
@@ -65,7 +73,7 @@ describe('setOptOut', () => {
 
     expect(h.rpc).toHaveBeenCalledWith(
       'set_contact_opt_out',
-      expect.objectContaining({ p_phone: null, p_user_id: null }),
+      expect.objectContaining({ p_phone: null, p_user_id: null, p_message_at: null }),
     )
   })
 

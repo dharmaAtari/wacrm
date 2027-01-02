@@ -1,5 +1,6 @@
--- The send gate and opt-out (migration 087, decision 0007). The numbers in the
--- comments are the cases of the phase 5 plan, task 1.
+-- The send gate and opt-out (migrations 087 and 088, decision 0007). The numbers
+-- in the comments are the cases of the phase 5 plan, task 1; case 15 is the time
+-- of the messages.
 --
 -- Every block uses probe rows in a transaction that is rolled back.
 BEGIN;
@@ -311,7 +312,7 @@ BEGIN
     RAISE EXCEPTION '8: an opted-out number is missing from the list';
   END IF;
   IF has_table_privilege('anon', 'public.contact_opt_outs', 'SELECT, INSERT, UPDATE, DELETE')
-     OR has_function_privilege('anon', 'public.set_contact_opt_out(uuid,uuid,boolean,text,text,text)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.set_contact_opt_out(uuid,uuid,boolean,text,text,text,timestamptz)', 'EXECUTE')
      OR has_function_privilege('anon', 'public.authorize_send(uuid,uuid,text,text,text,text,boolean)', 'EXECUTE') THEN
     RAISE EXCEPTION '8: a visitor holds a privilege';
   END IF;
@@ -398,8 +399,8 @@ BEGIN
   IF (SELECT opt_out_source FROM public.contacts WHERE id = v_contact) <> 'manual' THEN
     RAISE EXCEPTION '10: a second opt-out replaced the source';
   END IF;
-  IF NOT public.set_contact_opt_out(v_a, v_contact, false, 'keyword', '15550087002')
-     OR public.set_contact_opt_out(v_a, v_contact, false, 'keyword', '15550087002') THEN
+  IF NOT public.set_contact_opt_out(v_a, v_contact, false, 'keyword', '15550087002', p_message_at => now() + interval '1 hour')
+     OR public.set_contact_opt_out(v_a, v_contact, false, 'keyword', '15550087002', p_message_at => now() + interval '1 hour') THEN
     RAISE EXCEPTION '10: clearing must say true, then false';
   END IF;
   IF EXISTS (SELECT 1 FROM public.contacts
@@ -496,7 +497,7 @@ BEGIN
   END IF;
 
   -- START clears the number and the user id it proves.
-  IF NOT public.set_contact_opt_out(v_a, v_moved, false, 'keyword', '15550087014', v_late) THEN
+  IF NOT public.set_contact_opt_out(v_a, v_moved, false, 'keyword', '15550087014', v_late, p_message_at => now() + interval '1 hour') THEN
     RAISE EXCEPTION '11: clearing changed nothing';
   END IF;
   IF EXISTS (SELECT 1 FROM public.contact_opt_outs WHERE account_id = v_a AND phone_normalized = '15550087014')
@@ -529,7 +530,7 @@ BEGIN
   END IF;
 
   -- START on one form clears the other.
-  IF NOT public.set_contact_opt_out(v_a, v_with, false, 'keyword', '370061287001') THEN
+  IF NOT public.set_contact_opt_out(v_a, v_with, false, 'keyword', '370061287001', p_message_at => now() + interval '1 hour') THEN
     RAISE EXCEPTION '12: clearing changed nothing';
   END IF;
   IF EXISTS (SELECT 1 FROM public.contacts WHERE id IN (v_with, v_without) AND opted_out_at IS NOT NULL) THEN
@@ -581,7 +582,7 @@ BEGIN
   PERFORM pg_temp.act_as(v_user);
   UPDATE public.contacts SET phone = '370061287031' WHERE id = v_victim;
   RESET ROLE;
-  PERFORM public.set_contact_opt_out(v_a, v_victim, false, 'keyword', p_phone => '37061287031');
+  PERFORM public.set_contact_opt_out(v_a, v_victim, false, 'keyword', p_phone => '37061287031', p_message_at => now() + interval '1 hour');
   PERFORM pg_temp.act_as(v_user);
   UPDATE public.contacts SET phone = '' WHERE id = v_victim;
   RESET ROLE;
@@ -596,7 +597,7 @@ BEGIN
   PERFORM pg_temp.act_as(v_user);
   UPDATE public.contacts SET wa_user_id = NULL, phone = '370061287033' WHERE id = v_victim;
   RESET ROLE;
-  PERFORM public.set_contact_opt_out(v_a, v_victim, false, 'keyword', p_phone => '37061287033');
+  PERFORM public.set_contact_opt_out(v_a, v_victim, false, 'keyword', p_phone => '37061287033', p_message_at => now() + interval '1 hour');
   PERFORM pg_temp.expect(pg_temp.gate(NULL, v_victim_id, 'template', 'Utility', 'api'), 'contact_opted_out', '14 id taken off');
 END
 $$;
@@ -618,7 +619,7 @@ BEGIN
   VALUES (v_user, v_a, '15550087035', ' ' || v_victim_id || ' ') RETURNING id INTO v_agent;
   RESET ROLE;
   PERFORM public.set_contact_opt_out(v_a, v_agent, false, 'keyword',
-    p_phone => '15550087035', p_user_id => 'US.87000000000000000035');
+    p_phone => '15550087035', p_user_id => 'US.87000000000000000035', p_message_at => now() + interval '1 hour');
   PERFORM pg_temp.expect(pg_temp.gate(v_victim, NULL, 'template', 'Utility', 'inbox'), 'contact_opted_out', '14 padded, victim');
   PERFORM pg_temp.expect(pg_temp.gate(v_agent, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '14 padded, agent row');
 END
@@ -636,23 +637,24 @@ BEGIN
   INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
   VALUES (v_user, v_a, '15550087036', v_id) RETURNING id INTO v_contact;
   PERFORM public.set_contact_opt_out(v_a, v_contact, true, 'keyword');
+  -- With a time, so that only the missing identity can refuse.
   v_call := format('SELECT public.set_contact_opt_out(%L, %L, false, %L', v_a, v_contact, 'keyword');
-  PERFORM pg_temp.refused(v_call || ')', 'invalid_opt_out_request');
-  PERFORM pg_temp.refused(v_call || ', '''', '''')', 'invalid_opt_out_request');
-  PERFORM pg_temp.refused(v_call || ', ''none'', '' '')', 'invalid_opt_out_request');
+  PERFORM pg_temp.refused(v_call || ', p_message_at => now())', 'invalid_opt_out_request');
+  PERFORM pg_temp.refused(v_call || ', '''', '''', now())', 'invalid_opt_out_request');
+  PERFORM pg_temp.refused(v_call || ', ''none'', '' '', now())', 'invalid_opt_out_request');
   PERFORM pg_temp.expect(pg_temp.gate(v_contact, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '14 nothing proven');
 
   -- The number alone leaves the user id listed, so the row stays.
-  IF NOT public.set_contact_opt_out(v_a, v_contact, false, 'keyword', p_phone => '15550087036') THEN
+  IF NOT public.set_contact_opt_out(v_a, v_contact, false, 'keyword', p_phone => '15550087036', p_message_at => now() + interval '1 hour') THEN
     RAISE EXCEPTION '14: delisting the number changed nothing';
   END IF;
   PERFORM pg_temp.expect(pg_temp.gate(v_contact, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '14 id still listed');
-  IF public.set_contact_opt_out(v_a, v_contact, false, 'keyword', p_phone => '15550087036') THEN
+  IF public.set_contact_opt_out(v_a, v_contact, false, 'keyword', p_phone => '15550087036', p_message_at => now() + interval '1 hour') THEN
     RAISE EXCEPTION '14: nothing changed but it says so';
   END IF;
 
   IF NOT public.set_contact_opt_out(v_a, v_contact, false, 'keyword',
-       p_phone => '15550087036', p_user_id => lower(v_id)) THEN
+       p_phone => '15550087036', p_user_id => lower(v_id), p_message_at => now() + interval '1 hour') THEN
     RAISE EXCEPTION '14: the real person could not clear';
   END IF;
   PERFORM pg_temp.expect(pg_temp.gate(v_contact, '15550087036', 'session', NULL, 'flow'), 'ok', '14 real person');
@@ -683,6 +685,95 @@ BEGIN
     RAISE EXCEPTION '14: a second STOP says it changed';
   END IF;
   PERFORM pg_temp.expect(pg_temp.gate(NULL, '15550087039', 'template', 'Utility', 'api'), 'contact_opted_out', '14 second STOP');
+END
+$$;
+
+-- 15. A START never undoes a STOP that was sent after it, or at the same time.
+DO $$
+DECLARE
+  v_a CONSTANT uuid := current_setting('ci.a')::uuid;
+  v_user CONSTANT uuid := 'a0000000-0000-4000-8000-000000000087';
+  v_phone CONSTANT text := '15550087041';
+  v_id CONSTANT text := 'US.87000000000000000041';
+  t CONSTANT timestamptz := '2020-01-01 00:00:00+00';
+  v_contact uuid;
+BEGIN
+  INSERT INTO public.contacts (user_id, account_id, phone)
+  VALUES (v_user, v_a, v_phone) RETURNING id INTO v_contact;
+  PERFORM public.set_contact_opt_out(v_a, v_contact, true, 'keyword', v_phone, p_message_at => t);
+
+  IF public.set_contact_opt_out(v_a, v_contact, false, 'keyword', v_phone, p_message_at => t - interval '1 second') THEN
+    RAISE EXCEPTION '15: an older START says it changed';
+  END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(v_contact, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '15 older START');
+  IF public.set_contact_opt_out(v_a, v_contact, false, 'keyword', v_phone, p_message_at => t) THEN
+    RAISE EXCEPTION '15: a START sent at the same time says it changed';
+  END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(v_contact, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '15 equal time');
+
+  -- A second STOP changes no state, but is the newest word.
+  IF public.set_contact_opt_out(v_a, v_contact, true, 'keyword', v_phone, p_message_at => t + interval '10 seconds') THEN
+    RAISE EXCEPTION '15: a second STOP says it changed';
+  END IF;
+  -- One delivered late does not turn the time back.
+  PERFORM public.set_contact_opt_out(v_a, v_contact, true, 'keyword', v_phone, p_message_at => t - interval '1 day');
+  IF public.set_contact_opt_out(v_a, v_contact, false, 'keyword', v_phone, p_message_at => t + interval '5 seconds') THEN
+    RAISE EXCEPTION '15: a START older than the second STOP cleared';
+  END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(v_contact, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '15 second STOP');
+  -- The same asked through another form of the number.
+  IF public.set_contact_opt_out(v_a, v_contact, false, 'keyword', '155500870410', p_message_at => t + interval '5 seconds')
+     OR public.set_contact_opt_out(v_a, v_contact, false, 'keyword', '105550087041', p_message_at => t + interval '5 seconds') THEN
+    RAISE EXCEPTION '15: an older START from another form cleared';
+  END IF;
+  PERFORM pg_temp.refused(
+    format('SELECT public.set_contact_opt_out(%L, %L, false, %L, %L)', v_a, v_contact, 'keyword', v_phone),
+    'invalid_opt_out_request');
+
+  IF NOT public.set_contact_opt_out(v_a, v_contact, false, 'keyword', v_phone, p_message_at => t + interval '11 seconds') THEN
+    RAISE EXCEPTION '15: a newer START did not clear';
+  END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(v_contact, NULL, 'session', NULL, 'flow'), 'ok', '15 newer START');
+
+  -- A user id alone, and one proven identity that is newer is enough.
+  INSERT INTO public.contacts (user_id, account_id, phone, wa_user_id)
+  VALUES (v_user, v_a, '', v_id) RETURNING id INTO v_contact;
+  PERFORM public.set_contact_opt_out(v_a, v_contact, true, 'keyword', p_user_id => v_id, p_message_at => t);
+  IF public.set_contact_opt_out(v_a, v_contact, false, 'keyword', '15550087042', v_id, t - interval '1 second') THEN
+    RAISE EXCEPTION '15: an older START cleared a user id';
+  END IF;
+  PERFORM pg_temp.expect(pg_temp.gate(v_contact, NULL, 'session', NULL, 'flow'), 'contact_opted_out', '15 user id');
+
+  -- A STOP with no usable time counts as sent now.
+  PERFORM public.set_contact_opt_out(v_a, v_contact, true, 'keyword', p_user_id => v_id);
+  IF public.set_contact_opt_out(v_a, v_contact, false, 'keyword', p_user_id => v_id,
+       p_message_at => now() - interval '1 second') THEN
+    RAISE EXCEPTION '15: a STOP without a time did not count as now';
+  END IF;
+
+  -- Listed with no STOP message, as by an agent: the time it was listed counts.
+  INSERT INTO public.contacts (user_id, account_id, phone, opted_out_at)
+  VALUES (v_user, v_a, '15550087043', now()) RETURNING id INTO v_contact;
+  IF public.set_contact_opt_out(v_a, v_contact, false, 'keyword', '15550087043', p_message_at => now() - interval '1 second') THEN
+    RAISE EXCEPTION '15: a START older than a manual opt-out cleared';
+  END IF;
+  IF NOT public.set_contact_opt_out(v_a, v_contact, false, 'keyword', '15550087043', p_message_at => now() + interval '1 second') THEN
+    RAISE EXCEPTION '15: a START newer than a manual opt-out did not clear';
+  END IF;
+END
+$$;
+
+-- 15. There is one set_contact_opt_out, and only the server may run it.
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM pg_proc WHERE proname = 'set_contact_opt_out'
+      AND pronamespace = 'public'::regnamespace) <> 1 THEN
+    RAISE EXCEPTION '15: there is not exactly one set_contact_opt_out';
+  END IF;
+  IF NOT has_function_privilege('service_role', 'public.set_contact_opt_out(uuid,uuid,boolean,text,text,text,timestamptz)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.set_contact_opt_out(uuid,uuid,boolean,text,text,text,timestamptz)', 'EXECUTE') THEN
+    RAISE EXCEPTION '15: the wrong roles may run set_contact_opt_out';
+  END IF;
 END
 $$;
 

@@ -346,9 +346,14 @@ BEGIN
            AND column_name IN ('opted_out_at', 'opt_out_source')) <> 2
      OR (SELECT count(*) FROM pg_trigger
          WHERE tgname IN ('contacts_opt_out_guard', 'contacts_opt_out_inherit', 'contacts_opt_out_remember')) <> 3
-     OR to_regprocedure('public.set_contact_opt_out(uuid,uuid,boolean,text,text,text)') IS NULL
      OR to_regprocedure('public.authorize_send(uuid,uuid,text,text,text,text,boolean)') IS NULL THEN
     RAISE EXCEPTION 'the send gate or the opt-out list is missing — migration 087 did not apply';
+  END IF;
+  IF to_regprocedure('public.set_contact_opt_out(uuid,uuid,boolean,text,text,text,timestamptz)') IS NULL
+     OR (SELECT count(*) FROM information_schema.columns
+         WHERE table_schema = 'public' AND column_name = 'last_stop_at'
+           AND table_name IN ('contact_opt_outs', 'contact_opt_out_user_ids')) <> 2 THEN
+    RAISE EXCEPTION 'the opt-out does not know when a STOP was sent — migration 088 did not apply';
   END IF;
   IF (
     SELECT COUNT(*) FROM pg_constraint

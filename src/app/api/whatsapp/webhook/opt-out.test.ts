@@ -16,8 +16,12 @@ const h = vi.hoisted(() => ({
   rpcCalls: [] as { name: string; args: Record<string, unknown> }[],
   /** Every table and function asked for, in order. */
   dbCalls: [] as string[],
-  /** What set_contact_opt_out answers, in turn; then `true`. */
+  /** What set_contact_opt_out answers, in turn; then as `listed` says. */
   optOut: [] as { data: boolean | null; error: { code: string } | null }[],
+  /** Opted-out identities, each with the time of the latest STOP naming it. */
+  listed: new Map<string, number>(),
+  signed: true,
+  signedByAccountApp: true,
   /** The error the next message inserts answer with. */
   insertError: null as { code: string } | null,
   /** The error looking up the business number answers with. */
@@ -29,6 +33,24 @@ const h = vi.hoisted(() => ({
   ai: vi.fn(),
   webhook: vi.fn(),
 }))
+
+/**
+ * The time rule of migration 088, enough to follow the order of messages. The
+ * rule itself is checked in supabase/ci/send-gate-checks.sql.
+ */
+function setContactOptOut(args: Row) {
+  const identities = [args.p_phone, args.p_user_id].filter(Boolean) as string[]
+  const at = args.p_message_at ? Date.parse(args.p_message_at as string) : Date.now()
+  if (args.p_opted_out) {
+    const changed = !identities.some((id) => h.listed.has(id))
+    for (const id of identities) h.listed.set(id, Math.max(h.listed.get(id) ?? at, at))
+    return { data: changed, error: null }
+  }
+  if (identities.some((id) => (h.listed.get(id) ?? -Infinity) >= at)) {
+    return { data: false, error: null }
+  }
+  return { data: identities.map((id) => h.listed.delete(id)).some(Boolean), error: null }
+}
 
 function makeQuery(table: string) {
   const rows = (h.tables[table] ??= [])
@@ -120,7 +142,7 @@ vi.mock('@supabase/supabase-js', () => ({
       h.dbCalls.push(name)
       h.rpcCalls.push({ name, args })
       if (name === 'set_contact_opt_out') {
-        return Promise.resolve(h.optOut.shift() ?? { data: true, error: null })
+        return Promise.resolve(h.optOut.shift() ?? setContactOptOut(args))
       }
       if (name === 'authorize_send') {
         return Promise.resolve({ data: { result: 'ok' }, error: null })
@@ -145,9 +167,12 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
   downloadMedia: vi.fn(),
 }))
 vi.mock('@/lib/whatsapp/webhook-signature', () => ({
-  verifyMetaWebhookSignature: () => ({ secret: 'app-secret', hasOtherApps: false }),
+  verifyMetaWebhookSignature: () =>
+    h.signed ? { secret: 'app-secret', hasOtherApps: false } : null,
 }))
-vi.mock('@/lib/whatsapp/app-binding', () => ({ isSignedByAccountApp: async () => true }))
+vi.mock('@/lib/whatsapp/app-binding', () => ({
+  isSignedByAccountApp: async () => h.signedByAccountApp,
+}))
 vi.mock('@/lib/contacts/dedupe', () => ({
   findExistingContact: async (_db: unknown, accountId: string, phone: string) =>
     h.tables.contacts.find((c) => c.account_id === accountId && c.phone === phone) ?? null,
@@ -278,6 +303,9 @@ beforeEach(() => {
   h.rpcCalls = []
   h.dbCalls = []
   h.optOut = []
+  h.listed = new Map()
+  h.signed = true
+  h.signedByAccountApp = true
   h.insertError = null
   h.configError = null
   h.send.mockReset().mockResolvedValue({ messageId: 'wamid.OUT' })
@@ -307,6 +335,7 @@ describe('inbound webhook: STOP', () => {
         p_source: 'keyword',
         p_phone: PHONE,
         p_user_id: USER_ID,
+        p_message_at: '2023-11-14T22:13:20.000Z',
       },
     ])
     expect(calls('authorize_send')).toEqual([
@@ -392,6 +421,7 @@ describe('inbound webhook: STOP', () => {
   it('records a redelivered STOP even after a state change, but confirms nothing', async () => {
     await deliver([text('STOP')])
     // As after a later START: recording it again changes the state.
+    h.optOut = [{ data: true, error: null }]
     await deliver([text('STOP')])
 
     expect(calls('set_contact_opt_out')).toHaveLength(2)
@@ -563,7 +593,9 @@ describe('inbound webhook: a STOP is saved before Meta is answered', () => {
       text('STOP', { id: 'wamid.2', timestamp: '1700000001' }),
     ])
 
-    expect(calls('set_contact_opt_out').map((c) => c.p_opted_out)).toEqual([true])
+    // The START is asked for, and the database ignores it as the older one.
+    expect(calls('set_contact_opt_out').map((c) => c.p_opted_out)).toEqual([true, false])
+    expect(h.listed.has(PHONE)).toBe(true)
   })
 
   it('lets a later START in the same delivery opt back in', async () => {
@@ -573,6 +605,70 @@ describe('inbound webhook: a STOP is saved before Meta is answered', () => {
     ])
 
     expect(calls('set_contact_opt_out').map((c) => c.p_opted_out)).toEqual([true, false])
+    expect(h.listed.has(PHONE)).toBe(false)
+  })
+})
+
+describe('inbound webhook: the time a STOP or START was sent', () => {
+  const stop = () => text('STOP', { id: 'wamid.stop', timestamp: '1700000100' })
+  const start = (timestamp: string) => text('START', { id: 'wamid.start', timestamp })
+
+  it('is not undone by an older START from another delivery', async () => {
+    await deliver([stop()])
+    await deliver([start('1700000050')])
+
+    expect(calls('set_contact_opt_out').map((c) => c.p_message_at)).toEqual([
+      '2023-11-14T22:15:00.000Z',
+      '2023-11-14T22:14:10.000Z',
+    ])
+    expect(h.listed.has(PHONE)).toBe(true)
+    // The STOP's confirmation only.
+    expect(h.send).toHaveBeenCalledTimes(1)
+    expectNoAutomaticSender()
+  })
+
+  it('is undone by a newer START', async () => {
+    await deliver([stop()])
+    await deliver([start('1700000200')])
+
+    expect(h.listed.has(PHONE)).toBe(false)
+  })
+
+  it.each(['', 'soon', '0', '9'.repeat(20)])(
+    'records a STOP with the timestamp %j without a time, and ignores such a START',
+    async (timestamp) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      await deliver([text('STOP', { id: 'wamid.a', timestamp })])
+      await deliver([text('START', { id: 'wamid.b', timestamp })])
+
+      expect(calls('set_contact_opt_out')).toEqual([
+        expect.objectContaining({ p_opted_out: true, p_message_at: null }),
+      ])
+      expect(h.listed.has(PHONE)).toBe(true)
+    },
+  )
+})
+
+describe('inbound webhook: a delivery that is not accepted records nothing', () => {
+  it('answers 401 to a bad signature', async () => {
+    h.signed = false
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const res = await deliver([text('STOP')])
+
+    expect(res.status).toBe(401)
+    expect(h.dbCalls).toEqual([])
+  })
+
+  it('answers 200 when the signing app cannot be confirmed for the number', async () => {
+    h.signedByAccountApp = false
+
+    const res = await deliver([text('STOP')])
+
+    expect(res.status).toBe(200)
+    expect(calls('set_contact_opt_out')).toEqual([])
+    expect(h.tables.messages).toEqual([])
   })
 })
 

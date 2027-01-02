@@ -43,6 +43,7 @@ and let some senders skip the opt-out check.
 ## What follows
 
 - Migration 087 must be applied before the new code, or every send is refused.
+- Migration 088 must be applied before the new code, or every delivery holding a STOP is answered 500.
 - An opted-out contact who writes again gets only an answer typed by a person (or sent by the API).
 - A STOP sent to a cancelled account is not recorded, because its messages are not stored.
 - A crash between authorisation and the call to Meta loses one quota unit.
@@ -57,4 +58,7 @@ and let some senders skip the opt-out check.
 - A button payload START under another label does not opt the contact back in.
 - A running automation that parks after STOP could send if the person later sends START.
 - Flows and automations keyed on STOP or START words no longer start from them.
+- An older START never undoes a newer STOP: the two are ordered by the time Meta gives each message (migration 088).
+- With several Meta apps, a delivery whose app cannot be confirmed is dropped with 200, so a STOP in it is lost
+  (unchanged behaviour, open for the owner).
 - `docs/SAAS_ARCHITECTURE.md` sections 4.1, 5.3, 6.3, 6.4, 7.6, 10 and 18 are corrected in this phase.

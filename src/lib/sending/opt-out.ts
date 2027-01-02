@@ -1,5 +1,5 @@
 // ============================================================
-// Opt-out (migration 087, decision 0007).
+// Opt-out (migrations 087 and 088, decision 0007).
 //
 // Both database calls use the service role. `accountId` must come
 // from a checked session, API key or webhook.
@@ -33,13 +33,20 @@ export interface ProvenIdentity {
   waUserId?: string | null
 }
 
-/** Opt a contact out or back in. Returns whether the state changed. */
+/**
+ * Opt a contact out or back in. Returns whether the state changed.
+ *
+ * `messageAt` is when Meta says the STOP or START was sent. The database needs
+ * it to opt back in, and changes nothing for a START older than a STOP. A
+ * STOP without it counts as sent now.
+ */
 export async function setOptOut(
   accountId: string,
   contactId: string,
   optedOut: boolean,
   source: 'keyword' | 'manual' | 'api',
   proven: ProvenIdentity,
+  messageAt: Date | null = null,
 ): Promise<boolean> {
   // Only the contact, by writing START, opts back in (decision 0007).
   if (!optedOut && source !== 'keyword') throw new Error('only a keyword may opt a contact back in')
@@ -50,6 +57,7 @@ export async function setOptOut(
     p_source: source,
     p_phone: proven.phone ?? null,
     p_user_id: proven.waUserId ?? null,
+    p_message_at: messageAt?.toISOString() ?? null,
   })
   if (error) {
     // The code goes along, so the log can name it.

@@ -311,7 +311,6 @@ interface SavedStops {
   channels: Map<WhatsAppWebhookEntry['changes'][number]['value'], InboundChannel | null>
   /** Per recorded STOP message: whether the opt-out state changed. */
   changed: Map<WhatsAppMessage, boolean>
-  senders: (ProvenIdentity & { accountId: string; timestamp: number })[]
 }
 
 async function resolveAccountForPhoneNumber(
@@ -345,6 +344,13 @@ async function resolveAccountForPhoneNumber(
 function metaTimestampToIso(timestamp: string): string | null {
   const seconds = Number.parseInt(timestamp, 10)
   return Number.isFinite(seconds) ? new Date(seconds * 1000).toISOString() : null
+}
+
+/** When Meta says a message was sent; null when it does not say. */
+function messageTime(timestamp: string): Date | null {
+  const seconds = Number(timestamp)
+  const time = new Date(seconds * 1000)
+  return seconds > 0 && !Number.isNaN(time.getTime()) ? time : null
 }
 
 async function processWebhook(
@@ -534,7 +540,6 @@ async function recordStops(
     saved: true,
     channels: new Map(),
     changed: new Map(),
-    senders: [],
   }
   for (const entry of body?.entry ?? []) {
     for (const change of entry?.changes ?? []) {
@@ -558,17 +563,17 @@ async function recordStops(
           // No number and no user id: there is nobody to record.
           if (!hasUsableIdentity(identity)) continue
           const proven = provenIdentity(message, contact)
-          const changed = await saveStop(channel.config, identity, proven)
+          const changed = await saveStop(
+            channel.config,
+            identity,
+            proven,
+            messageTime(message.timestamp),
+          )
           if (changed === undefined) {
             stops.saved = false
             continue
           }
           stops.changed.set(message, changed)
-          stops.senders.push({
-            accountId: channel.config.account_id,
-            timestamp: Number(message.timestamp),
-            ...proven,
-          })
         }
       } catch (error) {
         console.error('[webhook] opt-out record failed:', errorForLog(error))
@@ -590,7 +595,8 @@ const STOP_RETRY_DELAY_MS = 250
 async function saveStop(
   config: ChannelConfig,
   identity: WaIdentity,
-  proven: ProvenIdentity
+  proven: ProvenIdentity,
+  sentAt: Date | null
 ): Promise<boolean | undefined> {
   const accountId = config.account_id
   let contactId: string | undefined
@@ -600,7 +606,7 @@ async function saveStop(
     try {
       contactId ??= (await findOrCreateContact(accountId, config.user_id, identity))?.contact.id
       if (!contactId) throw new Error('the contact could not be resolved')
-      changed = await setOptOut(accountId, contactId, true, 'keyword', proven)
+      changed = await setOptOut(accountId, contactId, true, 'keyword', proven, sentAt)
     } catch (error) {
       console.error('[webhook] opt-out record failed:', errorForLog(error))
     }
@@ -608,21 +614,6 @@ async function saveStop(
   // Even when the opt-out could not be recorded.
   if (contactId) await endContactRuns(accountId, contactId)
   return changed
-}
-
-/** Whether the delivery holds a STOP from this sender no older than `message`. */
-function stoppedSince(
-  stops: SavedStops,
-  accountId: string,
-  message: WhatsAppMessage
-): boolean {
-  return stops.senders.some(
-    (stop) =>
-      stop.accountId === accountId &&
-      stop.timestamp >= Number(message.timestamp) &&
-      ((!!message.from && stop.phone === message.from) ||
-        (!!message.from_user_id && stop.waUserId === message.from_user_id)),
-  )
 }
 
 async function handleStatusUpdate(
@@ -1047,9 +1038,11 @@ async function processMessage(
   if (optKeyword) {
     const to = message.from || message.from_user_id
     if (optKeyword === 'start') {
-      // A suspended account records it too. A STOP sent after it wins.
-      if (!stoppedSince(stops, accountId, message)) {
-        await recordStart(accountId, contactRecord.id, provenIdentity(message, contact))
+      // A suspended account records it too. One that does not say when it was
+      // sent cannot be put in order with a STOP, so it is ignored.
+      const sentAt = messageTime(message.timestamp)
+      if (sentAt) {
+        await recordStart(accountId, contactRecord.id, provenIdentity(message, contact), sentAt)
       }
     } else if (stops.changed.get(message) && mayAct && to) {
       await sendStopConfirmation(supabaseAdmin(), {
@@ -1241,10 +1234,18 @@ function provenIdentity(
   }
 }
 
-/** Opt the sender of a START back in. One try; never throws. */
-async function recordStart(accountId: string, contactId: string, proven: ProvenIdentity) {
+/**
+ * Opt the sender of a START back in, unless they sent a STOP since. One try;
+ * never throws.
+ */
+async function recordStart(
+  accountId: string,
+  contactId: string,
+  proven: ProvenIdentity,
+  sentAt: Date,
+) {
   try {
-    await setOptOut(accountId, contactId, false, 'keyword', proven)
+    await setOptOut(accountId, contactId, false, 'keyword', proven, sentAt)
   } catch (err) {
     console.error('[webhook] opt-out record failed:', errorForLog(err))
   }

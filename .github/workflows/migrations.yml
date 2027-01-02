@@ -197,7 +197,9 @@ jobs:
               supabase/migrations/085_broadcast_header_media.sql \
               supabase/migrations/085_broadcast_header_media.sql \
               supabase/migrations/087_send_gate.sql \
-              supabase/migrations/087_send_gate.sql
+              supabase/migrations/087_send_gate.sql \
+              supabase/migrations/088_opt_out_message_time.sql \
+              supabase/migrations/088_opt_out_message_time.sql
             cat <<'SQL'
           DO $$
           BEGIN
@@ -238,6 +240,9 @@ jobs:
             IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'redeem_invitation'
                            AND prosrc LIKE '%FROM contact_opt_outs %' AND prosrc LIKE '%FROM contact_opt_out_user_ids %') THEN
               RAISE EXCEPTION 'a second run lost the opt-out check on joining an account';
+            END IF;
+            IF (SELECT count(*) FROM pg_proc WHERE proname = 'set_contact_opt_out') <> 1 THEN
+              RAISE EXCEPTION 'running 087 again left two set_contact_opt_out functions';
             END IF;
             RAISE NOTICE 'second run check passed';
           END

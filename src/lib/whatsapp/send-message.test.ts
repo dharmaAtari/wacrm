@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
@@ -34,11 +34,12 @@ async function expectSendError(
 }
 
 describe('sendMessageToConversation — param validation (pre-DB)', () => {
-  const base = { conversationId: 'cv-1' };
+  const base = { conversationId: 'cv-1', source: 'inbox' as const };
 
   it('requires conversation_id and message_type', async () => {
-    await expectSendError({ conversationId: '', messageType: 'text' }, 400);
-    await expectSendError({ conversationId: 'cv-1', messageType: '' }, 400);
+    await expectSendError({ conversationId: '', source: 'inbox', messageType: 'text' }, 400);
+    await expectSendError({ conversationId: 'cv-1',
+      source: 'inbox', messageType: '' }, 400);
   });
 
   it('rejects an unsupported message_type', async () => {
@@ -182,8 +183,36 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
   isLegacyFormat: () => false,
 }));
 
-vi.mock('@/lib/flows/admin-client', () => ({
+/** What `authorize_send` answers; the gate itself is real. */
+const gate = vi.hoisted(() => ({ rpc: vi.fn() }));
+const permit = (result: string, status = 'active', period: string | null = null) =>
+  gate.rpc.mockImplementation(async (name: string) =>
+    name === 'authorize_send'
+      ? { data: { result, status, period }, error: null }
+      : { data: null, error: null }
+  );
+const authorisations = () =>
+  gate.rpc.mock.calls.filter(([name]) => name === 'authorize_send');
+const releases = () =>
+  gate.rpc.mock.calls.filter(([name]) => name === 'release_quota');
+
+beforeEach(() => {
+  gate.rpc.mockReset();
+  permit('ok');
+});
+
+vi.mock('@/lib/account-state/limits', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  loadPlanLimit: vi.fn(async () => ({
+    code: 'plan_limit_broadcast_recipients',
+    limit: 100,
+    used: 100,
+  })),
+}));
+
+vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
+    rpc: gate.rpc,
     from: (table: string) => {
       const b: Record<string, unknown> = {};
       b.select = () => b;
@@ -294,6 +323,7 @@ describe('sendMessageToConversation — template persistence', () => {
       'acct-1',
       {
         conversationId: 'cv-1',
+      source: 'inbox',
         messageType: 'template',
         templateName: 'order_update',
         templateParams: ['A123', 'Friday'],
@@ -316,6 +346,7 @@ describe('sendMessageToConversation — template persistence', () => {
     const captured: CapturedWrites = {};
     await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
       conversationId: 'cv-1',
+      source: 'inbox',
       messageType: 'template',
       templateName: 'order_update',
       templateMessageParams: { body: ['A1', 'Friday'] },
@@ -328,6 +359,7 @@ describe('sendMessageToConversation — template persistence', () => {
     const captured: CapturedWrites = {};
     await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
       conversationId: 'cv-1',
+      source: 'inbox',
       messageType: 'template',
       templateName: 'order_update',
       templateMessageParams: { body: ['A1', 'Friday'] },
@@ -339,6 +371,7 @@ describe('sendMessageToConversation — template persistence', () => {
     const captured: CapturedWrites = {};
     await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
       conversationId: 'cv-1',
+      source: 'inbox',
       messageType: 'template',
       templateName: 'order_update',
       templateMessageParams: { body: ['B456', 'Monday'] },
@@ -352,6 +385,7 @@ describe('sendMessageToConversation — template persistence', () => {
     const captured: CapturedWrites = {};
     await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
       conversationId: 'cv-1',
+      source: 'inbox',
       messageType: 'template',
       templateName: 'order_update',
       templateParams: ['A123', 'Friday'],
@@ -365,6 +399,7 @@ describe('sendMessageToConversation — template persistence', () => {
     const captured: CapturedWrites = {};
     await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
       conversationId: 'cv-1',
+      source: 'inbox',
       messageType: 'template',
       templateName: 'order_update',
       templateParams: ['A123', 'Friday'],
@@ -381,6 +416,7 @@ describe('sendMessageToConversation — template persistence', () => {
     const captured: CapturedWrites = {};
     await sendMessageToConversation(sendPathDb([], captured), 'acct-1', {
       conversationId: 'cv-1',
+      source: 'inbox',
       messageType: 'template',
       templateName: 'never_synced',
       templateParams: ['A123'],
@@ -407,6 +443,7 @@ describe('sendMessageToConversation — template persistence', () => {
       'acct-1',
       {
         conversationId: 'cv-1',
+      source: 'inbox',
         messageType: 'template',
         templateName: 'order_update',
         templateParams: ['A123', 'Friday'],
@@ -421,6 +458,7 @@ describe('sendMessageToConversation — template persistence', () => {
     const captured: CapturedWrites = {};
     await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
       conversationId: 'cv-1',
+      source: 'inbox',
       messageType: 'template',
       templateName: 'order_update',
       templateParams: ['A123', 'Friday'],
@@ -451,7 +489,8 @@ describe('sendMessageToConversation — BSUID recipients', () => {
     await sendMessageToConversation(
       sendPathDb([], captured, { id: 'ct-1', phone: '', wa_user_id: BSUID }),
       'acct-1',
-      { conversationId: 'cv-1', messageType: 'text', contentText: 'hi' }
+      { conversationId: 'cv-1',
+      source: 'inbox', messageType: 'text', contentText: 'hi' }
     );
 
     expect(vi.mocked(sendTextMessage)).toHaveBeenCalledWith(
@@ -471,7 +510,8 @@ describe('sendMessageToConversation — BSUID recipients', () => {
         wa_user_id: BSUID,
       }),
       'acct-1',
-      { conversationId: 'cv-1', messageType: 'text', contentText: 'hi' }
+      { conversationId: 'cv-1',
+      source: 'inbox', messageType: 'text', contentText: 'hi' }
     );
 
     // Only the phone path supports the trunk-prefix variant retry, so
@@ -493,7 +533,8 @@ describe('sendMessageToConversation — BSUID recipients', () => {
         wa_user_id: BSUID,
       }),
       'acct-1',
-      { conversationId: 'cv-1', messageType: 'text', contentText: 'hi' }
+      { conversationId: 'cv-1',
+      source: 'inbox', messageType: 'text', contentText: 'hi' }
     );
 
     expect(vi.mocked(sendTextMessage)).toHaveBeenCalledWith(
@@ -507,7 +548,8 @@ describe('sendMessageToConversation — BSUID recipients', () => {
       sendMessageToConversation(
         sendPathDb([], captured, { id: 'ct-1', phone: '' }),
         'acct-1',
-        { conversationId: 'cv-1', messageType: 'text', contentText: 'hi' }
+        { conversationId: 'cv-1',
+      source: 'inbox', messageType: 'text', contentText: 'hi' }
       )
     ).rejects.toThrow(/no phone number or WhatsApp user ID/);
   });
@@ -522,7 +564,8 @@ describe('sendMessageToConversation — BSUID recipients', () => {
           wa_user_id: 'garbage',
         }),
         'acct-1',
-        { conversationId: 'cv-1', messageType: 'text', contentText: 'hi' }
+        { conversationId: 'cv-1',
+      source: 'inbox', messageType: 'text', contentText: 'hi' }
       )
     ).rejects.toThrow(/no phone number or WhatsApp user ID/);
   });
@@ -535,7 +578,8 @@ describe('sendMessageToConversation — statuses that beat the insert', () => {
     await sendMessageToConversation(
       sendPathDb([], {}, { id: 'ct-1', phone: '+15551234567' }),
       'acct-1',
-      { conversationId: 'cv-1', messageType: 'text', contentText: 'hi' }
+      { conversationId: 'cv-1',
+      source: 'inbox', messageType: 'text', contentText: 'hi' }
     );
 
     expect(applyPendingMessageStatuses).toHaveBeenCalledTimes(1);
@@ -555,6 +599,7 @@ describe('sendMessageToConversation — reply target outside the conversation', 
     await expect(
       sendMessageToConversation(sendPathDb([], {}), 'acct-1', {
         conversationId: 'cv-1',
+      source: 'inbox',
         messageType: 'text',
         contentText: 'hi',
         replyToMessageId: 'a-message-of-another-conversation',
@@ -570,6 +615,7 @@ describe('sendMessageToConversation — the sent message cannot be saved', () =>
 
     const error = await sendMessageToConversation(sendPathDb([], {}), 'acct-1', {
       conversationId: 'cv-1',
+      source: 'inbox',
       messageType: 'text',
       contentText: 'hi',
     }).catch((err: Error) => err);
@@ -584,6 +630,7 @@ describe('sendMessageToConversation — what a failure may say', () => {
   const send = () =>
     sendMessageToConversation(sendPathDb([], {}), 'acct-1', {
       conversationId: 'cv-1',
+      source: 'inbox',
       messageType: 'text',
       contentText: 'hi',
     }).catch((err: Error) => err);
@@ -671,7 +718,8 @@ describe('sendMessageToConversation — phone numbers in the log', () => {
     await sendMessageToConversation(
       sendPathDb([], {}, { id: 'ct-1', phone: '+4915112345678' }),
       'acct-1',
-      { conversationId: 'cv-1', messageType: 'text', contentText: 'hi' }
+      { conversationId: 'cv-1',
+      source: 'inbox', messageType: 'text', contentText: 'hi' }
     );
 
     const logged = [...warn.mock.calls, ...log.mock.calls].flat().join(' ');
@@ -679,5 +727,176 @@ describe('sendMessageToConversation — phone numbers in the log', () => {
     log.mockRestore();
     expect(logged).toContain('ct-1');
     expect(logged).not.toMatch(/15112345678/);
+  });
+});
+
+// ============================================================
+// The send gate (decision 0007): one permit per message, before Meta.
+// ============================================================
+
+describe('sendMessageToConversation — the send gate', () => {
+  const text = (source: 'inbox' | 'api' = 'inbox') => ({
+    conversationId: 'cv-1',
+    source,
+    messageType: 'text',
+    contentText: 'hi',
+  });
+  const template = (source: 'inbox' | 'api' = 'api') => ({
+    conversationId: 'cv-1',
+    source,
+    messageType: 'template',
+    templateName: 'order_update',
+    templateParams: ['A123', 'Friday'],
+  });
+  const marketingRow = { ...TEMPLATE_ROW, category: 'Marketing' };
+
+  const meta = async () => {
+    const api = await import('@/lib/whatsapp/meta-api');
+    vi.mocked(api.sendTextMessage)
+      .mockReset()
+      .mockResolvedValue({ messageId: 'wamid.text' });
+    sendTemplateMessage.mockReset().mockResolvedValue({ messageId: 'wamid.1' });
+    return api;
+  };
+
+  const refused = (rows: unknown[], params: SendMessageParams) =>
+    sendMessageToConversation(sendPathDb(rows, {}), 'acct-1', params).then(
+      () => {
+        throw new Error('did not throw');
+      },
+      (err: unknown) => err as SendMessageError
+    );
+
+  it('refuses a suspended account with 403 and does not call Meta', async () => {
+    const { sendTextMessage } = await meta();
+    permit('account_not_writable', 'suspended');
+
+    const error = await refused([], text());
+
+    expect(error).toBeInstanceOf(SendMessageError);
+    expect(error).toMatchObject({ status: 403, code: 'account_suspended' });
+    expect(error.message).not.toContain('Meta');
+    expect(sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 for a template to an opted-out contact via the API', async () => {
+    await meta();
+    permit('contact_opted_out');
+
+    const error = await refused([TEMPLATE_ROW], template('api'));
+
+    expect(error).toBeInstanceOf(SendMessageError);
+    expect(error).toMatchObject({ status: 409, code: 'contact_opted_out' });
+    expect(sendTemplateMessage).not.toHaveBeenCalled();
+    expect(authorisations()[0][1]).toMatchObject({
+      p_kind: 'template',
+      p_source: 'api',
+    });
+  });
+
+  it('asks for free text from the inbox as a session send, which the gate lets through to an opted-out contact', async () => {
+    const { sendTextMessage } = await meta();
+
+    await sendMessageToConversation(sendPathDb([], {}), 'acct-1', text('inbox'));
+
+    expect(authorisations()).toEqual([
+      [
+        'authorize_send',
+        {
+          p_account_id: 'acct-1',
+          p_contact_id: 'ct-1',
+          p_phone: '15551234567',
+          p_kind: 'session',
+          p_category: null,
+          p_source: 'inbox',
+          p_prepaid: false,
+        },
+      ],
+    ]);
+    expect(sendTextMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the gate the WhatsApp user id of a contact without a phone', async () => {
+    await meta();
+
+    await sendMessageToConversation(
+      sendPathDb([], {}, { id: 'ct-1', phone: '', wa_user_id: BSUID }),
+      'acct-1',
+      text()
+    );
+
+    expect(authorisations()[0][1]).toMatchObject({ p_phone: BSUID });
+  });
+
+  it('refuses a Marketing template over quota with 402 and does not call Meta', async () => {
+    await meta();
+    permit('plan_limit_broadcast_recipients');
+
+    const error = await refused([marketingRow], template());
+
+    expect(error).toMatchObject({
+      status: 402,
+      code: 'plan_limit_broadcast_recipients',
+    });
+    expect(sendTemplateMessage).not.toHaveBeenCalled();
+    expect(authorisations()[0][1]).toMatchObject({ p_category: 'Marketing' });
+  });
+
+  it.each([
+    ['the row category', [TEMPLATE_ROW], 'Utility'],
+    ['Marketing for a row without one', [{ ...TEMPLATE_ROW, category: null }], 'Marketing'],
+    ['nothing when there is no row', [], null],
+  ])('authorises a template with %s', async (_name, rows, category) => {
+    await meta();
+
+    await sendMessageToConversation(sendPathDb(rows, {}), 'acct-1', template());
+
+    expect(authorisations()[0][1]).toMatchObject({ p_category: category });
+  });
+
+  it('authorises once when the first phone variant is rejected', async () => {
+    const { sendTextMessage, MetaApiError } = await meta();
+    vi.mocked(sendTextMessage).mockRejectedValueOnce(
+      new MetaApiError('(#131030) Recipient phone number not in allowed list', {
+        httpStatus: 400,
+      })
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await sendMessageToConversation(sendPathDb([], {}), 'acct-1', text());
+
+    warn.mockRestore();
+    log.mockRestore();
+    expect(sendTextMessage).toHaveBeenCalledTimes(2);
+    expect(authorisations()).toHaveLength(1);
+  });
+
+  it('keeps the unit of a template Meta rejected after the request', async () => {
+    const { MetaApiError } = await meta();
+    permit('ok', 'active', '2027-01-01');
+    sendTemplateMessage.mockImplementation((async (args: { onRequest: () => void }) => {
+      args.onRequest();
+      throw new MetaApiError('Template is paused', { httpStatus: 400 });
+    }) as never);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const error = await refused([marketingRow], template());
+
+    log.mockRestore();
+    expect(error).toMatchObject({ status: 502, code: 'meta_error' });
+    expect(error.message).toContain('Template is paused');
+    expect(releases()).toHaveLength(0);
+  });
+
+  it('does not report a gate that cannot answer as a Meta error', async () => {
+    const { sendTextMessage } = await meta();
+    gate.rpc.mockResolvedValue({ data: null, error: { code: '57014' } });
+
+    const error = await refused([], text());
+
+    expect(error).not.toBeInstanceOf(SendMessageError);
+    expect(error.message).not.toContain('Meta');
+    expect(sendTextMessage).not.toHaveBeenCalled();
   });
 });

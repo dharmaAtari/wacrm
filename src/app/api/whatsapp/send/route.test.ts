@@ -134,6 +134,10 @@ function makeSupabaseMock() {
       })),
     },
     from: vi.fn((table: string) => builder(table)),
+    rpc: vi.fn(async (): Promise<{ data: unknown; error: null }> => ({
+      data: { result: 'ok', status: 'active', period: null },
+      error: null,
+    })),
   }
 }
 
@@ -141,6 +145,10 @@ let supabaseMock = makeSupabaseMock()
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => supabaseMock),
+}))
+
+vi.mock('@/lib/supabase/admin', () => ({
+  supabaseAdmin: () => supabaseMock,
 }))
 
 vi.mock('@/lib/flows/admin-client', () => ({
@@ -160,6 +168,9 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
   sendTemplateMessage,
   sendTextMessage: vi.fn(),
   sendMediaMessage: vi.fn(),
+  sendInteractiveButtons: vi.fn(),
+  sendInteractiveList: vi.fn(),
+  sendReactionMessage: vi.fn(),
 }))
 
 import { POST } from './route'
@@ -333,5 +344,39 @@ describe('POST /api/whatsapp/send — role enforcement', () => {
 
     expect(res.status).toBe(200)
     expect(sendTemplateMessage).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('POST /api/whatsapp/send — the send gate', () => {
+  beforeEach(() => {
+    existingConversation = null
+    createdConversation = null
+    conversationCreatedConcurrently = null
+    contactRow = CONTACT
+    callerRole = 'agent'
+    supabaseMock = makeSupabaseMock()
+    sendTemplateMessage.mockClear()
+  })
+
+  it('authorises as the inbox', async () => {
+    await postContactTemplate()
+
+    expect(supabaseMock.rpc).toHaveBeenCalledWith(
+      'authorize_send',
+      expect.objectContaining({ p_account_id: 'acct-1', p_source: 'inbox' }),
+    )
+  })
+
+  it('answers a refusal with its status and does not call Meta', async () => {
+    supabaseMock.rpc.mockResolvedValue({
+      data: { result: 'contact_opted_out', status: 'active', period: null },
+      error: null,
+    })
+
+    const res = await postContactTemplate()
+
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toMatch(/opted out/i)
+    expect(sendTemplateMessage).not.toHaveBeenCalled()
   })
 })

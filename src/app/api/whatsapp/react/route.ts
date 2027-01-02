@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { requireWritable, toErrorResponse } from '@/lib/auth/account';
-import { sendReactionMessage } from '@/lib/whatsapp/meta-api';
+import { SendRefusedError, withSendPermit } from '@/lib/sending/gate';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import {
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
 
     const { data: conversation, error: convError } = await supabase
       .from('conversations')
-      .select('id, account_id, contact:contacts(phone, wa_user_id)')
+      .select('id, account_id, contact:contacts(id, phone, wa_user_id)')
       .eq('id', targetMessage.conversation_id)
       .eq('account_id', accountId)
       .maybeSingle();
@@ -116,15 +116,39 @@ export async function POST(request: Request) {
 
     const accessToken = decrypt(config.access_token);
 
+    let permitted = false;
     try {
-      await sendReactionMessage({
-        phoneNumberId: config.phone_number_id,
-        accessToken,
-        to: sendTarget.target,
-        targetMessageId: targetMessage.message_id,
-        emoji,
-      });
+      await withSendPermit(
+        {
+          accountId,
+          contactId: contact?.id ?? null,
+          phone: sendTarget.target,
+          kind: 'reaction',
+          templateCategory: null,
+          source: 'inbox',
+        },
+        (sender) => {
+          permitted = true;
+          return sender.reaction({
+            phoneNumberId: config.phone_number_id,
+            accessToken,
+            to: sendTarget.target,
+            targetMessageId: targetMessage.message_id,
+            emoji,
+          });
+        },
+      );
     } catch (err) {
+      // The gate said no, or could not answer: Meta was never asked.
+      if (!permitted) {
+        if (err instanceof SendRefusedError) {
+          return NextResponse.json(
+            { error: err.message, code: err.code },
+            { status: err.status },
+          );
+        }
+        throw err;
+      }
       const message = publicErrorText(err, t('react.unknownMetaError'));
       console.error('[whatsapp/react] Meta send failed:', errorForLog(err));
       return NextResponse.json(

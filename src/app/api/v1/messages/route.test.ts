@@ -93,6 +93,40 @@ describe('POST /api/v1/messages', () => {
   });
 });
 
+describe('POST /api/v1/messages and the send gate', () => {
+  beforeEach(() => {
+    mocks.resolveConversationByPhone.mockResolvedValue({
+      conversationId: 'cv1',
+      contactId: 'c1',
+      contactCreated: false,
+      conversationCreated: false,
+    });
+  });
+
+  it('sends as the API', async () => {
+    await POST(sendRequest());
+
+    expect(mocks.sendMessageToConversation).toHaveBeenCalledWith(
+      mocks.supabase,
+      'account-1',
+      expect.objectContaining({ source: 'api' })
+    );
+  });
+
+  it('answers a refusal with its code', async () => {
+    mocks.sendMessageToConversation.mockRejectedValue(
+      new SendMessageError('contact_opted_out', 'Opted out', 409)
+    );
+
+    const res = await POST(sendRequest());
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: { code: 'contact_opted_out', message: 'Opted out' },
+    });
+  });
+});
+
 describe('POST /api/v1/messages at the contact limit', () => {
   it('answers 402 with the plan code and sends nothing', async () => {
     mocks.resolveConversationByPhone.mockRejectedValue(

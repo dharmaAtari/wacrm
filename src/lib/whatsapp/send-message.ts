@@ -6,7 +6,8 @@
 // Given a conversation and message params, this:
 //   1. validates the params for the message type,
 //   2. loads the conversation + contact + WhatsApp config,
-//   3. sends to Meta (with phone-variant retry + contact auto-fix),
+//   3. asks the send gate, then sends to Meta (with phone-variant retry +
+//      contact auto-fix),
 //   4. persists the message + updates the conversation,
 //   5. pauses any active Flow run for the contact (agent stepped in).
 //
@@ -21,14 +22,12 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { type MediaKind } from '@/lib/whatsapp/meta-api';
 import {
-  sendTextMessage,
-  sendTemplateMessage,
-  sendMediaMessage,
-  sendInteractiveButtons,
-  sendInteractiveList,
-  type MediaKind,
-} from '@/lib/whatsapp/meta-api';
+  SendRefusedError,
+  withSendPermit,
+  type Sender,
+} from '@/lib/sending/gate';
 import {
   validateInteractivePayload,
   interactivePayloadPreviewText,
@@ -80,6 +79,8 @@ export class SendMessageError extends UserFacingError {
 
 export interface SendMessageParams {
   conversationId: string;
+  /** Who is sending: a team member, or a caller of the public API. */
+  source: 'inbox' | 'api';
   messageType: string;
   contentText?: string | null;
   mediaUrl?: string | null;
@@ -197,6 +198,7 @@ export async function sendMessageToConversation(
 ): Promise<SendMessageResult> {
   const {
     conversationId,
+    source,
     messageType,
     contentText,
     mediaUrl,
@@ -347,14 +349,15 @@ export async function sendMessageToConversation(
     sendLanguage = resolved.language;
   }
 
-  const attempt = async (phone: string): Promise<string> => {
+  const attempt = async (sender: Sender, phone: string): Promise<string> => {
     if (messageType === 'template') {
-      const result = await sendTemplateMessage({
+      const result = await sender.template({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
         accountId,
-        templateName: templateName!,
+        // The row also gives the gate its category.
+        templateName: templateRow?.name ?? templateName!,
         language: sendLanguage,
         template: templateRow ?? undefined,
         messageParams: templateMessageParams ?? undefined,
@@ -364,7 +367,7 @@ export async function sendMessageToConversation(
       return result.messageId;
     }
     if (isMediaKind) {
-      const result = await sendMediaMessage({
+      const result = await sender.media({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
@@ -380,7 +383,7 @@ export async function sendMessageToConversation(
     if (messageType === 'interactive') {
       const p = interactivePayload!;
       if (p.kind === 'buttons') {
-        const result = await sendInteractiveButtons({
+        const result = await sender.buttons({
           phoneNumberId: config.phone_number_id,
           accessToken,
           to: phone,
@@ -392,7 +395,7 @@ export async function sendMessageToConversation(
         });
         return result.messageId;
       }
-      const result = await sendInteractiveList({
+      const result = await sender.list({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
@@ -405,7 +408,7 @@ export async function sendMessageToConversation(
       });
       return result.messageId;
     }
-    const result = await sendTextMessage({
+    const result = await sender.text({
       phoneNumberId: config.phone_number_id,
       accessToken,
       to: phone,
@@ -415,36 +418,62 @@ export async function sendMessageToConversation(
     return result.messageId;
   };
 
-  // Send via Meta — retry across phone-number variants if Meta rejects
-  // with "recipient not in allowed list"; persist a working variant
-  // back to the contact so the next send goes straight through.
+  // Ask the send gate once, then send via Meta — retry across
+  // phone-number variants if Meta rejects with "recipient not in allowed
+  // list"; persist a working variant back to the contact so the next send
+  // goes straight through.
   let waMessageId = '';
   let workingPhone = sendTarget;
+  let permitted = false;
   try {
-    // Variants only make sense for a phone number — a BSUID is opaque
-    // and has exactly one correct form, so it gets a single attempt.
-    const variants = hasValidPhone ? phoneVariants(sanitizedPhone) : [sendTarget];
-    let lastError: unknown = null;
+    await withSendPermit(
+      {
+        accountId,
+        contactId: contact.id,
+        phone: sendTarget,
+        kind: messageType === 'template' ? 'template' : 'session',
+        templateCategory: templateRow
+          ? (templateRow.category ?? 'Marketing')
+          : null,
+        source,
+      },
+      async (sender) => {
+        permitted = true;
+        // Variants only make sense for a phone number — a BSUID is opaque
+        // and has exactly one correct form, so it gets a single attempt.
+        const variants = hasValidPhone
+          ? phoneVariants(sanitizedPhone)
+          : [sendTarget];
+        let lastError: unknown = null;
 
-    for (const variant of variants) {
-      try {
-        waMessageId = await attempt(variant);
-        workingPhone = variant;
-        lastError = null;
-        break;
-      } catch (err) {
-        if (!isRecipientNotAllowedError(publicErrorText(err, ''))) {
-          throw err;
+        for (const variant of variants) {
+          try {
+            waMessageId = await attempt(sender, variant);
+            workingPhone = variant;
+            lastError = null;
+            break;
+          } catch (err) {
+            if (!isRecipientNotAllowedError(publicErrorText(err, ''))) {
+              throw err;
+            }
+            lastError = err;
+            console.warn(
+              `[send-message] a phone variant of contact ${contact.id} was rejected by Meta, trying next…`
+            );
+          }
         }
-        lastError = err;
-        console.warn(
-          `[send-message] a phone variant of contact ${contact.id} was rejected by Meta, trying next…`
-        );
-      }
-    }
 
-    if (lastError) throw lastError;
+        if (lastError) throw lastError;
+      }
+    );
   } catch (err) {
+    // The gate said no, or could not answer: Meta was never asked.
+    if (!permitted) {
+      if (err instanceof SendRefusedError) {
+        throw new SendMessageError(err.code, err.message, err.status);
+      }
+      throw err;
+    }
     console.error(
       '[send-message] Meta send failed for all variants:',
       errorForLog(err)

@@ -160,6 +160,7 @@ export async function POST(request: Request) {
     try {
       const result = await sendMessageToConversation(supabase, accountId, {
         conversationId,
+        source: 'inbox',
         messageType: message_type,
         contentText: content_text,
         mediaUrl: media_url,

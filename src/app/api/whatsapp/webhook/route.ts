@@ -39,6 +39,8 @@ import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { errorForLog } from '@/lib/errors'
 import { loadAccountState } from '@/lib/account-state/load'
+import { classifyOptKeyword, setOptOut, type ProvenIdentity } from '@/lib/sending/opt-out'
+import { sendStopConfirmation } from '@/lib/sending/confirmation'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -437,8 +439,14 @@ async function processChange(
   const decryptedAccessToken = decrypt(config.access_token)
 
   const contacts = value.contacts
-  for (const [i, message] of value.messages.entries()) {
-    const contact = contacts[i] || contacts[0]
+  for (const message of value.messages) {
+    // The sender's own entry, found by identity and never by position:
+    // another person's would put their ids and number on this contact.
+    const contact = contacts.find(
+      (c) =>
+        (!!message.from && c.wa_id === message.from) ||
+        (!!message.from_user_id && c.user_id === message.from_user_id),
+    )
 
     await isolated('message', () => processMessage(
       message,
@@ -455,7 +463,8 @@ async function processChange(
       // read before migration 039 lands would have it undefined,
       // and losing attachments is the failure mode worth avoiding.
       config.mirror_inbound_media !== false,
-      account.writable
+      account.writable,
+      config.phone_number_id
     ))
   }
 }
@@ -642,7 +651,10 @@ async function processMessage(
   // See parseMessageContent for what it turns off.
   mirrorMedia: boolean,
   // False: store only. No automation, flow, AI reply or customer webhook.
-  mayAct: boolean
+  // STOP and START are still recorded.
+  mayAct: boolean,
+  // The business number the message came to; a STOP is confirmed from it.
+  phoneNumberId: string
 ) {
   // Phone number OR business-scoped user ID — Meta sends only the
   // latter for a sender who has adopted a WhatsApp username.
@@ -856,6 +868,39 @@ async function processMessage(
   // trigger installed in migration 003).
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
 
+  // message.received webhook (public API). Awaited — not fire-and-forget
+  // — because we're inside the route's `after()` block, which only keeps
+  // the function alive for promises it can see; a detached promise could
+  // be frozen before it delivers. `dispatchWebhookEvent` early-exits
+  // when the account has no matching endpoint and never throws.
+  // (conversation.created is emitted earlier, right after the thread is
+  // opened.)
+  const emitMessageReceived = () =>
+    dispatchWebhookEvent(supabaseAdmin(), accountId, 'message.received', {
+      conversation_id: conversation.id,
+      contact_id: contactRecord.id,
+      whatsapp_message_id: message.id,
+      content_type: contentType,
+      text: contentText,
+    })
+
+  // STOP and START are recorded for a suspended account too, and start no
+  // flow, automation or AI reply.
+  const optKeyword = optKeywordOf(message)
+  if (optKeyword) {
+    await applyOptKeyword({
+      keyword: optKeyword,
+      accountId,
+      contactId: contactRecord.id,
+      conversationId: conversation.id,
+      proven: provenIdentity(message, contact),
+      // Null: nothing is sent.
+      confirmFrom: mayAct ? { phoneNumberId, accessToken } : null,
+    })
+    if (mayAct) await emitMessageReceived()
+    return
+  }
+
   if (!mayAct) return
 
   // ============================================================
@@ -994,20 +1039,93 @@ async function processMessage(
     })
   }
 
-  // message.received webhook (public API). Awaited — not fire-and-forget
-  // — because we're inside the route's `after()` block, which only keeps
-  // the function alive for promises it can see; a detached promise could
-  // be frozen before it delivers. `dispatchWebhookEvent` early-exits
-  // when the account has no matching endpoint and never throws.
-  // (conversation.created is emitted earlier, right after the thread is
-  // opened.)
-  await dispatchWebhookEvent(supabaseAdmin(), accountId, 'message.received', {
-    conversation_id: conversation.id,
-    contact_id: contactRecord.id,
-    whatsapp_message_id: message.id,
-    content_type: contentType,
-    text: contentText,
-  })
+  await emitMessageReceived()
+}
+
+/**
+ * STOP or START, when the whole message is the keyword: a typed text, or a
+ * tapped template quick-reply button. A button's hidden payload may opt the
+ * sender out, but opts them back in only when the button has no label.
+ */
+function optKeywordOf(message: WhatsAppMessage): 'stop' | 'start' | null {
+  if (message.type === 'text') return classifyOptKeyword(message.text?.body ?? '')
+  if (message.type !== 'button') return null
+  const label = message.button?.text
+  const fromPayload = classifyOptKeyword(message.button?.payload ?? '')
+  if (!label) return fromPayload
+  return classifyOptKeyword(label) ?? (fromPayload === 'stop' ? 'stop' : null)
+}
+
+/**
+ * Who the signed delivery proves sent the message. Never read from the
+ * contact row, which an agent can edit.
+ */
+function provenIdentity(
+  message: WhatsAppMessage,
+  contact: WaContactPayload | undefined,
+): ProvenIdentity {
+  const entryUserId =
+    message.from && contact?.wa_id === message.from ? contact.user_id : undefined
+  return {
+    phone: message.from ?? null,
+    waUserId: message.from_user_id ?? entryUserId ?? null,
+  }
+}
+
+/** Record a STOP or START. Never throws. */
+async function applyOptKeyword(args: {
+  keyword: 'stop' | 'start'
+  accountId: string
+  contactId: string
+  conversationId: string
+  proven: ProvenIdentity
+  confirmFrom: { phoneNumberId: string; accessToken: string } | null
+}) {
+  const { keyword, accountId, contactId, conversationId, proven, confirmFrom } = args
+  let changed: boolean
+  try {
+    changed = await setOptOut(accountId, contactId, keyword === 'stop', 'keyword', proven)
+  } catch (err) {
+    console.error('[webhook] opt-out record failed:', errorForLog(err))
+    return
+  }
+  if (keyword !== 'stop') return
+
+  await endContactRuns(accountId, contactId)
+
+  const to = proven.phone || proven.waUserId
+  if (changed && confirmFrom && to) {
+    await sendStopConfirmation(supabaseAdmin(), {
+      accountId,
+      contactId,
+      conversationId,
+      to,
+      ...confirmFrom,
+    })
+  }
+}
+
+/** End what is still waiting to message a contact who said STOP. */
+async function endContactRuns(accountId: string, contactId: string) {
+  const { error: flowError } = await supabaseAdmin()
+    .from('flow_runs')
+    .update({
+      status: 'cancelled',
+      ended_at: new Date().toISOString(),
+      end_reason: 'contact_opted_out',
+    })
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .eq('status', 'active')
+  if (flowError) console.error('[webhook] opt-out flow end failed:', flowError.code)
+
+  const { error: waitError } = await supabaseAdmin()
+    .from('automation_pending_executions')
+    .update({ status: 'expired' })
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .in('status', ['pending', 'awaiting_reply'])
+  if (waitError) console.error('[webhook] opt-out wait expiry failed:', waitError.code)
 }
 
 async function parseMessageContent(

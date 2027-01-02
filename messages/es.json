@@ -2730,7 +2730,8 @@
       "metaUnreachable": "No se pudo conectar con la Graph API de Meta. Verifica que este servidor tenga acceso a internet hacia graph.facebook.com e inténtalo de nuevo.",
       "accountNotWritable": "Esta cuenta no puede enviar mensajes en este momento",
       "contactOptedOut": "Este contacto ha pedido no recibir mensajes",
-      "allRecipientsOptedOut": "Todos los destinatarios se dieron de baja de los mensajes"
+      "allRecipientsOptedOut": "Todos los destinatarios se dieron de baja de los mensajes",
+      "stopConfirmation": "No recibirás más mensajes nuestros. Responde START para volver a recibirlos."
     },
     "engine": {
       "needsContact": "{step} necesita un contacto",

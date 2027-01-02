@@ -1,0 +1,494 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// STOP and START (decision 0007). The opt-out call, the send gate and the
+// confirmation are real; the database, Meta and the automatic senders are not.
+
+// The service-role client refuses to start without these. Dummy values:
+// `@supabase/supabase-js` is mocked below.
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54321'
+process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
+
+type Row = Record<string, unknown>
+
+const h = vi.hoisted(() => ({
+  tables: {} as Record<string, Record<string, unknown>[]>,
+  afterCallbacks: [] as (() => Promise<void> | void)[],
+  rpcCalls: [] as { name: string; args: Record<string, unknown> }[],
+  /** What set_contact_opt_out answers. */
+  optOut: { data: true as boolean | null, error: null as { code: string } | null },
+  duplicate: false,
+  send: vi.fn(),
+  flows: vi.fn(),
+  resume: vi.fn(),
+  automations: vi.fn(),
+  ai: vi.fn(),
+  webhook: vi.fn(),
+}))
+
+function makeQuery(table: string) {
+  const rows = (h.tables[table] ??= [])
+  const filters: ((row: Row) => boolean)[] = []
+  let patch: Row | null = null
+  let added: Row[] | null = null
+
+  const run = () => {
+    if (added) return added
+    const matched = rows.filter((row) => filters.every((f) => f(row)))
+    if (patch) for (const row of matched) Object.assign(row, patch)
+    return matched
+  }
+  const add = (row: Row) => {
+    added = [{ id: `${table}-${rows.length + 1}`, ...row }]
+    rows.push(...added)
+    return query
+  }
+
+  const query = {
+    select: () => query,
+    order: () => query,
+    limit: () => query,
+    update: (next: Row) => {
+      patch = next
+      return query
+    },
+    insert: add,
+    upsert: (row: Row) => {
+      if (h.duplicate) {
+        added = []
+        return query
+      }
+      return add(row)
+    },
+    eq: (column: string, value: unknown) => {
+      filters.push((row) => row[column] === value)
+      return query
+    },
+    is: (column: string, value: unknown) => {
+      filters.push((row) => (row[column] ?? null) === value)
+      return query
+    },
+    in: (column: string, values: unknown[]) => {
+      filters.push((row) => values.includes(row[column]))
+      return query
+    },
+    maybeSingle: () => Promise.resolve({ data: run()[0] ?? null, error: null }),
+    single: () => Promise.resolve({ data: run()[0] ?? null, error: null }),
+    then: (resolve: (result: { data: Row[]; error: null }) => unknown) =>
+      Promise.resolve(resolve({ data: run(), error: null })),
+  }
+  return query
+}
+
+vi.mock('next/server', () => ({
+  after: (cb: () => Promise<void> | void) => {
+    h.afterCallbacks.push(cb)
+  },
+  NextResponse: {
+    json: (body: unknown, init?: { status?: number }) => ({ body, ...init }),
+  },
+}))
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({
+    from: makeQuery,
+    rpc: (name: string, args: Row) => {
+      h.rpcCalls.push({ name, args })
+      if (name === 'set_contact_opt_out') return Promise.resolve(h.optOut)
+      if (name === 'authorize_send') {
+        return Promise.resolve({ data: { result: 'ok' }, error: null })
+      }
+      return Promise.resolve({ data: null, error: null })
+    },
+  }),
+}))
+vi.mock('@/lib/whatsapp/encryption', () => ({
+  decrypt: () => 'plain-token',
+  encrypt: (v: string) => v,
+  isLegacyFormat: () => false,
+}))
+vi.mock('@/lib/whatsapp/meta-api', () => ({
+  sendTextMessage: h.send,
+  sendTemplateMessage: vi.fn(),
+  sendMediaMessage: vi.fn(),
+  sendInteractiveButtons: vi.fn(),
+  sendInteractiveList: vi.fn(),
+  sendReactionMessage: vi.fn(),
+  getMediaUrl: vi.fn(),
+  downloadMedia: vi.fn(),
+}))
+vi.mock('@/lib/whatsapp/webhook-signature', () => ({
+  verifyMetaWebhookSignature: () => ({ secret: 'app-secret', hasOtherApps: false }),
+}))
+vi.mock('@/lib/whatsapp/app-binding', () => ({ isSignedByAccountApp: async () => true }))
+vi.mock('@/lib/contacts/dedupe', () => ({
+  findExistingContact: async (_db: unknown, accountId: string, phone: string) =>
+    h.tables.contacts.find((c) => c.account_id === accountId && c.phone === phone) ?? null,
+  isUniqueViolation: () => false,
+}))
+vi.mock('@/lib/whatsapp/broadcast-recipient-webhook', () => ({
+  applyBroadcastRecipientStatus: vi.fn(),
+  flagBroadcastReply: vi.fn(),
+}))
+vi.mock('@/lib/whatsapp/message-status-sync', () => ({
+  applyMessageStatus: vi.fn(async () => []),
+  applyPendingMessageStatuses: vi.fn(),
+}))
+vi.mock('@/lib/automations/engine', () => ({
+  runAutomationsForTrigger: h.automations,
+  resumeAwaitingReply: h.resume,
+}))
+vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: h.flows }))
+vi.mock('@/lib/ai/auto-reply', () => ({ dispatchInboundToAiReply: h.ai }))
+vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }))
+
+import { POST } from './route'
+
+const PHONE = '15551230000'
+const USER_ID = 'US.13491208655302741918'
+const OTHER_PHONE = '15559990000'
+const OTHER_USER_ID = 'US.99999999999999999999'
+const CONFIRMATION = 'You will get no more messages from us. Reply START to resume.'
+
+const contactRow = (id: string, fields: Row = {}) => ({
+  id,
+  account_id: 'acc-1',
+  name: 'Ada',
+  phone: PHONE,
+  ...fields,
+})
+
+const text = (body: string, fields: Row = {}) => ({
+  id: 'wamid.IN',
+  from: PHONE,
+  timestamp: '1700000000',
+  type: 'text',
+  text: { body },
+  ...fields,
+})
+
+const tap = (button: Row) => ({
+  id: 'wamid.BTN',
+  from: PHONE,
+  timestamp: '1700000000',
+  type: 'button',
+  button,
+})
+
+const entryFor = (phone: string, userId?: string) => ({
+  wa_id: phone,
+  user_id: userId,
+  profile: { name: 'Ada' },
+})
+
+async function deliver(messages: Row[], contacts: Row[] = [entryFor(PHONE)]) {
+  const value = { metadata: { phone_number_id: 'pn-1' }, contacts, messages }
+  const res = await POST(
+    new Request('http://localhost/api/whatsapp/webhook', {
+      method: 'POST',
+      headers: { 'x-hub-signature-256': 'sha256=stub' },
+      body: JSON.stringify({ entry: [{ id: 'waba', changes: [{ field: 'messages', value }] }] }),
+    }),
+  )
+  for (const cb of h.afterCallbacks.splice(0)) await cb()
+  return res as unknown as { status?: number }
+}
+
+const calls = (name: string) => h.rpcCalls.filter((c) => c.name === name).map((c) => c.args)
+const botMessages = () => (h.tables.messages ?? []).filter((m) => m.sender_type === 'bot')
+const events = () => h.webhook.mock.calls.map((c) => c[2])
+
+function expectNoAutomaticSender() {
+  expect(h.flows).not.toHaveBeenCalled()
+  expect(h.resume).not.toHaveBeenCalled()
+  expect(h.automations).not.toHaveBeenCalled()
+  expect(h.ai).not.toHaveBeenCalled()
+}
+
+beforeEach(() => {
+  h.tables = {
+    accounts: [{ id: 'acc-1', status: 'active' }],
+    whatsapp_config: [
+      {
+        id: 'cfg-1',
+        account_id: 'acc-1',
+        user_id: 'user-1',
+        phone_number_id: 'pn-1',
+        access_token: 'enc',
+        registered_at: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+    contacts: [contactRow('contact-1')],
+    conversations: [{ id: 'conv-1', account_id: 'acc-1', contact_id: 'contact-1' }],
+    messages: [],
+    flow_runs: [
+      { id: 'run', account_id: 'acc-1', contact_id: 'contact-1', status: 'active' },
+      { id: 'other-contact', account_id: 'acc-1', contact_id: 'contact-2', status: 'active' },
+      { id: 'other-account', account_id: 'acc-2', contact_id: 'contact-1', status: 'active' },
+    ],
+    automation_pending_executions: [
+      { id: 'timer', account_id: 'acc-1', contact_id: 'contact-1', status: 'pending' },
+      { id: 'reply', account_id: 'acc-1', contact_id: 'contact-1', status: 'awaiting_reply' },
+      { id: 'done', account_id: 'acc-1', contact_id: 'contact-1', status: 'done' },
+      { id: 'other-contact', account_id: 'acc-1', contact_id: 'contact-2', status: 'pending' },
+      { id: 'other-account', account_id: 'acc-2', contact_id: 'contact-1', status: 'pending' },
+    ],
+  }
+  h.afterCallbacks = []
+  h.rpcCalls = []
+  h.optOut = { data: true, error: null }
+  h.duplicate = false
+  h.send.mockReset().mockResolvedValue({ messageId: 'wamid.OUT' })
+  h.flows.mockReset().mockResolvedValue({ consumed: false })
+  h.resume.mockReset().mockResolvedValue(false)
+  h.automations.mockReset().mockResolvedValue(undefined)
+  h.ai.mockReset()
+  h.webhook.mockReset()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+const statuses = (table: string) =>
+  Object.fromEntries(h.tables[table].map((r) => [r.id, r.status]))
+
+describe('inbound webhook: STOP', () => {
+  it('opts the sender out, confirms once and starts nothing automatic', async () => {
+    await deliver([text('STOP', { from_user_id: USER_ID })])
+
+    expect(calls('set_contact_opt_out')).toEqual([
+      {
+        p_account_id: 'acc-1',
+        p_contact_id: 'contact-1',
+        p_opted_out: true,
+        p_source: 'keyword',
+        p_phone: PHONE,
+        p_user_id: USER_ID,
+      },
+    ])
+    expect(calls('authorize_send')).toEqual([
+      expect.objectContaining({
+        p_account_id: 'acc-1',
+        p_contact_id: 'contact-1',
+        p_phone: PHONE,
+        p_kind: 'session',
+        p_source: 'system',
+      }),
+    ])
+    expect(h.send).toHaveBeenCalledTimes(1)
+    expect(h.send).toHaveBeenCalledWith({
+      phoneNumberId: 'pn-1',
+      accessToken: 'plain-token',
+      to: PHONE,
+      text: CONFIRMATION,
+    })
+    expect(botMessages()).toEqual([
+      expect.objectContaining({
+        conversation_id: 'conv-1',
+        content_type: 'text',
+        content_text: CONFIRMATION,
+        message_id: 'wamid.OUT',
+        status: 'sent',
+      }),
+    ])
+    expectNoAutomaticSender()
+    expect(events()).toEqual(['message.received'])
+  })
+
+  it("ends only this contact's active flow run and waiting automation runs", async () => {
+    await deliver([text('stop')])
+
+    expect(statuses('flow_runs')).toEqual({
+      run: 'cancelled',
+      'other-contact': 'active',
+      'other-account': 'active',
+    })
+    expect(h.tables.flow_runs[0]).toMatchObject({ end_reason: 'contact_opted_out' })
+    expect(statuses('automation_pending_executions')).toEqual({
+      timer: 'expired',
+      reply: 'expired',
+      done: 'done',
+      'other-contact': 'pending',
+      'other-account': 'pending',
+    })
+  })
+
+  it('sends no second confirmation when the state did not change', async () => {
+    h.optOut.data = false
+
+    await deliver([text('STOP')])
+
+    expect(calls('set_contact_opt_out')).toHaveLength(1)
+    expect(h.send).not.toHaveBeenCalled()
+    expectNoAutomaticSender()
+  })
+
+  it('is recorded for a suspended account, which sends nothing', async () => {
+    h.tables.accounts[0].status = 'suspended'
+
+    await deliver([text('STOP')])
+
+    expect(calls('set_contact_opt_out')).toHaveLength(1)
+    expect(calls('authorize_send')).toEqual([])
+    expect(h.send).not.toHaveBeenCalled()
+    expect(events()).toEqual([])
+    expectNoAutomaticSender()
+  })
+
+  it('does nothing on a redelivery', async () => {
+    h.duplicate = true
+
+    await deliver([text('STOP')])
+
+    expect(calls('set_contact_opt_out')).toEqual([])
+    expect(h.send).not.toHaveBeenCalled()
+    expect(statuses('flow_runs').run).toBe('active')
+    expectNoAutomaticSender()
+  })
+
+  it.each([
+    ['labelled STOP', { text: 'STOP', payload: 'STOP' }],
+    ['labelled STOP with another payload', { text: 'Stop', payload: 'btn_1' }],
+    ['with the payload STOP', { text: 'No more offers', payload: 'STOP' }],
+    ['with only a payload', { payload: 'STOP' }],
+  ])('works from a template quick-reply button %s', async (_name, button) => {
+    await deliver([tap(button)])
+
+    expect(calls('set_contact_opt_out')).toEqual([
+      expect.objectContaining({ p_opted_out: true, p_phone: PHONE }),
+    ])
+    expectNoAutomaticSender()
+  })
+
+  it('leaves "please stop calling" an ordinary message', async () => {
+    await deliver([text('please stop calling')])
+
+    expect(calls('set_contact_opt_out')).toEqual([])
+    expect(h.flows).toHaveBeenCalledTimes(1)
+    expect(h.ai).toHaveBeenCalledTimes(1)
+    expect(statuses('flow_runs').run).toBe('active')
+  })
+
+  it('starts no automatic sender when recording fails, and logs only the code', async () => {
+    h.optOut = { data: null, error: { code: 'XX000' } }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await deliver([text('STOP')])
+
+    expect(res.status).toBe(200)
+    expect(h.send).not.toHaveBeenCalled()
+    expect(statuses('flow_runs').run).toBe('active')
+    expectNoAutomaticSender()
+    expect(events()).toEqual(['message.received'])
+    expect(log.mock.calls).toEqual([['[webhook] opt-out record failed:', 'Error (XX000)']])
+  })
+
+  it('still delivers the customer webhook when the confirmation fails', async () => {
+    h.send.mockRejectedValue(new Error(`to ${PHONE} failed`))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await deliver([text('STOP')])
+
+    expect(res.status).toBe(200)
+    expect(botMessages()).toEqual([])
+    expect(events()).toEqual(['message.received'])
+    expect(JSON.stringify(log.mock.calls)).not.toContain(PHONE)
+  })
+
+  it('confirms to the user id of a sender without a phone number', async () => {
+    h.tables.contacts = [contactRow('contact-1', { phone: '', wa_user_id: USER_ID })]
+
+    await deliver(
+      [text('STOP', { from: undefined, from_user_id: USER_ID })],
+      [{ user_id: USER_ID, profile: { name: 'Ada' } }],
+    )
+
+    expect(calls('set_contact_opt_out')).toEqual([
+      expect.objectContaining({ p_phone: null, p_user_id: USER_ID }),
+    ])
+    expect(h.send).toHaveBeenCalledWith(expect.objectContaining({ to: USER_ID }))
+  })
+})
+
+describe('inbound webhook: START', () => {
+  it('clears the opt-out, sends nothing and starts nothing automatic', async () => {
+    await deliver([text('start', { from_user_id: USER_ID })])
+
+    expect(calls('set_contact_opt_out')).toEqual([
+      expect.objectContaining({ p_opted_out: false, p_phone: PHONE, p_user_id: USER_ID }),
+    ])
+    expect(h.send).not.toHaveBeenCalled()
+    expect(statuses('flow_runs').run).toBe('active')
+    expectNoAutomaticSender()
+    expect(events()).toEqual(['message.received'])
+  })
+
+  it('is not read from the hidden payload of a button that says something else', async () => {
+    await deliver([tap({ text: 'Yes', payload: 'START' })])
+
+    expect(calls('set_contact_opt_out')).toEqual([])
+  })
+
+  it('never passes the identities stored on the contact row', async () => {
+    h.tables.contacts = [contactRow('contact-1', { wa_user_id: OTHER_USER_ID })]
+
+    await deliver([text('START')])
+
+    expect(calls('set_contact_opt_out')).toEqual([
+      expect.objectContaining({ p_phone: PHONE, p_user_id: null }),
+    ])
+  })
+})
+
+describe('inbound webhook: a contact entry that is not the sender’s', () => {
+  beforeEach(() => {
+    h.tables.contacts = [
+      contactRow('contact-1', { wa_user_id: USER_ID }),
+      contactRow('contact-2', { phone: OTHER_PHONE }),
+    ]
+  })
+
+  it('never clears or relabels the other person', async () => {
+    await deliver(
+      [text('START', { from: OTHER_PHONE })],
+      [entryFor(PHONE, USER_ID)],
+    )
+
+    expect(calls('set_contact_opt_out')).toEqual([
+      expect.objectContaining({
+        p_contact_id: 'contact-2',
+        p_phone: OTHER_PHONE,
+        p_user_id: null,
+      }),
+    ])
+    expect(h.tables.contacts[1].wa_user_id).toBeUndefined()
+  })
+
+  it('takes the user id from the entry of the sender, wherever it is listed', async () => {
+    await deliver(
+      [text('STOP', { from: OTHER_PHONE })],
+      [entryFor(PHONE, USER_ID), entryFor(OTHER_PHONE, OTHER_USER_ID)],
+    )
+
+    expect(calls('set_contact_opt_out')).toEqual([
+      expect.objectContaining({ p_phone: OTHER_PHONE, p_user_id: OTHER_USER_ID }),
+    ])
+    expect(h.tables.contacts[1].wa_user_id).toBe(OTHER_USER_ID)
+  })
+
+  it('gives a sender without a phone number nothing of the other person’s', async () => {
+    await deliver(
+      [text('START', { from: undefined, from_user_id: OTHER_USER_ID })],
+      [entryFor(PHONE, USER_ID)],
+    )
+
+    const [made] = h.tables.contacts.slice(2)
+    expect(made).toMatchObject({ phone: '', wa_user_id: OTHER_USER_ID })
+    expect(calls('set_contact_opt_out')).toEqual([
+      expect.objectContaining({
+        p_contact_id: made.id,
+        p_phone: null,
+        p_user_id: OTHER_USER_ID,
+      }),
+    ])
+  })
+})

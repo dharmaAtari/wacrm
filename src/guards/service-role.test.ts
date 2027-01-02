@@ -352,7 +352,7 @@ describe('service-role guard', () => {
 
     it('has no import of service-role admin code from outside the admin', () => {
       expect(outsideAdminImports(files)).toEqual([])
-    })
+    }, TREE_TIMEOUT)
 
     it('has no computed import beyond the one exception', () => {
       expect(computedImports(files)).toEqual([])

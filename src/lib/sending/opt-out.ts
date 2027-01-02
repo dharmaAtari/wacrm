@@ -51,7 +51,12 @@ export async function setOptOut(
     p_phone: proven.phone ?? null,
     p_user_id: proven.waUserId ?? null,
   })
-  if (error) throw new Error(`set_contact_opt_out failed: ${error.code}`)
+  if (error) {
+    // The code goes along, so the log can name it.
+    throw Object.assign(new Error(`set_contact_opt_out failed: ${error.code}`), {
+      code: error.code,
+    })
+  }
   if (typeof data !== 'boolean') throw new Error('set_contact_opt_out answered no result')
   return data
 }

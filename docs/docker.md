@@ -209,6 +209,11 @@ docker compose -f docker-compose.supabase.yml run --rm supabase migration up
 docker compose -f docker-compose.supabase.yml run --rm supabase stop
 ```
 
+**Upgrading to the send gate (migrations 087 to 089):** apply 087 and 088
+before you run the new code, or every send fails and deliveries that hold a
+STOP are answered 500. Apply 089 with or after the new code; the old code
+cannot submit, sync or edit templates under it.
+
 The first run downloads several gigabytes and can take 15 minutes or more on
 Windows. If it ends with `container is not ready: unhealthy`, run the start
 command again; a slow first-time setup can exceed the health check. From `status`, copy `API URL`,

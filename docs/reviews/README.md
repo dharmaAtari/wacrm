@@ -36,9 +36,9 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 
 | Verdict | Backend | Security | Screens | Total |
 | --- | --- | --- | --- | --- |
-| Fixed | 4 | 3 | 7 | 14 |
+| Fixed | 5 | 3 | 8 | 16 |
 | Fix now | 0 | 0 | 0 | 0 |
-| Later | 14 | 2 | 8 | 24 |
+| Later | 13 | 2 | 7 | 22 |
 | Accept | 0 | 0 | 0 | 0 |
 
 ### Backend
@@ -47,19 +47,19 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 | --- | --- | --- | --- |
 | M1 | A run resumed by a reply can stay "running" for good after a crash | Fixed (phase R, task 8) | A reply claim is timed and keeps the reply; stale runs are requeued one by one. A run stuck before this change stays stuck. Not tried against a database |
 | M2 | A crash part way through a resumed run sends its messages again | Later (phase 6) | Needs progress saved per step, which belongs with the worker. Since the M1 fix this covers runs resumed by a reply too |
-| M3 | A delivery status can be missed for bot, flow and AI messages | Later (phase 5) | Apply parked statuses when these senders move to the send gate |
+| M3 | A delivery status can be missed for bot, flow and AI messages | Fixed (phase 5) | These senders now apply a status that arrived before the message row was saved. Unit tests only |
 | M4 | A retried public API send can create a duplicate | Later (phase 6) | Needs an idempotency key and intent recorded before sending |
 | M5 | Public API broadcasts look up contacts one at a time inside the request | Later (phase 6) | The create route is rewritten there |
 | M6 | Broadcasts do not slow down for Meta's rate limit, and recipient writes are unchecked | Later (phase 6) | Server-side sending replaces both loops |
 | M7 | Some automation steps report success when the database write failed | Fixed (phase R, task 8) | A database error now fails the step and later steps do not run; this includes a failed `create_deal`, and a condition that cannot be read. Limits: an update that matches no row, "no agent resolved" and a field that is not writable still show success, and writes to the run log itself are not checked |
 | M8 | "Round robin" always picks the same person | Later (no phase yet) | Wrong behaviour but nothing is lost; choose one person in the meantime |
 | M9 | Business hours can be evaluated in UTC | Later (no phase yet) | **Partly fixed** (8842308, 184700e): new template and builder conditions store a zone. A condition stored without one, or sent to the API without one, still runs in UTC. The owner decides |
-| M10 | One message automation turns AI reply off for the whole account | Later (phase 5) | Settle which automatic sender wins when the send paths are reworked |
+| M10 | One message automation turns AI reply off for the whole account | Later (no phase yet) | Which automatic sender wins is a product choice for the owner; phase 5 did not change it |
 | M11 | Text followed by a photo can get no AI reply at all | Later (phase 6) | Belongs with the new inbound processing |
 | M12 | The scheduled job drains 50 waits a call, and a brief database error fails a wait | Later (phase 6) | Replaced by the job queue |
 | M13 | Nothing calls the scheduled jobs | Fixed (fb828c6) | A `ticker` service; not run in docker. Without Compose it must be started by hand |
 | M14 | Outgoing webhooks get one attempt | Later (phase 6) | Task 6.5 moves them to the queue |
-| M15 | No index on `broadcast_recipients(contact_id)` | Later (phase 6) | Add it with migration 088, or sooner with any migration |
+| M15 | No index on `broadcast_recipients(contact_id)` | Later (phase 6) | Add it with migration 090, or sooner with any migration |
 | M16 | Deals in different currencies are added together | Fixed (8842308, phase R task 10) | Pipeline board, analytics and dashboard. The dashboard needs migration `086` applied |
 | M17 | The dashboard scans all messages on every load | Later (phase 12) | Suspected only; measure with real volume |
 | M18 | Rate limits are counted per process | Later (phase 12) | Task 12.1; consider before hosting |
@@ -90,7 +90,7 @@ These are not solved by the SaaS phases. Status on 2 January 2027 (phase R). "Fi
 | M10 | Deleting a contact deletes the chat history without saying so | Fixed (9df8b43) | Warning text in four languages |
 | M11 | Realtime subscriptions are not filtered by account | Later (phase 12) | A load question |
 | M12 | A saved broadcast draft cannot be reopened | Later (phase 6) | The broadcast routes and wizard change there |
-| M13 | No opt-out for marketing broadcasts | Later (phase 5) | Tasks 5.4 and 5.5; needed before the pilot |
+| M13 | No opt-out for marketing broadcasts | Fixed (phase 5) | STOP and START, a server-side send gate, and opted-out contacts left out of broadcasts. Not tried against WhatsApp or in a browser; the database checks have not run in CI |
 | M14 | The automation builder discards unsaved work | Later (no phase yet) | Nothing reaches a customer |
 | M15 | No component, hook or end-to-end tests | Later (no phase yet) | Phase R added some tests, but the screen flows are still untested |
 
@@ -113,7 +113,7 @@ Until phase 6, a broadcast can still stop part way or send a message twice.
 | Reply runs left "running" with no `claimed_at` before the backend M1 fix stay stuck; they need a one-off repair in the database | Before hosting |
 | A failed `create_deal` step now stops the steps after it, where before they ran | Accepted with the M7 fix; tell users of existing automations |
 | The inbox keeps no record of a send that WhatsApp did not confirm | Later |
-| No opt-out for marketing broadcasts is still open (screens M13) | Phase 5, before the pilot |
+| No opt-out for marketing broadcasts (screens M13) | Fixed in phase 5 |
 | A stored media upload kept because its send may still arrive is never cleaned up | Later |
 | The send-failure toast does not name the customer | Later |
 | One stray Backspace in the embeddings key field marks the saved key for removal | Later |
@@ -141,7 +141,7 @@ Until phase 6, a broadcast can still stop part way or send a message twice.
 | Finding | When |
 | --- | --- |
 | Only a platform admin can move a policy-locked account, so the worker cannot cancel it | Phase 8 |
-| An automation or flow already running when the account is suspended can finish its remaining immediate steps that do not send a WhatsApp message | Phase 5 |
+| An automation or flow already running when the account is suspended can finish its remaining immediate steps that do not send a WhatsApp message | Fixed in phase 5: each step asks for the account status again |
 | A wait can still be parked in a narrow race with a suspension | Later |
 | The cron sweeps put every account id in one request address, which has a length limit | Before many accounts |
 | Billing columns of `accounts` are readable by every member | Before a second business |
@@ -183,3 +183,18 @@ The leftover default grants are in the table above and are also needed before ho
 | SQL does not refuse an edit of the `internal` plan | Next migration |
 | SQL does not refuse bad values inside `limit_overrides` and `features` | Next migration |
 | The account deletion job must require `status = cancelled` as well as `delete_after` | Phase 9 |
+
+## Open follow-ups from phase 5 (2 January 2027)
+
+The accepted limits are under "What follows" in [decision 0007](../decisions/0007-send-gate-phase-5-choices.md).
+
+| Finding | When |
+| --- | --- |
+| With several Meta apps, a delivery whose app cannot be confirmed is dropped with 200, so a STOP in it is lost | Needs the owner's decision |
+| The SQL checks of migrations 087 to 089 have never run in CI | First CI run |
+| Nothing of phase 5 has been tried against a real WhatsApp account, and the opt-out screens were not looked at in light, dark or at phone width | Before a real customer |
+| An account suspended in the middle of a dashboard broadcast: the browser may be unable to record recipients already sent, and a resume could message them again | Phase 6 |
+| Nothing tells an admin to "Sync from Meta" after template categories were reset | Later |
+| `template_category_update` must be switched on in the Meta app | Before a real customer (owner) |
+| `src/lib/sending/` is not yet named in `AGENTS.md` section 6 | Owner |
+| Meta's `user_preferences` webhook ("stop marketing messages") is not handled | Later |

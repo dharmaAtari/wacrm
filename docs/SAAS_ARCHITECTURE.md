@@ -4,6 +4,8 @@ Written 31 December 2026 against branch `rebrand/fgito-wacrm` (app version 0.8.2
 
 **Updated 1 January 2027, after phase 2** (account states and the write gate, migrations 077 to 080). Sections 4.1, 5.2, 5.3, 6.1, 7.1 and 17.3 were corrected to say what was built. The rest is still the plan as written on 31 December, and "new" in those parts may already exist.
 
+**Updated 2 January 2027, after phase 5** (send gate and opt-out, migrations 087 to 089, [decision 0007](decisions/0007-send-gate-phase-5-choices.md)). Sections 4.1, 4.2, 5.3, 6, 6.3, 6.4, 7.6, 9, 10 and 18 were corrected to say what was built, and the planned migrations after it were renumbered from 090. Nothing of phase 5 has been tried against a real WhatsApp account.
+
 How to read it:
 
 - Everything marked **new** does not exist yet. Everything else was checked in the file named beside it.
@@ -292,14 +294,14 @@ The two arrows that matter most: **everything that sends goes through `sending/`
 | `src/lib/auth/account.ts` | Loads the account and its status as `lifecycleStatus`. `getCurrentAccount()` and `requireRole(min)` refuse a `cancelled` account. | Built in phase 2: `requireWritable(min)` = `requireRole` plus "the account is writable"; `getCurrentAccountAnyState()` and `requireRoleAnyState(min)` for the safety actions and the state route. Refusals are `403` with `account_pending`, `account_suspended` or `account_cancelled`. |
 | `src/lib/auth/api-context.ts` | `requireApiKey(request, scope)` returns a service-role client and the key's account | Built in phase 2: refuses a `cancelled` account for everything, and any other non-writable one for a writing scope or a method other than GET and HEAD (the webhook routes also let it switch off or delete an address). `plan_feature_api` is phase 4. |
 | `src/lib/auth/session-user.ts` | `getSessionUser()` for routes that skip `requireRole` | Unchanged. The routes that use it and act also call `requireWritable` (`verify-registration`, and `health` before it calls Meta). |
-| `src/lib/whatsapp/meta-api.ts` | Exports `sendTextMessage`, `sendMediaMessage`, `sendTemplateMessage`, `sendInteractiveButtons`, `sendInteractiveList`, `sendReactionMessage` | Unchanged. After work package 5 only `src/lib/sending/` may import those six. |
-| `src/lib/whatsapp/send-message.ts` | Sends inbox and API messages | Calls the gate instead of `meta-api.ts` |
-| `src/lib/automations/meta-send.ts`, `src/lib/flows/meta-send.ts` | Engine sends | Call the gate |
-| `src/lib/whatsapp/broadcast-core.ts` | `createBroadcast`, `deliverBroadcast` (in `after()`), 1,000-recipient cap | `createBroadcast` reserves quota and queues a pump job; `deliverBroadcast` becomes the chunk sender used by the pump |
-| `src/app/api/whatsapp/broadcast/route.ts` | Sends a template to any phone numbers in the body | Gated in work package 5; **deleted** in work package 6 |
+| `src/lib/whatsapp/meta-api.ts` | Exports `sendTextMessage`, `sendMediaMessage`, `sendTemplateMessage`, `sendInteractiveButtons`, `sendInteractiveList`, `sendReactionMessage` | Unchanged. Since phase 5 only `src/lib/sending/` may import those six (`src/guards/send-gate.test.ts`). |
+| `src/lib/whatsapp/send-message.ts` | Sends inbox and API messages | Built in phase 5: one send permit for each message (`withSendPermit`), around the whole phone-variant loop |
+| `src/lib/automations/meta-send.ts`, `src/lib/flows/meta-send.ts` | Engine and AI sends | Built in phase 5: each send goes through the gate |
+| `src/lib/whatsapp/broadcast-core.ts` | `createBroadcast`, `deliverBroadcast` (in `after()`), 1,000-recipient cap | Built in phase 5: opted-out contacts are dropped before the quota is reserved, and each recipient gets a prepaid permit. Phase 6: `createBroadcast` queues a pump job and `deliverBroadcast` becomes the chunk sender |
+| `src/app/api/whatsapp/broadcast/route.ts` | Sends a template to any phone numbers in the body | Built in phase 5: reserves the quota, then gates each recipient; **deleted** in work package 6 |
 | `src/app/api/whatsapp/broadcast/[id]/resume/route.ts` | Sends up to 1,000 in `after()` | Becomes "queue the pump job" |
 | `src/hooks/use-broadcast-sending.ts` | Browser inserts the broadcast and recipients, then loops over batches of 10 | Calls `POST /api/broadcasts` once, then watches progress through Realtime |
-| `src/app/api/whatsapp/webhook/route.ts` | Verifies the signature, answers 200, processes in `after()`; logs and skips database errors | Saves to the inbox first; processing moves to `src/lib/inbound/process.ts` and throws on errors |
+| `src/app/api/whatsapp/webhook/route.ts` | Verifies the signature, saves any STOP, answers 200, processes the rest in `after()`; logs and skips database errors | Phase 6: saves to the inbox first; processing moves to `src/lib/inbound/process.ts` and throws on errors |
 | `src/app/api/automations/cron/route.ts`, `src/app/api/flows/cron/route.ts` | Need an outside scheduler | Kept for manual use; the worker calls the same functions |
 | `src/lib/webhooks/deliver.ts` | One attempt, 5-second timeout | First failure queues a retry job |
 | `src/lib/rate-limit.ts` | Counters in the app's memory | Unchanged until a second `web` server exists |
@@ -317,8 +319,10 @@ Five private copies of the service-role client exist today (`src/lib/flows/admin
 | --- | --- | --- | --- |
 | `src/lib/supabase/admin.ts` | The only place that creates a service-role client | `@supabase/supabase-js` | Be imported from a client component |
 | `src/lib/account-state/` (built in phase 2) | `status.ts`: `isWritable`, `isReadable`, `writeRefusalCode`. `load.ts`: `loadAccountState(db, accountId)` returns `{ status, writable, readable }`, and `writableAccountIds(db, ids)` for sweeps; a failed load is not writable. `view.ts`: the shape of `GET /api/account/state`, and which page and banner the interface shows. Limit errors arrive in phase 4. | `errors.ts`; the caller passes the database client in | Send anything, or cache a status |
-| `src/lib/sending/gate.ts` | `sendGated(request)`: asks the database `authorize_send(...)`, then calls `meta-api.ts`. The only importer of the six send functions. | `whatsapp/meta-api.ts`, `account-state/` | Be bypassed (17.3 has the test) |
-| `src/lib/sending/opt-out.ts` | Recognises STOP and START words in an incoming message; sets or clears `contacts.opted_out_at` | `supabase/admin.ts` | – |
+| `src/lib/sending/gate.ts` (built in phase 5) | `withSendPermit(ctx, work)`: asks the database `authorize_send(...)`, then hands `work` the only sender that permit allows. The only importer of the six send functions. | `whatsapp/meta-api.ts`, `account-state/`, `supabase/admin.ts` | Be bypassed (17.3 has the test) |
+| `src/lib/sending/opt-out.ts` (built) | Recognises STOP and START words; opts a contact out or back in through `set_contact_opt_out` | `supabase/admin.ts` | Take the sender's identity from a contact row or a request body |
+| `src/lib/sending/confirmation.ts` (built) | The one reply to a STOP, sent through the gate | `sending/gate.ts` | Throw |
+| `src/lib/whatsapp/template-send-category.ts` (built) | Which category a template send counts as | types only | Count a category Meta has not accepted for that language |
 | `src/lib/inbound/inbox.ts` | Insert, lease, complete and fail `webhook_inbox` rows | `supabase/admin.ts` | – |
 | `src/lib/inbound/process.ts` | The body of today's `processWebhook`, moved, throwing on database errors | engines, `sending/` | Swallow errors |
 | `src/lib/jobs/queue.ts` | `enqueue`, `claim`, `heartbeat`, `complete`, `fail` (thin wrappers over SQL functions) | `supabase/admin.ts` | – |
@@ -422,11 +426,13 @@ How each path is covered:
 | Public API | `requireApiKey` | `src/lib/auth/api-context.ts` |
 | Every send | Send gate | Section 10 |
 | Automation waits and flow timeouts | The two "what is due" functions return only writable organizations; waits are expired on suspension | 077 |
-| Jobs | `claim_jobs` skips non-writable organizations unless the job says otherwise | 088 |
+| Jobs | `claim_jobs` skips non-writable organizations unless the job says otherwise | 090 |
 | Incoming messages | The webhook applies the status after it has found the account; engines and outgoing webhooks check again (phase 6 moves this to inbox processing) | `src/app/api/whatsapp/webhook/route.ts`, `src/lib/account-state/load.ts` |
 | Live updates | Supabase Realtime applies the same read policies | – |
 
-A broadcast already being delivered when an account is suspended keeps sending until phase 5.
+Since phase 5 every send asks the gate, so a suspension also stops a broadcast that is being delivered: the pass ends and the remaining recipients stay unsent. A running automation or flow asks for the status before each step. A suspended account still records STOP and START. Since migration 089 a browser can read and delete templates but not create or change them; only the server writes them.
+
+One gap stays open until phase 6: if an account is suspended in the middle of a dashboard broadcast, the browser may be unable to record recipients already sent, and a later resume could message them again.
 
 ### 5.4 Rules for every new table and function
 
@@ -437,7 +443,7 @@ A broadcast already being delivered when an account is suspended keeps sending u
 
 ## 6. Schema changes
 
-Numbered in the order they ship. The existing convention is a three-digit prefix; 050 and 056 were never used. 077 to 080 are built (phase 2), 081 to 083 (phase 3) 084 to 085 (phase 4) and 086 (review fixes), so the next free number is 087.
+Numbered in the order they ship. The existing convention is a three-digit prefix; 050 and 056 were never used. 077 to 080 are built (phase 2), 081 to 083 (phase 3) 084 to 085 (phase 4), 086 (review fixes) and 087 to 089 (phase 5), so the next free number is 090. The later files are renumbered to match.
 
 | Migration | Ships in work package | Contents |
 | --- | --- | --- |
@@ -453,11 +459,13 @@ Numbered in the order they ship. The existing convention is a three-digit prefix
 | `084_plan_limits.sql` | 4 | Usage tables, limit checks |
 | `085_broadcast_header_media.sql` | 4 | `broadcasts.header_media_url`, so a resumed broadcast keeps its header media |
 | `086_dashboard_currencies.sql` | R | Dashboard totals per currency. Built |
-| `087_send_gate.sql` | 5 | Opt-out columns, `authorize_send` |
-| `088_jobs_and_inbox.sql` | 6 | Job queue, durable inbox, broadcast changes |
-| `089_billing.sql` | 8 | Subscriptions, payments, invoices, manual payment |
-| `090_account_deletion.sql` | 9 | Export requests, deletion record |
-| `091_whatsapp_embedded_signup.sql` | 11 | Connection method columns |
+| `087_send_gate.sql` | 5 | Opt-out columns and lists, `authorize_send`, `set_contact_opt_out`. Built |
+| `088_opt_out_message_time.sql` | 5 | STOP and START ordered by the time Meta gives each message. Built |
+| `089_template_category_server_only.sql` | 5 | Browsers can no longer create or change templates. Built |
+| `090_jobs_and_inbox.sql` | 6 | Job queue, durable inbox, broadcast changes |
+| `091_billing.sql` | 8 | Subscriptions, payments, invoices, manual payment |
+| `092_account_deletion.sql` | 9 | Export requests, deletion record |
+| `093_whatsapp_embedded_signup.sql` | 11 | Connection method columns |
 
 Money is stored in **paise** (₹1 = 100 paise) as whole numbers.
 
@@ -1779,7 +1787,7 @@ How each limit behaves:
 | Contacts | `account_usage.contacts_count` | Statement trigger on `contacts`, for every path. Inserts the server marks `created_via = 'inbound'` (the webhook only) are counted but never refused. | Conditional `UPDATE` on the usage row | `plan_limit_contacts` |
 | Users | Profiles in the organization | Row trigger on `profiles` whenever `account_id` is set or changed, so it also covers `redeem_invitation` | Row lock on the organization | `plan_limit_users` |
 | Active automations plus flows | Rows that are active | Row triggers when a row becomes active | Row lock on the organization | `plan_limit_automations` |
-| Broadcast recipients | `usage_counters`, per month in India time, or once ever on the trial | `reserve_quota()` called by the send gate and by broadcast creation | One `INSERT … ON CONFLICT DO UPDATE … WHERE` | `plan_limit_broadcast_recipients` |
+| Broadcast recipients | `usage_counters`, per month in India time, or once ever on the trial | Every broadcast path reserves for all its recipients before sending. `authorize_send` takes one unit for a single template that is Marketing or of unknown category. Both use `reserve_quota()` | One `INSERT … ON CONFLICT DO UPDATE … WHERE` | `plan_limit_broadcast_recipients` |
 | Storage | `account_usage.storage_bytes`, summed nightly | Upload policies and the media upload route. Incoming customer media is always stored. | Not exact: up to a day of overshoot | `plan_limit_storage` |
 | API and webhooks | `plans.api_access` | `requireApiKey()` and the key-creation route | Not a counter | `plan_feature_api` |
 
@@ -1790,105 +1798,32 @@ Behaviour rules:
 - **A downgrade never deletes data.** Existing rows stay; new ones are refused until the organization is under the limit; automations already active keep running until switched off.
 - `limit_overrides` is for one-off deals you agree by hand, for example `{"max_users": 5}`. It is not a product (section 21).
 
-### 6.4 Migration 087: opt-out and the send gate
+### 6.4 Migrations 087 to 089: opt-out and the send gate
+
+Built in phase 5. The files in `supabase/migrations/` are the SQL; this section says what they do. [Decision 0007](decisions/0007-send-gate-phase-5-choices.md) gives the reasons.
+
+**Apply order.** 087 and 088 must be applied **before** the new code: without 087 every send fails, and without 088 every delivery that holds a STOP is answered 500. 089 goes **with or after** the new code, because the old template submit, sync and edit fail under it. Running 087 or 088 again brings back an older `set_contact_opt_out`, so run the later files again afterwards.
+
+**Who has opted out.** `contacts.opted_out_at` and `contacts.opt_out_source` (`keyword`, `manual` or `api`), and two lists that outlive the contact row: `contact_opt_outs` (by phone number) and `contact_opt_out_user_ids` (by WhatsApp user id). Only the database's own functions reach the lists; no role, `service_role` included, may read or write them. A contact added or re-imported with a listed number (also in its trunk-0 forms) or user id is opted out again. An account that holds listed opt-outs cannot join another account.
+
+**What a browser can no longer write.**
+
+- It may opt a contact out (stamped `manual`, at the server's time) but never clear or restamp an opt-out.
+- Since 089 it cannot insert or update `message_templates` at all. Reading and deleting are unchanged. A deleted row counts as unknown, which is charged.
+
+**The two functions**, both executable by `service_role` only:
+
+| Function | In | Out |
+| --- | --- | --- |
+| `authorize_send(p_account_id, p_contact_id, p_phone, p_kind, p_category, p_source, p_prepaid default false)` | `p_phone` is the exact address being sent to (a number, or a user id). `p_kind`: `session`, `template`, `reaction`. `p_source`: `inbox`, `api`, `automation`, `flow`, `ai`, `broadcast`, `system` | `jsonb` `{ result, status, period }`: `ok` or the refusal, the account's status, and the quota period charged (or null) |
+| `set_contact_opt_out(p_account_id, p_contact_id, p_opted_out, p_source, p_phone, p_user_id, p_message_at)` | `p_phone` and `p_user_id` are the identities the signed webhook proves; `p_message_at` is when Meta says the message was sent, and is required to opt back in | `boolean`: whether anything changed |
+
+`authorize_send` raises on a kind or source it does not know, on `system` with anything but `session`, and on a template or automated send that names neither a contact nor an address. A START changes nothing if a STOP naming the same identity was sent at that time or later, and it takes only the proven identities off the lists.
+
+### 6.5 Migration 090, part 1: job queue
 
 ```sql
--- 087_send_gate.sql
-
-ALTER TABLE public.contacts
-  ADD COLUMN opted_out_at   timestamptz,
-  ADD COLUMN opt_out_source text CHECK (opt_out_source IN ('keyword', 'manual', 'api'));
-
--- A team member may record an opt-out but may not undo one. Only the contact
--- (by sending START) or the server can.
-CREATE OR REPLACE FUNCTION public.contacts_protect_opt_out()
-RETURNS trigger
-LANGUAGE plpgsql
-SET search_path = ''
-AS $$
-BEGIN
-  IF current_user = 'authenticated'
-     AND OLD.opted_out_at IS NOT NULL
-     AND NEW.opted_out_at IS NULL
-  THEN
-    RAISE EXCEPTION 'opt_out_cannot_be_cleared' USING ERRCODE = 'insufficient_privilege';
-  END IF;
-  RETURN NEW;
-END;
-$$;
-REVOKE ALL ON FUNCTION public.contacts_protect_opt_out() FROM PUBLIC, anon, authenticated;
-CREATE TRIGGER contacts_protect_opt_out
-  BEFORE UPDATE OF opted_out_at ON public.contacts
-  FOR EACH ROW EXECUTE FUNCTION public.contacts_protect_opt_out();
-
--- The one question every outgoing message asks. Returns 'ok' or a refusal code.
---   p_kind:     'session' (free-form reply), 'template', 'reaction'
---   p_category: the template's category ('Marketing', 'Utility', 'Authentication') or NULL
---   p_source:   'inbox', 'api', 'automation', 'flow', 'ai', 'broadcast'
---   p_prepaid:  true when the quota was already reserved (a broadcast recipient)
-CREATE OR REPLACE FUNCTION public.authorize_send(
-  p_account_id uuid,
-  p_contact_id uuid,
-  p_kind       text,
-  p_category   text,
-  p_source     text,
-  p_prepaid    boolean DEFAULT false
-) RETURNS text
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-DECLARE
-  v_status    public.account_status_enum;
-  v_opted_out boolean := false;
-BEGIN
-  SELECT a.status INTO v_status FROM public.accounts a WHERE a.id = p_account_id;
-  IF v_status IS NULL OR v_status NOT IN ('trial', 'active', 'past_due') THEN
-    RETURN 'account_not_writable';
-  END IF;
-
-  IF p_contact_id IS NOT NULL THEN
-    SELECT c.opted_out_at IS NOT NULL INTO v_opted_out
-    FROM public.contacts c
-    WHERE c.id = p_contact_id AND c.account_id = p_account_id;
-    IF NOT FOUND THEN
-      RETURN 'contact_not_found';
-    END IF;
-  END IF;
-
-  -- After STOP: no templates at all, and nothing automatic. A person may still
-  -- answer by hand if the contact writes in again.
-  IF v_opted_out AND (p_kind = 'template' OR p_source IN ('automation', 'flow', 'ai', 'broadcast')) THEN
-    RETURN 'contact_opted_out';
-  END IF;
-
-  -- Marketing templates count against the monthly quota wherever they come from,
-  -- so the quota cannot be dodged by sending one at a time through the API.
-  IF p_kind = 'template' AND p_category = 'Marketing' AND NOT p_prepaid THEN
-    IF public.reserve_quota(p_account_id, 1) IS NULL THEN
-      RETURN 'plan_limit_broadcast_recipients';
-    END IF;
-  END IF;
-
-  INSERT INTO public.usage_counters AS u (account_id, metric, period_start, value)
-  VALUES (p_account_id, 'messages_sent',
-          date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata')::date, 1)
-  ON CONFLICT (account_id, metric, period_start)
-  DO UPDATE SET value = u.value + 1;
-
-  RETURN 'ok';
-END;
-$$;
-REVOKE ALL ON FUNCTION public.authorize_send(uuid, uuid, text, text, text, boolean)
-  FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.authorize_send(uuid, uuid, text, text, text, boolean)
-  TO service_role;
-```
-
-### 6.5 Migration 088, part 1: job queue
-
-```sql
--- 088_jobs_and_inbox.sql
+-- 090_jobs_and_inbox.sql
 
 CREATE TABLE public.jobs (
   id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -2081,10 +2016,10 @@ GRANT EXECUTE ON FUNCTION public.complete_job(bigint, text)                TO se
 GRANT EXECUTE ON FUNCTION public.fail_job(bigint, text, text, integer)     TO service_role;
 ```
 
-### 6.6 Migration 088, part 2: durable inbox and broadcast changes
+### 6.6 Migration 090, part 2: durable inbox and broadcast changes
 
 ```sql
--- 088_jobs_and_inbox.sql (continued)
+-- 090_jobs_and_inbox.sql (continued)
 
 -- ---------- every signed webhook delivery is saved before it is answered ----------
 CREATE TABLE public.webhook_inbox (
@@ -2165,10 +2100,10 @@ REVOKE INSERT, UPDATE ON TABLE public.broadcasts           FROM anon, authentica
 REVOKE INSERT, UPDATE ON TABLE public.broadcast_recipients FROM anon, authenticated;
 ```
 
-### 6.7 Migration 089: billing
+### 6.7 Migration 091: billing
 
 ```sql
--- 089_billing.sql
+-- 091_billing.sql
 
 CREATE TABLE public.subscriptions (
   id                       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -2474,10 +2409,10 @@ GRANT EXECUTE ON FUNCTION public.record_manual_payment(uuid, uuid, integer, time
   TO service_role;
 ```
 
-### 6.8 Migrations 090 and 091, and the delete rules
+### 6.8 Migrations 092 and 093, and the delete rules
 
 ```sql
--- 090_account_deletion.sql
+-- 092_account_deletion.sql
 
 CREATE TABLE public.data_exports (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -2518,7 +2453,7 @@ REVOKE ALL ON TABLE public.account_deletions FROM anon, authenticated;
 ```
 
 ```sql
--- 091_whatsapp_embedded_signup.sql
+-- 093_whatsapp_embedded_signup.sql
 ALTER TABLE public.whatsapp_config
   ADD COLUMN connection_method text NOT NULL DEFAULT 'manual'
     CHECK (connection_method IN ('manual', 'embedded_signup')),
@@ -2703,6 +2638,8 @@ stateDiagram-v2
     failed --> pending: Resume with scope "failed"
   }
 ```
+
+**Built in phase 5** (there is no `sending` recipient state or `scheduled` flow yet; those are phase 6). When the account may no longer send, an API broadcast or resume stops: the broadcast is marked `failed` and the remaining recipients stay `pending`. If the gate cannot answer, the pass stops and they stay `pending`. A recipient who opted out is marked `failed` with the code `contact_opted_out` and is never retried; contacts already opted out when a broadcast is created are left out and not charged. An unknown delivery is never retried and stays charged. The dashboard broadcast route reports recipients it did not try as `not_sent`.
 
 A recipient left in `sending` (the worker died between "mark" and "Meta answered") is **not** sent again by itself. After 10 minutes (*estimate*) it becomes `failed` with the reason `unknown_outcome`, and the customer decides whether to retry. A missed marketing message is better than one the customer pays Meta for twice.
 
@@ -2945,7 +2882,7 @@ sequenceDiagram
   R->>R: requireWritable agent, per-user rate limit
   R->>S: sendMessageToConversation
   S->>DB: Load conversation, contact, WhatsApp token
-  S->>G: sendGated with account, contact, kind, template category, source
+  S->>G: withSendPermit with account, contact, address, kind, template category, source
   G->>DB: authorize_send
   alt refused
     DB-->>G: account_not_writable, contact_opted_out or plan_limit_broadcast_recipients
@@ -3010,6 +2947,8 @@ sequenceDiagram
   P->>DB: Message already stored and not marked handled: run the follow-up steps
 ```
 
+Since phase 5 one part of this differs from the diagram and already runs: a STOP is saved **before** Meta is answered, and if it cannot be saved the delivery is answered 500 so that Meta sends it again. START is recorded during processing.
+
 What changes in the code, and why:
 
 | Today (`src/app/api/whatsapp/webhook/route.ts`) | New |
@@ -3053,7 +2992,7 @@ sequenceDiagram
     DB-->>K: This organization's pump job
     K->>DB: Take the oldest sending broadcast, next 50 pending recipients, mark sending
     loop each recipient
-      K->>G: sendGated, prepaid
+      K->>G: withSendPermit, prepaid
       G->>M: Template message
       M-->>G: Accepted or refused
       K->>DB: Recipient sent or failed
@@ -3199,64 +3138,76 @@ sequenceDiagram
 
 ## 10. The send gate
 
-**Rule: no code may call Meta to send a message except through `src/lib/sending/gate.ts`.**
+**Rule: no code may call Meta to send a message except through `src/lib/sending/gate.ts`.** Built in phase 5.
 
 ```ts
-// src/lib/sending/gate.ts (shape, not final code)
-export type SendSource = 'inbox' | 'api' | 'automation' | 'flow' | 'ai' | 'broadcast';
-export type SendKind = 'session' | 'template' | 'reaction';
-export type GateRefusal =
-  | 'account_not_writable' | 'contact_opted_out'
-  | 'plan_limit_broadcast_recipients' | 'contact_not_found';
-
-export class SendRefusedError extends Error {
-  constructor(readonly code: GateRefusal) { super(code); }
-}
-
-export async function sendGated<T>(
+// src/lib/sending/gate.ts
+export async function withSendPermit<T>(
   ctx: {
     accountId: string;
     contactId: string | null;
-    kind: SendKind;
-    templateCategory: 'Marketing' | 'Utility' | 'Authentication' | null;
-    source: SendSource;
-    prepaid?: boolean;        // broadcast recipients whose quota is already reserved
+    phone: string | null;     // the exact address being sent to
+    kind: 'session' | 'template' | 'reaction';
+    templateCategory: string | null;
+    source: 'inbox' | 'api' | 'automation' | 'flow' | 'ai' | 'broadcast' | 'system';
+    prepaid?: boolean;        // broadcast recipients, whose quota is already reserved
   },
-  send: () => Promise<T>,     // a closure over one of the meta-api.ts send functions
+  work: (sender: Sender) => Promise<T>,  // text, template, media, buttons, list, reaction
 ): Promise<T>;
 ```
 
-`sendGated` calls `authorize_send(...)` with the service role, throws `SendRefusedError` unless the answer is `ok`, and only then runs `send`.
+`withSendPermit` calls `authorize_send(...)` with the service role. Unless the answer is `ok` it throws and `work` does not run. One permit is one message:
 
-Every sender, checked in the code, and what changes:
+- The sender refuses another address (other forms of the same number are allowed), another kind, a second send after a success or an unknown delivery, and two sends at once. `template` and `media` also refuse another account.
+- It closes when `work` ends.
+- A unit charged for a template is given back only if no request was handed to Meta and no delivery is unknown.
 
-| Path | File that calls Meta today | Change |
+A refusal is a `SendRefusedError`: `account_pending`, `account_suspended` or `account_cancelled` (403), `contact_opted_out` (409), `plan_limit_broadcast_recipients` (402), `contact_not_found` (404). A database error or an answer the code does not know is a plain error, and nothing is sent.
+
+| Path | File | Source, and what is particular |
 | --- | --- | --- |
-| Inbox send, public API send | `src/lib/whatsapp/send-message.ts` (five call sites) | Wrap each in `sendGated` |
-| Reaction | `src/app/api/whatsapp/react/route.ts` | Wrap; `kind: 'reaction'` |
-| Automation step | `src/lib/automations/meta-send.ts` | Wrap; `source: 'automation'` |
-| Flow node | `src/lib/flows/meta-send.ts` | Wrap; `source: 'flow'` |
-| AI auto-reply | `src/lib/ai/auto-reply.ts` → `engineSendText` in the flows file | Covered by the flows wrapper; pass `source: 'ai'` |
-| API broadcast, resume | `src/lib/whatsapp/broadcast-core.ts` | Wrap; `source: 'broadcast'`, `prepaid: true` |
-| Dashboard broadcast | `src/app/api/whatsapp/broadcast/route.ts` | Work package 5: look the contact up by phone, wrap, `prepaid: false` so each marketing message takes quota. Work package 6: route removed. |
-| Typing indicator | `src/lib/ai/auto-reply.ts` → `sendTypingIndicator` | Not a message; not gated |
-| Template submit, edit, delete; media upload | `src/lib/whatsapp/meta-api.ts` | Not sends; covered by `requireWritable` on their routes |
+| Inbox send, public API send | `src/lib/whatsapp/send-message.ts` | `inbox` or `api` |
+| Reaction | `src/app/api/whatsapp/react/route.ts` | `inbox`, kind `reaction` |
+| Automation step | `src/lib/automations/meta-send.ts` | `automation` |
+| Flow node and AI auto-reply | `src/lib/flows/meta-send.ts` | `flow` or `ai`. The AI reply also skips an opted-out contact before calling the model |
+| API broadcast, resume | `src/lib/whatsapp/broadcast-core.ts` | `broadcast`, prepaid |
+| Dashboard broadcast | `src/app/api/whatsapp/broadcast/route.ts` | `broadcast`, prepaid: the route reserves for all recipients first |
+| STOP confirmation | `src/lib/sending/confirmation.ts` | `system`, free-form text only |
+| Typing indicator, template submit and edit, media upload | `src/lib/whatsapp/meta-api.ts` | Not message sends; not gated |
 
 What the gate decides, in order:
 
-1. **Status.** Not writable → `account_not_writable`.
-2. **Ownership.** The contact must belong to the organization → otherwise `contact_not_found`.
-3. **Opt-out.** An opted-out contact receives no templates and nothing automatic. A person may still reply by hand inside Meta's 24-hour window if the contact writes in.
-4. **Quota.** A marketing template that is not prepaid takes one unit of the monthly quota, wherever it comes from. This closes the gap where the quota could be avoided by sending one at a time through the API or an automation.
-5. **Count.** `messages_sent` is increased for the usage screen.
+1. **Status.** Not writable → refused.
+2. **Ownership.** A named contact must belong to the organization.
+3. **Opt-out.** Found by the contact, by the number (also its trunk-0 forms) or by the WhatsApp user id, inside the one organization. An opted-out contact gets no template from any source, and nothing from automations, flows, AI or broadcasts. A person (inbox) and the public API may still send free-form messages and reactions, which Meta allows only inside the 24-hour window.
+4. **Quota.** A template that is not prepaid takes one unit unless its category is Utility or Authentication.
+5. **Count.** `messages_sent` counts authorisations, not deliveries.
 
-Opt-out words (in `src/lib/sending/opt-out.ts`): an incoming text that is exactly one of `STOP`, `UNSUBSCRIBE`, `STOP ALL`, `बंद`, `रोको` (*starting list, case and spaces ignored*) sets `opted_out_at` with source `keyword`; exactly `START` or `SUBSCRIBE` clears it. The check runs before flows and automations, and an opt-out message starts no flow, automation or AI reply. Whether the server answers it with one fixed confirmation ("You will get no more messages from us. Reply START to resume.") is decision 9 in section 20.
+**Which category counts** (`src/lib/whatsapp/template-send-category.ts`): the row's own only when Meta accepted it (it has a Meta id) and its language is exactly the one sent. Any other send with a row counts as Marketing, and a send without a row is charged too. A change Meta makes is stored by its `template_category_update` webhook, which must be switched on in the Meta app; otherwise it arrives only with "Sync from Meta". A category changed by an edit, and every category after the WhatsApp Business Account changes, counts as Marketing until Meta reports it again.
+
+**STOP and START** (`src/lib/sending/opt-out.ts`, handled in the webhook). The whole message, case and extra spaces ignored: `STOP`, `UNSUBSCRIBE`, `STOP ALL`, `बंद`, `रोको` opt out; `START`, `SUBSCRIBE` opt back in. For a tapped template quick-reply button, the label decides when it is one of these words. Under any other label, a hidden payload that is a STOP word still opts out, but a START payload does not opt back in; a payload opts back in only when the button has no label. A reply button or list row we sent counts by its title and can only opt out. A STOP is saved before Meta is answered, ends the contact's active flow runs and waiting automations, and is confirmed once (only when the state changes and the account may send). A STOP to a cancelled account is not recorded. Only the contact can clear an opt-out, by sending START.
+
+**This changes what existing automations and flows do:**
+
+- A flow or automation keyed on one of these words no longer starts. This includes a menu button labelled "Stop".
+- When a contact's first message is such a word, the new-contact and first-message triggers are skipped, and they do not fire later either: the contact and its first message already count as seen.
+
+The `message.received` webhook of the public API is still sent.
+
+**Open gaps**
+
+- With several Meta apps, a delivery whose app cannot be confirmed is dropped with 200, so a STOP in it is lost.
+- The SQL checks (`supabase/ci/`) have never run in CI, and nothing has been tried against a real WhatsApp account or looked at in a browser.
+- Meta's own "stop marketing messages" setting (`user_preferences` webhook) is not handled. Meta refuses those sends (error 131050), and a single send to such a user still uses a quota unit.
+
+The other accepted limits are listed under "What follows" in decision 0007.
 
 How the rule is kept true:
 
-- A Vitest test reads every file under `src/` and fails if any file outside `src/lib/sending/` imports `sendTextMessage`, `sendMediaMessage`, `sendTemplateMessage`, `sendInteractiveButtons`, `sendInteractiveList` or `sendReactionMessage`. `src/middleware.test.ts` already uses this "read the folder and compare with a list" pattern.
-- Browsers cannot create broadcasts or recipients (6.6), so there is no row a worker would send that the server did not create.
+- `src/guards/send-gate.test.ts` reads every file under `src/` and fails if one outside `src/lib/sending/` loads one of the six send functions.
+- Browsers can still create broadcasts and recipient rows until phase 6 (6.6). Every send from the server passes the gate, whatever the row says.
 
+---
 ## 11. Background work
 
 ### 11.1 Worker and ticker
@@ -3322,7 +3273,7 @@ flowchart LR
 | `lifecycle.sweep` | Tick, every minute, dedupe key by minute | Trial ended, grace ended, period ended, 30 days suspended, deletion due; reminder emails; stuck `sending` recipients; missing pump jobs; unconfirmed sign-ups | Platform job |
 | `email.send` | Lifecycle and billing code | One email through SMTP; dedupe key stops repeats | Yes |
 | `usage.reconcile` | Tick, nightly | Recount `contacts_count`; sum file sizes per organization into `storage_bytes` | Platform job |
-| `whatsapp.token_check` | Tick, nightly | Calls Meta with each stored token; writes `token_status` (after migration 091; before it, logs only) | Platform job |
+| `whatsapp.token_check` | Tick, nightly | Calls Meta with each stored token; writes `token_status` (after migration 093; before it, logs only) | Platform job |
 | `maintenance.prune` | Tick, nightly | Deletes old jobs, inbox rows, expired exports | Platform job |
 | `account.export` | Admin route (later the owner's button) | Builds a zip of the organization's rows as JSON lines plus a file list; stores it in the private `exports` bucket; link valid 7 days | **Yes** |
 | `account.delete` | Admin route; the sweep when `delete_after` passes | Section 9.9 | **Yes** |
@@ -3504,7 +3455,7 @@ Added: the nightly `whatsapp.token_check` job, so a broken connection shows in `
 
 ### 13.6 What to tell every customer before they pay
 
-Meta limits how many people a new business can message per day, and the limit rises with verification and good quality (plan section 5 has the figures). They pay Meta directly for messages. Marketing messages need an approved template. A contact who sends STOP will not receive templates again.
+Meta limits how many people a new business can message per day, and the limit rises with verification and good quality (plan section 5 has the figures). They pay Meta directly for messages. Marketing messages need an approved template. A contact who sends STOP receives no templates until they send START.
 
 ## 14. Configuration
 
@@ -3742,7 +3693,7 @@ New files in `supabase/ci/`, in the style of the seven that exist:
 | File | Fails when |
 | --- | --- |
 | `rls-coverage-checks.sql` | Any table in `public` has RLS off. Any table not on an approved list grants anything to `anon`. Any of `jobs`, `webhook_inbox`, `worker_heartbeats`, `platform_admins`, `platform_settings`, `platform_audit_log`, `billing_events`, `invoice_sequences`, `account_deletions` grants anything to `authenticated`. |
-| `function-grants-checks.sql` | The set of functions `authenticated` or `anon` may execute differs from an approved list. (At the end of migration 091 that list is the ones granted today, plus `is_account_member_any_state`, `can_write_account`, `my_account_is_writable`, `my_account_is_readable`, `my_account_has_storage_room`, `start_trial_if_created`.) Any `SECURITY DEFINER` function lacks a fixed `search_path`. |
+| `function-grants-checks.sql` | The set of functions `authenticated` or `anon` may execute differs from an approved list. (At the end of migration 093 that list is the ones granted today, plus `is_account_member_any_state`, `can_write_account`, `my_account_is_writable`, `my_account_is_readable`, `my_account_has_storage_room`, `start_trial_if_created`.) Any `SECURITY DEFINER` function lacks a fixed `search_path`. |
 | `write-gate-checks.sql` | Any non-read policy in `public` still calls `is_account_member(` and is not on the exception list. As a suspended organization's owner: reading works; insert, update and delete on every data table fail or affect no rows; revoking an API key works; an upload is refused. As a cancelled organization's owner: every data table reads as empty; the own `accounts` row and invoices are readable. |
 | `account-columns-checks.sql` | An owner can update `status`, `plan_id`, `trial_ends_at`, `limit_overrides`, `features`, `slug` or any lifecycle date. An owner **cannot** update `billing_name`. |
 | `account-creation-checks.sql` | After each of: a sign-up (insert into `auth.users`), `remove_account_member`, `leave_account`, `admin_provision_account`, the new organization lacks a slug, a usage row, or a member. Covers findings 1, E2 and E8. |
@@ -3817,13 +3768,13 @@ Sizes for one developer (*estimates*): S up to 2 days, M 3 to 6 days, L 1 to 3 w
 | 2 | **Account state and the write gate** | L | New `src/lib/account-state/`. `src/lib/auth/account.ts` (`requireWritable`), `api-context.ts`. Every writing route under `src/app/api/` switched. `template-route-helpers.ts`, `config/verify-registration/route.ts`, `media/[bucket]/[...path]/route.ts`. `src/lib/automations/due-executions.ts` and `src/app/api/flows/cron/route.ts` (no code change needed if the SQL functions keep their names; verify). `dashboard-shell.tsx`, `use-auth.tsx`: banners and the pending, cancelled pages. New `GET /api/account/state`. `src/types/index.ts`. | `077_account_state.sql` | Setting an organization to `suspended` with `account_transition` in SQL makes it read-only in the browser, the dashboard API and the public API, with API-key revoke still working; `cancelled` shows only the reactivate page; setting it back restores everything. `write-gate-checks.sql`, `account-columns-checks.sql` and `account-creation-checks.sql` pass. Existing sign-up, invite, remove and leave flows still pass their tests. |
 | 3 | **Platform admin and organization creation** | L | New `src/lib/auth/platform-admin.ts`, `src/lib/admin/`, pages under `src/app/admin/`, routes under `src/app/api/admin/` (overview, organizations, status, resend-setup, plans, audit, settings). `src/proxy.ts`. Login page: "Send me a new link" on `link_expired`. Supabase "Reset password" template reworded. | `081_platform_admin.sql` | You create a customer in `/admin`; they get the email, set a password, land in a 14-day trial; you can suspend and reactivate them; none of it touches the database by hand. The end-to-end test in 17.4 passes. A non-admin gets 404 on every admin address. |
 | 4 | **Limits** | M | `src/lib/account-state/` (limit errors to messages). `src/components/contacts/` (form and CSV import), `src/app/api/v1/contacts/route.ts`, `src/lib/api/v1/contacts.ts` (`created_via`), the webhook's contact insert (`inbound`), `src/app/api/account/invitations/route.ts`, `src/app/api/invitations/[token]/redeem/route.ts`, `src/app/api/account/api-keys/route.ts`, automations and flows activate routes, new usage panel under `src/components/settings/`. | `084_plan_limits.sql` | Every limit in plan section 6.3 is refused by the server at the limit with its own message; the usage panel is right; `plan-limits-checks.sql` passes, including the two-session races. |
-| 5 | **Send gate and opt-out** | M | New `src/lib/sending/gate.ts`, `opt-out.ts`. `src/lib/whatsapp/send-message.ts`, `broadcast-core.ts`, `src/lib/automations/meta-send.ts`, `src/lib/flows/meta-send.ts`, `src/app/api/whatsapp/react/route.ts`, `src/app/api/whatsapp/broadcast/route.ts`, the webhook (STOP and START), `src/lib/broadcast-audience.ts` (skip opted-out), contact screens (opt-out badge and "mark opted out"). Guard test for the six send functions. | `087_send_gate.sql` | No file outside `src/lib/sending/` can send. A suspended organization sends nothing by any path, including a waiting automation and a flow timeout. An opted-out contact gets no template and nothing automatic. A marketing template over quota is refused on every path. |
-| 6 | **Queue, worker, server-side broadcasts, durable inbox** | L | New `src/lib/jobs/`, `src/lib/inbound/`, `src/app/api/internal/tick/route.ts`, `scripts/ticker.mjs`, `src/app/api/broadcasts/` (create, resume, cancel). Rewrite `src/hooks/use-broadcast-sending.ts`. `src/app/api/v1/broadcasts/route.ts`, `src/lib/whatsapp/broadcast-core.ts`, `broadcast-resume.ts`. `src/app/api/whatsapp/webhook/route.ts` (save first; platform verify token; processing moved out). `src/lib/webhooks/deliver.ts`. `src/app/api/health/route.ts`. `/admin/system` page and API. `Dockerfile`, `docker-compose.yml`. Delete `src/app/api/whatsapp/broadcast/route.ts`. | `088_jobs_and_inbox.sql`. **Release order:** deploy the new app with `features.queue_broadcasts` off; apply the migration; switch the flag on per organization, yours first; then remove the old route. The migration takes `INSERT` on `broadcasts` away from browsers, so the old browser code stops working the moment it is applied: apply it only when the new hook is live. | A 200-recipient broadcast finishes with every browser closed and survives a worker restart without a double send. Automation waits fire with no outside scheduler. Killing the web container mid-delivery loses no incoming message. `/admin/system` shows an empty backlog. The fairness and crash tests in 17.4 pass. |
+| 5 | **Send gate and opt-out** (built 2 January 2027; exit check not run against a live account) | M | `src/lib/sending/` (`gate.ts`, `opt-out.ts`, `confirmation.ts`), `src/lib/whatsapp/send-message.ts`, `broadcast-core.ts`, `broadcast-resume.ts`, `template-send-category.ts`, `src/lib/automations/meta-send.ts`, `src/lib/flows/meta-send.ts`, the `react` and `broadcast` routes, the template routes, the webhook (STOP and START), `src/lib/broadcast-audience.ts`, the opt-out badge and "mark opted out", `src/guards/send-gate.test.ts`. | `087_send_gate.sql`, `088_opt_out_message_time.sql` (both before the new code), `089_template_category_server_only.sql` (with or after it) | No file outside `src/lib/sending/` can send. A suspended organization sends nothing by any path, including a waiting automation and a flow timeout. An opted-out contact gets no template and nothing automatic. A marketing template over quota is refused on every path. |
+| 6 | **Queue, worker, server-side broadcasts, durable inbox** | L | New `src/lib/jobs/`, `src/lib/inbound/`, `src/app/api/internal/tick/route.ts`, `scripts/ticker.mjs`, `src/app/api/broadcasts/` (create, resume, cancel). Rewrite `src/hooks/use-broadcast-sending.ts`. `src/app/api/v1/broadcasts/route.ts`, `src/lib/whatsapp/broadcast-core.ts`, `broadcast-resume.ts`. `src/app/api/whatsapp/webhook/route.ts` (save first; platform verify token; processing moved out). `src/lib/webhooks/deliver.ts`. `src/app/api/health/route.ts`. `/admin/system` page and API. `Dockerfile`, `docker-compose.yml`. Delete `src/app/api/whatsapp/broadcast/route.ts`. | `090_jobs_and_inbox.sql`. **Release order:** deploy the new app with `features.queue_broadcasts` off; apply the migration; switch the flag on per organization, yours first; then remove the old route. The migration takes `INSERT` on `broadcasts` away from browsers, so the old browser code stops working the moment it is applied: apply it only when the new hook is live. | A 200-recipient broadcast finishes with every browser closed and survives a worker restart without a double send. Automation waits fire with no outside scheduler. Killing the web container mid-delivery loses no incoming message. `/admin/system` shows an empty backlog. The fairness and crash tests in 17.4 pass. |
 | 7 | **Production** | M | `docker-compose.yml`, new `Caddyfile`, `docker-compose.dev.yml`, image build workflow, `scripts/backup.sh`, new `docs/runbook.md` (release, rollback, restore, secrets, the settings in 14.2, pilot WhatsApp connection steps). | None | Images are pulled, not built, on the server. A rollback to the previous tag has been done once on staging. The restore drill has been done with the offline keys and timed. Alerts reach your phone when the app, the worker or the backup stops. Login emails arrive from your domain. |
-| 8 | **Lifecycle, email and manual payment** | L | New `src/lib/email/`, `src/lib/jobs/handlers/lifecycle.ts`, `email.ts`, `usage-reconcile.ts`, `prune.ts`. New `src/lib/billing/invoice.ts`, `manual.ts`. `src/app/api/admin/organizations/[id]/payments/route.ts`, `/api/admin/payments`, `/api/billing/invoices`. Billing section in Settings with the printable invoice. | `089_billing.sql` | With dates moved on staging: a trial reminds at 3 days, suspends at the end, and each email is sent once. Recording a payment issues the next invoice number, sets the period and reactivates. The paid period ending leads to reminders, `past_due`, then suspension after 7 days. `billing-checks.sql` passes. **The pilot can start: 3 to 5 friendly businesses, each on its own Meta app, paying by transfer.** |
-| 9 | **Export and delete, run by you** | M | `src/lib/jobs/handlers/export.ts`, `delete.ts`; admin routes and buttons; private `exports` bucket. | `090_account_deletion.sql` | One click in `/admin` produces an export containing only that organization, also for a suspended or cancelled one. After a deletion no row or file with that ID remains, the logins are gone, the email can sign up again, and the invoice, payment, audit and deletion records remain. |
+| 8 | **Lifecycle, email and manual payment** | L | New `src/lib/email/`, `src/lib/jobs/handlers/lifecycle.ts`, `email.ts`, `usage-reconcile.ts`, `prune.ts`. New `src/lib/billing/invoice.ts`, `manual.ts`. `src/app/api/admin/organizations/[id]/payments/route.ts`, `/api/admin/payments`, `/api/billing/invoices`. Billing section in Settings with the printable invoice. | `091_billing.sql` | With dates moved on staging: a trial reminds at 3 days, suspends at the end, and each email is sent once. Recording a payment issues the next invoice number, sets the period and reactivates. The paid period ending leads to reminders, `past_due`, then suspension after 7 days. `billing-checks.sql` passes. **The pilot can start: 3 to 5 friendly businesses, each on its own Meta app, paying by transfer.** |
+| 9 | **Export and delete, run by you** | M | `src/lib/jobs/handlers/export.ts`, `delete.ts`; admin routes and buttons; private `exports` bucket. | `092_account_deletion.sql` | One click in `/admin` produces an export containing only that organization, also for a suspended or cancelled one. After a deletion no row or file with that ID remains, the logins are gone, the email can sign up again, and the invoice, payment, audit and deletion records remain. |
 | 10 | **Razorpay** (after the pilot) | L | `src/lib/billing/razorpay.ts`, `src/app/api/billing/subscribe`, `change-plan`, `cancel`, `razorpay/webhook`; `src/lib/jobs/handlers/billing-reconcile.ts`; Settings → Billing; owner's export button; `payments.purpose` for the setup fee. | A small migration, next free number, for `payments.purpose` | In Razorpay test mode a stranger subscribes, is charged monthly, fails, recovers, changes plan by card and by UPI without a double charge, and cancels, with no action from you. Bad signatures are refused; repeated and out-of-order events end in the right state. |
-| 11 | **Embedded Signup** (after Meta's approval) | L | `src/app/api/whatsapp/embedded-signup/complete/route.ts`; shared helper pulled out of `src/app/api/whatsapp/config/route.ts`; "Connect WhatsApp" button; Meta's script allowed in `next.config.ts`; `token-check` handler writes `token_status`. | `091_whatsapp_embedded_signup.sql` | A stranger connects a number without your help. A failed code exchange saves nothing. A number connected elsewhere is refused. |
+| 11 | **Embedded Signup** (after Meta's approval) | L | `src/app/api/whatsapp/embedded-signup/complete/route.ts`; shared helper pulled out of `src/app/api/whatsapp/config/route.ts`; "Connect WhatsApp" button; Meta's script allowed in `next.config.ts`; `token-check` handler writes `token_status`. | `093_whatsapp_embedded_signup.sql` | A stranger connects a number without your help. A failed code exchange saves nothing. A number connected elsewhere is refused. |
 | 12 | **Scale** | L | Rate limits to a Postgres function; `media.retention`; enforce the content security policy; load-test scripts. | Next free number | A load test passes at three times current volume. |
 
 What is deliberately **not** a work package: subdomains, customer domains, proration, impersonation, Redis, several numbers per organization.

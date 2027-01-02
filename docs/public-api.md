@@ -78,7 +78,8 @@ may be reworded.
 | 403    | `plan_feature_api` | The plan has no API access; every request is refused and no webhooks are sent, from event subscriptions or automation steps |
 | 403    | `account_cancelled` | The organization is cancelled; every request is refused |
 | 402    | `plan_limit_contacts` | The plan's contact limit is reached; no new contact is added |
-| 402    | `plan_limit_broadcast_recipients` | The broadcast does not fit in the plan's recipient quota; nothing is sent |
+| 402    | `plan_limit_broadcast_recipients` | The broadcast, or a single marketing template, does not fit in the plan's recipient quota; nothing is sent |
+| 409    | `contact_opted_out` | The contact has opted out; the template is not sent |
 | 429    | `rate_limited` | Per-key rate limit exceeded                      |
 | 400    | `bad_request`  | Malformed input                                  |
 | 404    | `not_found`    | No such resource                                 |
@@ -193,6 +194,18 @@ Response (201):
   }
 }
 ```
+
+A `template` send can also be refused before anything reaches Meta:
+
+- `409 contact_opted_out`: the recipient sent STOP, or your team marked them
+  opted out. No template is sent to them until they send START. The API
+  cannot clear an opt-out. Free-form `text` and media are not refused for
+  this reason, but Meta delivers them only inside the 24-hour window.
+- `402 plan_limit_broadcast_recipients`: a template counts as one
+  recipient of the plan's broadcast quota unless Meta has confirmed it as
+  Utility or Authentication in exactly the language sent. A template this
+  app does not have, or has only in another language (`en` when you ask for
+  `en_US`), counts as Marketing.
 
 Domain error codes beyond the table above: `whatsapp_not_configured`
 (400), `meta_error` (502 — the request reached Meta and it rejected the
@@ -324,10 +337,16 @@ been sent and the campaign can be resumed from the dashboard:
     "total_recipients": 2,
     "accepted": 2,
     "rejected": 0,
-    "duplicates": 0
+    "duplicates": 0,
+    "opted_out": 0
   }
 }
 ```
+
+`opted_out` counts recipients left out, and not charged, because they have
+opted out. If nobody else is left, the request fails with
+`400 bad_request`. A recipient who opts out after the broadcast is created is
+not sent to and is marked failed.
 
 The plan limits how many broadcast recipients can be sent to, per month or
 in total. A recipient counts once it is handed to Meta, even if Meta rejects
